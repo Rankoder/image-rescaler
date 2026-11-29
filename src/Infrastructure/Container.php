@@ -131,7 +131,7 @@ final readonly class Container
 
     public function resizeCommand(): ResizeCommand
     {
-        return new ResizeCommand($this->resizeAndStoreImage());
+        return new ResizeCommand($this->resizeAndStoreImage(), $this->logger());
     }
 
     public function resizeAndStoreImage(): ResizeAndStoreImage
