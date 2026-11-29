@@ -83,7 +83,6 @@ final readonly class ImageFileRules
         return match ($problem) {
             ErrorCode::TooLarge => 'The file is larger than 5 MB.',
             ErrorCode::NotFound => 'The image does not exist in the input directory.',
-            ErrorCode::OutsideInputDirectory => 'The file must be inside the input directory.',
             default => 'The file cannot be read.',
         };
     }
