@@ -14,11 +14,13 @@ use Tests\Support\Wiring;
 
 final class ResizeCommandTest extends TestCase
 {
+    private TestFiles $outside;
     private TestFiles $files;
     private string $outputName;
 
     protected function setUp(): void
     {
+        $this->outside = new TestFiles();
         $this->files = new TestFiles();
         $this->outputName = uniqid('cli_test_');
     }
@@ -26,6 +28,7 @@ final class ResizeCommandTest extends TestCase
     protected function tearDown(): void
     {
         $this->files->remove();
+        $this->outside->remove();
         StoredFiles::remove($this->outputName);
     }
 
@@ -62,10 +65,25 @@ final class ResizeCommandTest extends TestCase
 
     public function testReadsOnlyFromTheInputDirectory(): void
     {
-        [$exitCode, , $errors] = $this->runCommand(['f' => '../../etc/passwd', 'w' => '60', 'h' => '40']);
+        [$exitCode, , $errors] = $this->runCommand(['f' => '../../etc/passwd', 'w' => '60', 'h' => '40', 'o' => $this->outputName]);
 
         $this->assertSame(1, $exitCode);
-        $this->assertStringStartsWith("-f: The file must be inside the input directory.\n", $errors);
+        $this->assertStringStartsWith("-f: The image does not exist in the input directory.\n", $errors);
+        $this->assertSame([], StoredFiles::matching($this->outputName));
+    }
+
+    public function testRejectsASymlinkPointingOutsideTheInputDirectory(): void
+    {
+        $target = $this->outside->jpeg(150, 150, 'secret.jpg');
+        symlink($target, $this->files->directory() . '/link.jpg');
+
+        [$exitCode, $output, $errors] = $this->runCommand(['f' => 'link.jpg', 'w' => '60', 'h' => '40', 'o' => $this->outputName]);
+
+        $this->assertSame(1, $exitCode);
+        $this->assertSame('', $output);
+        $this->assertSame("-f: The image does not exist in the input directory.\n" . ResizeCommand::USAGE . "\n", $errors);
+        $this->assertStringNotContainsString($target, $errors);
+        $this->assertSame([], StoredFiles::matching($this->outputName));
     }
 
     public function testRejectsAFileWhoseNameIsNotAPlainImageInTheDirectory(): void
@@ -89,7 +107,10 @@ final class ResizeCommandTest extends TestCase
         $this->assertNotFalse($output);
         $this->assertNotFalse($errors);
 
-        $exitCode = (new ResizeCommand(Wiring::resizeAndStoreImage(), new InputDirectory($this->files->directory(), new ExclusiveCopy())))->run($options, $output, $errors);
+        $resizeAndStoreImage = Wiring::resizeAndStoreImage(
+            library: new InputDirectory($this->files->directory(), new ExclusiveCopy()),
+        );
+        $exitCode = (new ResizeCommand($resizeAndStoreImage))->run($options, $output, $errors);
 
         rewind($output);
         rewind($errors);
