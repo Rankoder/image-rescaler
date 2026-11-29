@@ -49,9 +49,9 @@ final readonly class ResizeCommand
 
             return self::EXIT_INVALID;
         } catch (Throwable $failure) {
-            // The details name buckets, paths and libraries, so they go to the log, not to the caller
-            $this->logger->error('Resize failed', ['exception' => $failure]);
+            // Write the error line before logging: in the CLI SAPI error_log() also writes to stderr
             fwrite($errorOutput, "Error: The image could not be processed or stored.\n");
+            $this->logger->error('Resize failed', ['exception' => $failure]);
 
             return self::EXIT_FAILURE;
         }
