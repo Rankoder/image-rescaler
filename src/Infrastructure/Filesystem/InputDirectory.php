@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Filesystem;
 
-use App\Application\Validation\ErrorCode;
-use App\Application\Validation\Field;
-use App\Application\Validation\SourceFile;
 use App\Domain\Enums\ImageAddOutcome;
 use App\Domain\Interfaces\ImageLibrary;
 use App\Domain\ValueObjects\ImageName;
@@ -30,7 +27,7 @@ final readonly class InputDirectory implements ImageLibrary
 
         $names = array_values(array_filter(
             scandir($this->path) ?: [],
-            fn(string $name): bool => ImageName::isValid($name) && is_file($this->path . '/' . $name),
+            fn(string $name): bool => $this->path($name) !== null,
         ));
         sort($names);
 
@@ -39,9 +36,24 @@ final readonly class InputDirectory implements ImageLibrary
 
     public function path(string $name): ?string
     {
-        $source = $this->sourceFile($name);
+        $root = realpath($this->path);
+        if ($root === false) {
+            return null;
+        }
+        if (!ImageName::isValid($name)) {
+            return null;
+        }
 
-        return $source->problem === null ? $source->path : null;
+        $path = realpath($root . '/' . $name);
+        if ($path === false || !is_file($path)) {
+            return null;
+        }
+        // A symlink inside the directory may still point outside it
+        if (!str_starts_with($path, $root . '/')) {
+            return null;
+        }
+
+        return $path;
     }
 
     public function addWithinLimit(string $sourcePath, string $name, int $limit): ImageAddOutcome
@@ -77,30 +89,5 @@ final readonly class InputDirectory implements ImageLibrary
                 unlink($sourcePath);
             }
         }
-    }
-
-    public function sourceFile(string $name, Field $field = Field::File): SourceFile
-    {
-        $root = realpath($this->path);
-        if ($root === false) {
-            return SourceFile::rejected(ErrorCode::NotFound, $name, $field);
-        }
-        if (str_starts_with($name, '/') || in_array('..', explode('/', $name), true)) {
-            return SourceFile::rejected(ErrorCode::OutsideInputDirectory, $name, $field);
-        }
-        if (!ImageName::isValid($name)) {
-            return SourceFile::rejected(ErrorCode::NotFound, $name, $field);
-        }
-
-        $path = realpath($root . '/' . $name);
-        if ($path === false || !is_file($path)) {
-            return SourceFile::rejected(ErrorCode::NotFound, $name, $field);
-        }
-        // A symlink inside the directory may still point outside it
-        if (!str_starts_with($path, $root . '/')) {
-            return SourceFile::rejected(ErrorCode::OutsideInputDirectory, $name, $field);
-        }
-
-        return SourceFile::at($path, $name, $field);
     }
 }
