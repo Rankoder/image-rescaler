@@ -38,7 +38,7 @@ The limits these classes check and the error codes they return are part of the H
   - a class implementing a `App\Domain\Interfaces` port, since that makes it an adapter (`test_application_holds_no_adapter`),
   - a class named `*Controller` or `*Command` (`test_application_holds_no_entry_point`).
 - Calls to I/O functions are outside the rules' reach and stay with code review.
-- Used by: Infrastructure (controllers, `ResizeCommand`, `Container`, and `InputDirectory` and `MultipartRequest`, which build `SourceFile` and `ValidationError`).
+- Used by: Infrastructure (controllers, `ResizeCommand`, `Container`, and `MultipartRequest`, which builds `SourceFile` and `ValidationError`).
 
 ## How to test
 
