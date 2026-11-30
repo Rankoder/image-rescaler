@@ -7,18 +7,20 @@ namespace App\Infrastructure\Cli;
 use App\Application\Services\ResizeAndStoreImage;
 use App\Application\Validation\Field;
 use App\Application\Validation\ResizeInput;
-use App\Application\Validation\SourceFile;
 use App\Application\Validation\ValidationFailed;
-use App\Infrastructure\Filesystem\InputDirectory;
-use Exception;
+use Psr\Log\LoggerInterface;
+use Throwable;
 
 final readonly class ResizeCommand
 {
+    public const int EXIT_SUCCESS = 0;
+    public const int EXIT_INVALID = 1;
+    public const int EXIT_FAILURE = 2;
     public const string USAGE = 'Usage: bin/resize -f <file in the input directory> -w <max_width> -h <max_height> [-s <service>] [-o <output_filename>]';
 
     public function __construct(
         private ResizeAndStoreImage $resizeAndStoreImage,
-        private InputDirectory $inputDirectory,
+        private LoggerInterface $logger,
     ) {}
 
     /**
@@ -32,11 +34,12 @@ final readonly class ResizeCommand
 
         try {
             $stored = $this->resizeAndStoreImage->handle(new ResizeInput(
-                $this->sourceFile($option('f')),
+                null,
                 $option('w'),
                 $option('h'),
                 $option('s'),
                 $option('o'),
+                $option('f'),
             ));
         } catch (ValidationFailed $failure) {
             foreach ($failure->errors as $error) {
@@ -44,21 +47,18 @@ final readonly class ResizeCommand
             }
             fwrite($errorOutput, self::USAGE . "\n");
 
-            return 1;
-        } catch (Exception $exception) {
-            fwrite($errorOutput, 'Error: ' . $exception->getMessage() . "\n");
+            return self::EXIT_INVALID;
+        } catch (Throwable $failure) {
+            // Write the error line before logging: in the CLI SAPI error_log() also writes to stderr
+            fwrite($errorOutput, "Error: The image could not be processed or stored.\n");
+            $this->logger->error('Resize failed', ['exception' => $failure]);
 
-            return 1;
+            return self::EXIT_FAILURE;
         }
 
         fwrite($output, sprintf("Stored %s\n", $stored->path));
 
-        return 0;
-    }
-
-    private function sourceFile(?string $name): ?SourceFile
-    {
-        return $name === null || $name === '' ? null : $this->inputDirectory->sourceFile($name);
+        return self::EXIT_SUCCESS;
     }
 
     private function option(?Field $field): string

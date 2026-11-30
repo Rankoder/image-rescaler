@@ -95,7 +95,7 @@ All settings come from `.env`: Compose passes them to the container as environme
 | `DROPBOX_DIRECTORY` | Dropbox folder the images go to, `/Aplikacje/image-rescaler` by default; must start with `/` |
 | `INPUT_DIR` | input directory inside the container (used by `GET /images`, `POST /images` and the CLI), `storage/input` when empty |
 
-The limits of the API (types, size, dimensions) are fixed by the contract, not by configuration. Only the variables of the storage you use need real values; missing or invalid Dropbox settings (`DROPBOX_ACCESS_TOKEN` or `DROPBOX_DIRECTORY`) fail only uploads to `dropbox` (`500`, details in the log), not startup, `/health`, `local` or `s3`.
+The limits of the API (types, size, dimensions) are fixed by the contract, not by configuration. Only the variables of the storage you use need real values; missing or invalid Dropbox settings (`DROPBOX_ACCESS_TOKEN` or `DROPBOX_DIRECTORY`) fail only uploads to `dropbox` (`500` over HTTP, exit code `2` in the CLI, details in the log), not startup, `/health`, `local` or `s3`.
 
 ## API
 
@@ -203,12 +203,12 @@ docker compose exec web bin/resize -f landscape.jpg -w 200 -h 150   # a sample i
 
 | Option | Description |
 |--------|-------------|
-| `-f` | file name in the input directory; a name leading outside it (`../`, an absolute path, a symlink) is rejected |
+| `-f` | name of an image in the input directory, the same names as `image` in `POST /upload` and `GET /images` lists; a name leading outside it (`../`, an absolute path, a symlink pointing outside) is reported as not existing |
 | `-w`, `-h` | width and height of the frame in px, as `max_width` and `max_height` in the API |
 | `-s` | `local` (default), `s3` or `dropbox` |
 | `-o` | name of the stored file, as `output_filename` in the API |
 
-Invalid options are all reported on stderr, one line per option, and the exit code is `1`.
+Exit codes: `0` when the image is stored; `1` when options are invalid (all reported on stderr, one line per option, followed by the usage line); `2` when processing or storage fails (`Error: The image could not be processed or stored.` on stderr, with the exception details written to PHP's error log — on the CLI SAPI, process stderr).
 
 ## Development
 

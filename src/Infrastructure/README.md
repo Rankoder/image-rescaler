@@ -22,11 +22,11 @@ Both read `getenv()` once and pass it to `AppConfig::fromEnvironment()`; no clas
 | | `ImagesController` | `GET /images`, `POST /images` → `InputImages` |
 | | `FileController` | `GET /files/{name}`: serves images stored with the local service |
 | | `NotFoundController` | every route not matched above |
-| `Cli/` | `ResizeCommand` | `bin/resize -f <file in the input directory> -w <max_width> -h <max_height> [-s <service>] [-o <output_filename>]` |
+| `Cli/` | `ResizeCommand` | `bin/resize -f <file in the input directory> -w <max_width> -h <max_height> [-s <service>] [-o <output_filename>]`; exit codes `0` (stored), `1` (invalid options) and `2` (processing or storage failure) |
 | `Http/` | `HttpKernel` | PSR-7 dispatcher: method whitelist (`GET`, `POST`, `HEAD`), `X-HTTP-Method-Override` check, `HEAD` body stripping, 5 routes and the central `ValidationFailed` / `Throwable` boundary |
 | | `MultipartRequest` | reads a multipart form: fields, the file as a `SourceFile`, unreadable requests |
 | | `JsonResponses` | JSON responses in the shapes `openapi.yaml` defines (validation, malformed request, not found, method not allowed, server error) |
-| `Filesystem/` | `InputDirectory` | `ImageLibrary` adapter and `sourceFile()` resolver; accepts only `ImageName` files inside the input directory and removes the temporary file in `addWithinLimit()` |
+| `Filesystem/` | `InputDirectory` | `ImageLibrary` adapter; accepts only `ImageName` files inside the input directory and removes the temporary file in `addWithinLimit()` |
 | | `ExclusiveCopy` | copies a file to a name only if it is free, never exposing a partial file and removing stale partial files left by killed processes |
 | `Image/` | `LocalImageInspector` | `ImageInspector` adapter: size, MIME type and dimensions from content |
 | | `InterventionImageResizer` | `ImageResizer` adapter (Intervention Image, GD driver) |
@@ -43,7 +43,7 @@ The HTTP contract (paths, fields, limits, error codes) is `openapi.yaml`.
 - May depend on Domain, Application and vendor packages. No phpat rule restricts this layer.
 - Classes here use the AWS SDK, the Dropbox client, Intervention Image, `Psr17Factory` (nyholm/psr7) and PSR-3; `ServerRequestCreator` (nyholm/psr7-server) is used only in `routes.php`.
 - Adapters implementing a Domain port belong here, as do controllers and commands; the rules in `tests/Architecture/LayerDependencyTest.php` keep them out of Application.
-- Some classes use Application value types: `InputDirectory` (adapter) and `MultipartRequest` build `SourceFile` with `ErrorCode` and `Field`; `MultipartRequest` also builds `ValidationError`.
+- `MultipartRequest` uses Application value types to build `SourceFile` and `ValidationError` with `ErrorCode` and `Field`.
 - Scripts without a class (`routes.php`, `bin/resize`) and calls to I/O functions are outside the phpat rules and stay with code review.
 
 ## How to test

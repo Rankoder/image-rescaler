@@ -71,7 +71,10 @@ paths:
                   pattern: '^[A-Za-z0-9_-]{1,100}\.(jpg|jpeg|png|webp)$'
                   description: |
                     Name of an image in the input directory, as `GET /images` lists it, instead of
-                    sending a file. The same rules apply as for `file`.
+                    sending a file. The same rules apply as for `file`. A name that does not match
+                    the pattern or leads outside the input directory (`../`, an absolute path, a
+                    symlink pointing outside) is answered like a missing image: `422` with
+                    `not_found` for `image`.
                 max_width:
                   type: integer
                   minimum: 40
@@ -335,7 +338,8 @@ components:
             - `invalid_characters`: `output_filename` or `name` holds other characters than letters, digits, `-` and `_`
             - `too_long`: `output_filename` or `name` is over 100 characters
             - `unsupported`: `service` is not `local`, `s3` or `dropbox`
-            - `not_found`: `image` names no image in the input directory, or the requested route or file does not exist (404, `field` is `null`)
+            - `not_found` for `image`: `image` names no image in the input directory (422, `field` is `image`)
+            - `not_found`: the requested route or file does not exist (404, `field` is `null`)
             - `method_not_allowed`: the HTTP method is not `GET`, `POST` or `HEAD` (405, `field` is `null`)
             - `conflicts_with_file`: both `file` and `image` are given
             - `already_exists`: an image of that `name` is in the input directory already

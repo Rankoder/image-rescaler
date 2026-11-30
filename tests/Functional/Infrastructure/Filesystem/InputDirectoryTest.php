@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Functional\Infrastructure\Filesystem;
 
-use App\Application\Validation\ErrorCode;
-use App\Application\Validation\SourceFile;
 use App\Domain\Enums\ImageAddOutcome;
 use App\Infrastructure\Filesystem\ExclusiveCopy;
 use App\Infrastructure\Filesystem\InputDirectory;
@@ -35,9 +33,9 @@ final class InputDirectoryTest extends TestCase
     {
         $path = $this->input->jpeg(50, 50, 'photo.jpg');
 
-        $this->assertEquals(
-            SourceFile::at((string) realpath($path), 'photo.jpg'),
-            (new InputDirectory($this->input->directory(), new ExclusiveCopy()))->sourceFile('photo.jpg'),
+        $this->assertSame(
+            (string) realpath($path),
+            (new InputDirectory($this->input->directory(), new ExclusiveCopy()))->path('photo.jpg'),
         );
     }
 
@@ -54,7 +52,7 @@ final class InputDirectoryTest extends TestCase
     #[DataProvider('namesOutside')]
     public function testRejectsANameThatLeadsOutside(string $name): void
     {
-        $this->assertSame(ErrorCode::OutsideInputDirectory, (new InputDirectory($this->input->directory(), new ExclusiveCopy()))->sourceFile($name)->problem);
+        $this->assertNull((new InputDirectory($this->input->directory(), new ExclusiveCopy()))->path($name));
     }
 
     public function testRejectsASymlinkThatPointsOutside(): void
@@ -62,22 +60,22 @@ final class InputDirectoryTest extends TestCase
         $target = $this->outside->jpeg(50, 50, 'secret.jpg');
         symlink($target, $this->input->directory() . '/link.jpg');
 
-        $this->assertSame(ErrorCode::OutsideInputDirectory, (new InputDirectory($this->input->directory(), new ExclusiveCopy()))->sourceFile('link.jpg')->problem);
+        $this->assertNull((new InputDirectory($this->input->directory(), new ExclusiveCopy()))->path('link.jpg'));
     }
 
     public function testAMissingFileIsNotFound(): void
     {
-        $this->assertSame(ErrorCode::NotFound, (new InputDirectory($this->input->directory(), new ExclusiveCopy()))->sourceFile('missing.jpg')->problem);
+        $this->assertNull((new InputDirectory($this->input->directory(), new ExclusiveCopy()))->path('missing.jpg'));
     }
 
     public function testADirectoryIsNotAFile(): void
     {
         mkdir($this->input->directory() . '/sub.jpg');
 
-        $problem = (new InputDirectory($this->input->directory(), new ExclusiveCopy()))->sourceFile('sub.jpg')->problem;
+        $found = (new InputDirectory($this->input->directory(), new ExclusiveCopy()))->path('sub.jpg');
         rmdir($this->input->directory() . '/sub.jpg');
 
-        $this->assertSame(ErrorCode::NotFound, $problem);
+        $this->assertNull($found);
     }
 
     /**
@@ -100,16 +98,16 @@ final class InputDirectoryTest extends TestCase
         $this->input->jpeg(50, 50, 'my photo.jpg');
         $this->input->jpeg(50, 50, 'sub/photo.jpg');
 
-        $problem = (new InputDirectory($this->input->directory(), new ExclusiveCopy()))->sourceFile($name)->problem;
+        $found = (new InputDirectory($this->input->directory(), new ExclusiveCopy()))->path($name);
         unlink($this->input->directory() . '/sub/photo.jpg');
         rmdir($this->input->directory() . '/sub');
 
-        $this->assertSame(ErrorCode::NotFound, $problem);
+        $this->assertNull($found);
     }
 
     public function testNothingIsFoundWhenTheDirectoryDoesNotExist(): void
     {
-        $this->assertSame(ErrorCode::NotFound, (new InputDirectory($this->input->directory() . '/missing', new ExclusiveCopy()))->sourceFile('photo.jpg')->problem);
+        $this->assertNull((new InputDirectory($this->input->directory() . '/missing', new ExclusiveCopy()))->path('photo.jpg'));
     }
 
     public function testListsOnlyPlainImageNamesSorted(): void
@@ -124,6 +122,19 @@ final class InputDirectoryTest extends TestCase
         rmdir($this->input->directory() . '/sub.jpg');
 
         $this->assertSame(['a.jpg', 'b.png'], $names);
+    }
+
+    public function testOmitsASymlinkThatPointsOutsideFromNamesAndLimit(): void
+    {
+        $target = $this->outside->jpeg(50, 50, 'secret.jpg');
+        symlink($target, $this->input->directory() . '/link.jpg');
+        $this->input->jpeg(10, 10, 'inside.jpg');
+        $added = $this->outside->withContent('second', 'second.jpg');
+        $directory = new InputDirectory($this->input->directory(), new ExclusiveCopy());
+
+        $this->assertSame(['inside.jpg'], $directory->names());
+        $this->assertSame(ImageAddOutcome::Added, $directory->addWithinLimit($added, 'second.jpg', 2));
+        $this->assertSame(['inside.jpg', 'second.jpg'], $directory->names());
     }
 
     public function testAddsAFileUnlessTheNameIsTaken(): void

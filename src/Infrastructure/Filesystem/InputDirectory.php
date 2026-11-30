@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Filesystem;
 
-use App\Application\Validation\ErrorCode;
-use App\Application\Validation\Field;
-use App\Application\Validation\SourceFile;
 use App\Domain\Enums\ImageAddOutcome;
 use App\Domain\Interfaces\ImageLibrary;
 use App\Domain\ValueObjects\ImageName;
@@ -30,7 +27,7 @@ final readonly class InputDirectory implements ImageLibrary
 
         $names = array_values(array_filter(
             scandir($this->path) ?: [],
-            fn(string $name): bool => ImageName::isValid($name) && is_file($this->path . '/' . $name),
+            fn(string $name): bool => $this->path($name) !== null,
         ));
         sort($names);
 
@@ -39,68 +36,83 @@ final readonly class InputDirectory implements ImageLibrary
 
     public function path(string $name): ?string
     {
-        $source = $this->sourceFile($name);
+        if (!ImageName::isValid($name)) {
+            return null;
+        }
 
-        return $source->problem === null ? $source->path : null;
+        $root = realpath($this->path);
+        $path = $root !== false ? realpath("{$root}/{$name}") : false;
+
+        // A symlink inside the directory may still point outside it
+        return ($path !== false && str_starts_with($path, "{$root}/") && is_file($path))
+            ? $path
+            : null;
     }
 
     public function addWithinLimit(string $sourcePath, string $name, int $limit): ImageAddOutcome
     {
         try {
-            if (!is_dir($this->path) && !mkdir($this->path, 0777, true) && !is_dir($this->path)) {
-                throw new RuntimeException(sprintf('Directory "%s" was not created', $this->path));
-            }
-
-            $lock = fopen($this->path . '/.lock', 'c');
-            if ($lock === false) {
-                throw new RuntimeException(sprintf('Cannot open lock file in "%s"', $this->path));
-            }
+            $this->ensureDirectory();
+            $lock = $this->lock();
 
             try {
-                if (!flock($lock, LOCK_EX)) {
-                    throw new RuntimeException(sprintf('Cannot lock directory "%s"', $this->path));
-                }
-
-                if (count($this->names()) >= $limit) {
-                    return ImageAddOutcome::LimitReached;
-                }
-
-                return $this->copy->create($sourcePath, $this->path, $name)
-                    ? ImageAddOutcome::Added
-                    : ImageAddOutcome::AlreadyExists;
+                return $this->addUnlessFull($sourcePath, $name, $limit);
             } finally {
-                flock($lock, LOCK_UN);
-                fclose($lock);
+                $this->unlock($lock);
             }
         } finally {
-            if (is_file($sourcePath)) {
-                unlink($sourcePath);
-            }
+            $this->removeTemporary($sourcePath);
         }
     }
 
-    public function sourceFile(string $name, Field $field = Field::File): SourceFile
+    private function ensureDirectory(): void
     {
-        $root = realpath($this->path);
-        if ($root === false) {
-            return SourceFile::rejected(ErrorCode::NotFound, $name, $field);
+        if (!is_dir($this->path) && !mkdir($this->path, 0777, true) && !is_dir($this->path)) {
+            throw new RuntimeException(sprintf('Directory "%s" was not created', $this->path));
         }
-        if (str_starts_with($name, '/') || in_array('..', explode('/', $name), true)) {
-            return SourceFile::rejected(ErrorCode::OutsideInputDirectory, $name, $field);
+    }
+
+    /**
+     * @return resource
+     */
+    private function lock()
+    {
+        $lock = fopen($this->path . '/.lock', 'c');
+        if ($lock === false) {
+            throw new RuntimeException(sprintf('Cannot open lock file in "%s"', $this->path));
         }
-        if (!ImageName::isValid($name)) {
-            return SourceFile::rejected(ErrorCode::NotFound, $name, $field);
+        if (!flock($lock, LOCK_EX)) {
+            fclose($lock);
+            throw new RuntimeException(sprintf('Cannot lock directory "%s"', $this->path));
         }
 
-        $path = realpath($root . '/' . $name);
-        if ($path === false || !is_file($path)) {
-            return SourceFile::rejected(ErrorCode::NotFound, $name, $field);
-        }
-        // A symlink inside the directory may still point outside it
-        if (!str_starts_with($path, $root . '/')) {
-            return SourceFile::rejected(ErrorCode::OutsideInputDirectory, $name, $field);
+        return $lock;
+    }
+
+    private function addUnlessFull(string $sourcePath, string $name, int $limit): ImageAddOutcome
+    {
+        if (count($this->names()) >= $limit) {
+            return ImageAddOutcome::LimitReached;
         }
 
-        return SourceFile::at($path, $name, $field);
+        return $this->copy->create($sourcePath, $this->path, $name)
+            ? ImageAddOutcome::Added
+            : ImageAddOutcome::AlreadyExists;
+    }
+
+    /**
+     * @param resource $lock
+     */
+    private function unlock($lock): void
+    {
+        flock($lock, LOCK_UN);
+        fclose($lock);
+    }
+
+    private function removeTemporary(string $sourcePath): void
+    {
+        if (is_file($sourcePath)) {
+            unlink($sourcePath);
+        }
     }
 }

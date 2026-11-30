@@ -83,9 +83,9 @@ final class ResizeRequestValidatorTest extends TestCase
     public function testAProblemFoundByTheEntryPointIsReportedForTheFile(): void
     {
         $this->assertFails(
-            [[Field::File, ErrorCode::OutsideInputDirectory]],
+            [[Field::File, ErrorCode::TooLarge]],
             $this->validator(1000, new ImageInfo('image/png', 300, 200)),
-            new ResizeInput(SourceFile::rejected(ErrorCode::OutsideInputDirectory), '60', '40'),
+            new ResizeInput(SourceFile::rejected(ErrorCode::TooLarge), '60', '40'),
         );
     }
 
