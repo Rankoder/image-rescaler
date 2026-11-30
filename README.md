@@ -72,7 +72,7 @@ The `curl` examples in this README assume the default port `8080`; with another 
 
 ## Production image
 
-The Dockerfile has two targets. `dev` is what Quick start runs. `prod` holds only the application code and production dependencies (no Composer, Xdebug or dev packages), runs Apache as `www-data` and reports its health through `GET /health`:
+The Dockerfile has two targets. `dev` is what Quick start runs. `prod` holds only the application code and production dependencies (no Composer, Xdebug or dev packages of its own), runs Apache as `www-data` and reports its health through `GET /health`:
 
 ```sh
 docker compose -f compose.prod.yaml up --build -d
