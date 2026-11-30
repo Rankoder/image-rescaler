@@ -23,7 +23,7 @@ Both read `getenv()` once and pass it to `AppConfig::fromEnvironment()`; no clas
 | | `FileController` | `GET /files/{name}`: serves images stored with the local service |
 | | `NotFoundController` | every route not matched above |
 | `Cli/` | `ResizeCommand` | `bin/resize -f <file in the input directory> -w <max_width> -h <max_height> [-s <service>] [-o <output_filename>]`; exit codes `0` (stored), `1` (invalid options) and `2` (processing or storage failure) |
-| `Http/` | `HttpKernel` | PSR-7 dispatcher: method whitelist (`GET`, `POST`, `HEAD`), `X-HTTP-Method-Override` check, `HEAD` body stripping, 5 routes and the central `ValidationFailed` / `Throwable` boundary |
+| `Http/` | `HttpKernel` | PSR-7 dispatcher: method whitelist (`GET`, `POST`, `HEAD`), `HEAD` body stripping, 5 routes and the central `ValidationFailed` / `Throwable` boundary |
 | | `MultipartRequest` | reads a multipart form: fields, the file as a `SourceFile`, unreadable requests |
 | | `JsonResponses` | JSON responses in the shapes `openapi.yaml` defines (validation, malformed request, not found, method not allowed, server error) |
 | `Filesystem/` | `InputDirectory` | `ImageLibrary` adapter; accepts only `ImageName` files inside the input directory and removes the temporary file in `addWithinLimit()` |
