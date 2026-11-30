@@ -1,15 +1,29 @@
 # Shared by every target: PHP with GD, Apache serving public/
 FROM php:8.5-apache AS base
 
-# Install dependencies
-RUN apt-get update && apt-get install -y \
-    libpng-dev \
-    libjpeg-dev \
-    libfreetype6-dev \
-    libwebp-dev \
-    && docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp \
-    && docker-php-ext-install gd \
-    && docker-php-ext-install fileinfo
+# Install GD and fileinfo, keeping only the runtime libraries gd.so links against
+RUN set -eux; \
+    savedAptMark="$(apt-mark showmanual)"; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends \
+        libpng-dev \
+        libjpeg-dev \
+        libfreetype6-dev \
+        libwebp-dev \
+    ; \
+    docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp; \
+    docker-php-ext-install gd fileinfo; \
+    apt-mark auto '.*' > /dev/null; \
+    apt-mark manual $savedAptMark; \
+    ldd "$(php -r 'echo ini_get("extension_dir");')/gd.so" \
+        | awk '/=>/ { so = $(NF-1); if (index(so, "/usr/local/") == 1) { next }; gsub("^/(usr/)?", "", so); printf "*%s\n", so }' \
+        | sort -u \
+        | xargs -r dpkg-query --search \
+        | cut -d: -f1 \
+        | sort -u \
+        | xargs -r apt-mark manual; \
+    apt-get purge -y --auto-remove -o APT::AutoRemove::RecommendsImportant=false; \
+    rm -rf /var/lib/apt/lists/*
 
 # Enable Apache mod_rewrite
 RUN a2enmod rewrite
@@ -36,7 +50,8 @@ FROM base AS dev
 
 RUN apt-get update && apt-get install -y \
     git \
-    unzip
+    unzip \
+    && rm -rf /var/lib/apt/lists/*
 
 RUN pecl install xdebug \
     && docker-php-ext-enable xdebug
@@ -55,8 +70,8 @@ RUN composer install --no-interaction --no-scripts --no-autoloader
 COPY . /var/www/html/
 RUN composer dump-autoload --optimize
 
-COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN chmod +x /usr/local/bin/entrypoint.sh
+COPY docker/entrypoint.sh docker/remove-partials.sh /usr/local/bin/
+RUN chmod +x /usr/local/bin/entrypoint.sh /usr/local/bin/remove-partials.sh
 
 ENTRYPOINT ["entrypoint.sh"]
 CMD ["apache2-foreground"]
@@ -66,7 +81,8 @@ CMD ["apache2-foreground"]
 FROM base AS vendor
 
 RUN apt-get update && apt-get install -y \
-    unzip
+    unzip \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
@@ -90,7 +106,13 @@ RUN install -d -o www-data -g www-data storage storage/input
 # A new storage volume starts with the sample images; an existing one keeps its own content
 COPY --chown=www-data:www-data resources/images/ storage/input/
 
+COPY docker/entrypoint-prod.sh docker/remove-partials.sh /usr/local/bin/
+RUN chmod +x /usr/local/bin/entrypoint-prod.sh /usr/local/bin/remove-partials.sh
+
 USER www-data
+
+ENTRYPOINT ["entrypoint-prod.sh"]
+CMD ["apache2-foreground"]
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
     CMD curl --fail --silent --output /dev/null http://localhost:8080/health || exit 1

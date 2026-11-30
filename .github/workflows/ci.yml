@@ -33,7 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # compose.prod.yaml reads settings from .env and mounts it; the example file is enough to start
+      # compose.prod.yaml passes the settings from .env (env_file); the example file is enough to start
       - run: cp .env-example .env
 
       - run: docker compose -f compose.prod.yaml up --build -d --wait --wait-timeout 120
