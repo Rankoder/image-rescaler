@@ -21,7 +21,6 @@ use App\Infrastructure\Controllers\FileController;
 use App\Infrastructure\Controllers\HealthController;
 use App\Infrastructure\Controllers\ImageController;
 use App\Infrastructure\Controllers\ImagesController;
-use App\Infrastructure\Controllers\NotFoundController;
 use App\Infrastructure\Http\HttpKernel;
 use App\Infrastructure\Http\JsonResponses;
 use App\Infrastructure\Image\InterventionImageReencoder;
@@ -76,18 +75,13 @@ final readonly class Container
         return new HealthController($this->httpFactory, $this->httpFactory);
     }
 
-    public function notFoundController(): NotFoundController
-    {
-        return new NotFoundController($this->jsonResponses());
-    }
-
     public function fileController(): FileController
     {
         return new FileController(
             $this->config->storageDirectory,
             $this->httpFactory,
             $this->httpFactory,
-            $this->notFoundController(),
+            $this->jsonResponses(),
         );
     }
 

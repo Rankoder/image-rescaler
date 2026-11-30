@@ -44,13 +44,6 @@ final readonly class MultipartRequest
         return null;
     }
 
-    public function hasFile(): bool
-    {
-        $file = $this->uploadedFile();
-
-        return $file !== null && $file->getError() !== UPLOAD_ERR_NO_FILE;
-    }
-
     public function field(string $name): ?string
     {
         $fields = $this->request->getParsedBody();

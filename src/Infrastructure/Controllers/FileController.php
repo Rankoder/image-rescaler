@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Controllers;
 
+use App\Infrastructure\Http\JsonResponses;
 use finfo;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -21,19 +22,19 @@ final readonly class FileController
         private string $storageDirectory,
         private ResponseFactoryInterface $responseFactory,
         private StreamFactoryInterface $streamFactory,
-        private NotFoundController $notFound,
+        private JsonResponses $responses,
     ) {}
 
     public function show(string $name): ResponseInterface
     {
         $path = $this->storageDirectory . '/' . $name;
         if (preg_match(self::NAME_PATTERN, $name) !== 1 || !is_file($path)) {
-            return $this->notFound->respond();
+            return $this->responses->notFound();
         }
 
         $type = (new finfo(FILEINFO_MIME_TYPE))->file($path);
         if (!in_array($type, self::SERVED_TYPES, true)) {
-            return $this->notFound->respond();
+            return $this->responses->notFound();
         }
 
         return $this->responseFactory->createResponse(200)

@@ -37,7 +37,7 @@ final class FilesContractTest extends TestCase
                 $this->storage->directory(),
                 $factory,
                 $factory,
-                $container->notFoundController(),
+                $container->jsonResponses(),
             ),
         );
     }

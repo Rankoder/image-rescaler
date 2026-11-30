@@ -21,7 +21,6 @@ Both read `getenv()` once and pass it to `AppConfig::fromEnvironment()`; no clas
 | | `ImageController` | `POST /upload` → `ResizeAndStoreImage` |
 | | `ImagesController` | `GET /images`, `POST /images` → `InputImages` |
 | | `FileController` | `GET /files/{name}`: serves images stored with the local service |
-| | `NotFoundController` | every route not matched above |
 | `Cli/` | `ResizeCommand` | `bin/resize -f <file in the input directory> -w <max_width> -h <max_height> [-s <service>] [-o <output_filename>]`; exit codes `0` (stored), `1` (invalid options) and `2` (processing or storage failure) |
 | `Http/` | `HttpKernel` | PSR-7 dispatcher: method whitelist (`GET`, `POST`, `HEAD`), `HEAD` body stripping, 5 routes and the central `ValidationFailed` / `Throwable` boundary |
 | | `MultipartRequest` | reads a multipart form: fields, the file as a `SourceFile`, unreadable requests |

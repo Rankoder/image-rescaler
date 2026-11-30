@@ -295,7 +295,7 @@ final class RoutesTest extends TestCase
                     $storageDirectory,
                     $factory,
                     $factory,
-                    $container->notFoundController(),
+                    $container->jsonResponses(),
                 ),
             );
         } finally {
@@ -377,7 +377,7 @@ final class RoutesTest extends TestCase
                     $this->files->directory(),
                     $throwingResponseFactory,
                     $factory,
-                    $container->notFoundController(),
+                    $container->jsonResponses(),
                 ),
                 logger: $logger,
             ),
