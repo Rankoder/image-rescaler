@@ -21,6 +21,13 @@ paths:
       responses:
         '200':
           description: The application is up
+          headers:
+            Cache-Control:
+              description: Health responses are never cached
+              required: true
+              schema:
+                type: string
+                enum: [no-store]
           content:
             application/json:
               schema:

@@ -72,7 +72,7 @@ final readonly class Container
 
     public function healthController(): HealthController
     {
-        return new HealthController($this->httpFactory, $this->httpFactory);
+        return new HealthController($this->jsonResponses());
     }
 
     public function fileController(): FileController

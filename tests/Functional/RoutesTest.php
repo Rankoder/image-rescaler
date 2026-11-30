@@ -17,6 +17,7 @@ use App\Infrastructure\Controllers\FileController;
 use App\Infrastructure\Controllers\HealthController;
 use App\Infrastructure\Controllers\ImagesController;
 use App\Infrastructure\Http\HttpKernel;
+use App\Infrastructure\Http\JsonResponses;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
@@ -359,7 +360,7 @@ final class RoutesTest extends TestCase
         return match ($route) {
             'GET /health' => Wiring::httpKernel(
                 container: $container,
-                healthController: new HealthController($throwingResponseFactory, $factory),
+                healthController: new HealthController(new JsonResponses($throwingResponseFactory, $factory)),
                 logger: $logger,
             ),
             'GET /images', 'POST /images' => Wiring::httpKernel(
