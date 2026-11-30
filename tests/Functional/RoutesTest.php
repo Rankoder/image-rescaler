@@ -17,6 +17,7 @@ use App\Infrastructure\Controllers\FileController;
 use App\Infrastructure\Controllers\HealthController;
 use App\Infrastructure\Controllers\ImagesController;
 use App\Infrastructure\Http\HttpKernel;
+use App\Infrastructure\Http\JsonResponses;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
@@ -217,74 +218,6 @@ final class RoutesTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{string|list<string>}>
-     */
-    public static function disallowedMethodOverrides(): iterable
-    {
-        yield 'lowercase delete' => ['delete'];
-        yield 'mixed-case Delete' => ['Delete'];
-        yield 'padded PUT' => ['  PUT  '];
-        yield 'OPTIONS' => ['OPTIONS'];
-        yield 'TRACE' => ['TRACE'];
-        yield 'FOO' => ['FOO'];
-        yield 'GET' => ['GET'];
-        yield 'comma-separated PUT, DELETE' => ['PUT, DELETE'];
-        yield 'comma-separated POST, GET' => ['POST, GET'];
-        yield 'multiple headers POST and DELETE' => [['POST', 'DELETE']];
-    }
-
-    /**
-     * @param string|list<string> $override
-     */
-    #[DataProvider('disallowedMethodOverrides')]
-    public function testPostWithDisallowedMethodOverrideReturns405(string|array $override): void
-    {
-        $logger = $this->spyLogger();
-        $request = (new ServerRequest('POST', '/upload'))->withHeader('X-HTTP-Method-Override', $override);
-
-        $response = Wiring::httpKernel(logger: $logger)->handle($request);
-
-        $this->assertSame('GET, POST, HEAD', $response->getHeaderLine('Allow'));
-        $this->assertErrorEnvelope(405, [[null, 'method_not_allowed']], $response);
-        $this->assertSame([], $logger->records);
-    }
-
-    /**
-     * @return iterable<string, array{string}>
-     */
-    public static function acceptedMethodOverrides(): iterable
-    {
-        yield 'empty string' => [''];
-        yield 'whitespace' => ['   '];
-        yield 'POST' => ['POST'];
-        yield 'lowercase post' => ['post'];
-        yield 'padded post' => ['  post  '];
-    }
-
-    #[DataProvider('acceptedMethodOverrides')]
-    public function testPostWithEmptyOrPostMethodOverrideProceedsAsPost(string $override): void
-    {
-        $request = $this->multipartRequest('/upload', contentType: 'application/json')
-            ->withHeader('X-HTTP-Method-Override', $override);
-
-        $response = Wiring::httpKernel()->handle($request);
-
-        $this->assertErrorEnvelope(400, [[null, 'malformed_request']], $response);
-    }
-
-    public function testGetAndHeadIgnoreMethodOverrideHeader(): void
-    {
-        $kernel = Wiring::httpKernel();
-
-        $get = $kernel->handle((new ServerRequest('GET', '/health'))->withHeader('X-HTTP-Method-Override', 'DELETE'));
-        $head = $kernel->handle((new ServerRequest('HEAD', '/health'))->withHeader('X-HTTP-Method-Override', 'DELETE'));
-
-        $this->assertSame(200, $get->getStatusCode());
-        $this->assertSame(200, $head->getStatusCode());
-        $this->assertSame('', (string) $head->getBody());
-    }
-
-    /**
      * @return iterable<string, array{'GET /health'|'GET /images'|'GET /files/{name}'|'POST /upload'|'POST /images', Throwable}>
      */
     public static function serverFailures(): iterable
@@ -363,7 +296,7 @@ final class RoutesTest extends TestCase
                     $storageDirectory,
                     $factory,
                     $factory,
-                    $container->notFoundController(),
+                    $container->jsonResponses(),
                 ),
             );
         } finally {
@@ -427,7 +360,7 @@ final class RoutesTest extends TestCase
         return match ($route) {
             'GET /health' => Wiring::httpKernel(
                 container: $container,
-                healthController: new HealthController($throwingResponseFactory, $factory),
+                healthController: new HealthController(new JsonResponses($throwingResponseFactory, $factory)),
                 logger: $logger,
             ),
             'GET /images', 'POST /images' => Wiring::httpKernel(
@@ -445,7 +378,7 @@ final class RoutesTest extends TestCase
                     $this->files->directory(),
                     $throwingResponseFactory,
                     $factory,
-                    $container->notFoundController(),
+                    $container->jsonResponses(),
                 ),
                 logger: $logger,
             ),

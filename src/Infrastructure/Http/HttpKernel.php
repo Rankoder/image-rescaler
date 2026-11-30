@@ -48,10 +48,6 @@ final readonly class HttpKernel
             return $this->responses->methodNotAllowed();
         }
 
-        if ($method === 'POST' && $this->hasDisallowedMethodOverride($request)) {
-            return $this->responses->methodNotAllowed();
-        }
-
         $routeMethod = $method === 'HEAD' ? 'GET' : $method;
         $path = $request->getUri()->getPath();
 
@@ -78,19 +74,5 @@ final readonly class HttpKernel
                 ? $this->fileController->show($matches[1])
                 : $this->responses->notFound(),
         };
-    }
-
-    private function hasDisallowedMethodOverride(ServerRequestInterface $request): bool
-    {
-        foreach ($request->getHeader('X-HTTP-Method-Override') as $headerValue) {
-            foreach (explode(',', $headerValue) as $part) {
-                $override = strtoupper(trim($part));
-                if ($override !== '' && $override !== 'POST') {
-                    return true;
-                }
-            }
-        }
-
-        return false;
     }
 }
