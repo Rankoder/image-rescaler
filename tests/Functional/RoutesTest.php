@@ -217,6 +217,20 @@ final class RoutesTest extends TestCase
         $this->assertSame([], $logger->records);
     }
 
+    public function testPostWithMethodOverrideHeaderIsHandledAsPlainPost(): void
+    {
+        $kernel = $this->kernelWithDirectories($this->files->directory(), $this->files->directory());
+        $request = $this->multipartRequest(
+            '/images',
+            ['file' => $this->uploadedFile($this->files->jpeg(150, 150, 'source.jpg'), 'photo.jpg')],
+        )->withHeader('X-HTTP-Method-Override', 'DELETE');
+
+        $response = $kernel->handle($request);
+
+        $this->assertSame(201, $response->getStatusCode());
+        $this->assertSame(['status' => 'success', 'name' => 'photo.jpg'], $this->json($response));
+    }
+
     /**
      * @return iterable<string, array{'GET /health'|'GET /images'|'GET /files/{name}'|'POST /upload'|'POST /images', Throwable}>
      */
