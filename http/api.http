@@ -8,15 +8,15 @@ GET {{baseUrl}}/health
     });
 %}
 
-### Upload the test image to local storage
+### Upload a sample image to local storage
 POST {{baseUrl}}/upload
 Content-Type: multipart/form-data; boundary=boundary
 
 --boundary
-Content-Disposition: form-data; name="file"; filename="test_image.jpg"
+Content-Disposition: form-data; name="file"; filename="landscape.jpg"
 Content-Type: image/jpeg
 
-< ../tests/fixtures/test_image.jpg
+< ../resources/images/landscape.jpg
 --boundary
 Content-Disposition: form-data; name="max_width"
 
@@ -138,15 +138,15 @@ http_client_sample
     });
 %}
 
-### Add the test image to the input directory
+### Add a sample image to the input directory
 POST {{baseUrl}}/images
 Content-Type: multipart/form-data; boundary=boundary
 
 --boundary
-Content-Disposition: form-data; name="file"; filename="test_image.jpg"
+Content-Disposition: form-data; name="file"; filename="landscape.jpg"
 Content-Type: image/jpeg
 
-< ../tests/fixtures/test_image.jpg
+< ../resources/images/landscape.jpg
 --boundary
 Content-Disposition: form-data; name="name"
 

@@ -24,6 +24,7 @@ final class FilesContractTest extends TestCase
     {
         $this->storage = new TestFiles();
         $this->stored = $this->storage->jpeg(60, 40, 'thumb_v1.jpg');
+        $this->storage->jpeg(60, 40, 'thumb_v1.jpeg');
         mkdir($this->storage->directory() . '/input');
         $this->storage->withContent('nested', 'input/landscape.jpg');
         $this->storage->withContent('not served', 'notes.txt');
@@ -37,7 +38,7 @@ final class FilesContractTest extends TestCase
                 $this->storage->directory(),
                 $factory,
                 $factory,
-                $container->notFoundController(),
+                $container->jsonResponses(),
             ),
         );
     }
@@ -61,6 +62,18 @@ final class FilesContractTest extends TestCase
         $this->assertMatchesContract('get', '/files/{name}', $response);
     }
 
+    public function testServesAStoredImageAtTheMaximumNameLength(): void
+    {
+        $name = str_repeat('a', 200) . '.jpg';
+        $stored = $this->storage->jpeg(60, 40, $name);
+
+        $response = $this->kernel->handle(new ServerRequest('GET', '/files/' . $name));
+
+        $this->assertSame([200, 'image/jpeg'], [$response->getStatusCode(), $response->getHeaderLine('Content-Type')]);
+        $this->assertStringEqualsFile($stored, (string) $response->getBody());
+        $this->assertMatchesContract('get', '/files/{name}', $response);
+    }
+
     /**
      * @return iterable<string, array{string}>
      */
@@ -77,6 +90,7 @@ final class FilesContractTest extends TestCase
         yield 'encoded trailing newline' => ['thumb.jpg%0A'];
         yield 'raw trailing newline' => ["thumb_v1.jpg\n"];
         yield 'over 200 characters' => [str_repeat('a', 201) . '.jpg'];
+        yield 'jpeg extension' => ['thumb_v1.jpeg'];
         yield 'other extension' => ['notes.txt'];
         yield 'partial file' => ['.0123456789abcdef-thumb_v1.jpg'];
     }

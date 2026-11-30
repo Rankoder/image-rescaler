@@ -21,13 +21,12 @@ Both read `getenv()` once and pass it to `AppConfig::fromEnvironment()`; no clas
 | | `ImageController` | `POST /upload` → `ResizeAndStoreImage` |
 | | `ImagesController` | `GET /images`, `POST /images` → `InputImages` |
 | | `FileController` | `GET /files/{name}`: serves images stored with the local service |
-| | `NotFoundController` | every route not matched above |
 | `Cli/` | `ResizeCommand` | `bin/resize -f <file in the input directory> -w <max_width> -h <max_height> [-s <service>] [-o <output_filename>]`; exit codes `0` (stored), `1` (invalid options) and `2` (processing or storage failure) |
-| `Http/` | `HttpKernel` | PSR-7 dispatcher: method whitelist (`GET`, `POST`, `HEAD`), `X-HTTP-Method-Override` check, `HEAD` body stripping, 5 routes and the central `ValidationFailed` / `Throwable` boundary |
+| `Http/` | `HttpKernel` | PSR-7 dispatcher: method whitelist (`GET`, `POST`, `HEAD`), `HEAD` body stripping, 5 routes and the central `ValidationFailed` / `Throwable` boundary |
 | | `MultipartRequest` | reads a multipart form: fields, the file as a `SourceFile`, unreadable requests |
 | | `JsonResponses` | JSON responses in the shapes `openapi.yaml` defines (validation, malformed request, not found, method not allowed, server error) |
 | `Filesystem/` | `InputDirectory` | `ImageLibrary` adapter; accepts only `ImageName` files inside the input directory and removes the temporary file in `addWithinLimit()` |
-| | `ExclusiveCopy` | copies a file to a name only if it is free, never exposing a partial file and removing stale partial files left by killed processes |
+| | `ExclusiveCopy` | copies a file to a name only if it is free, never exposing a partial file; partial files left by a killed process are invisible to the API and removed on container start (`docker/remove-partials.sh`) |
 | `Image/` | `LocalImageInspector` | `ImageInspector` adapter: size, MIME type and dimensions from content |
 | | `InterventionImageResizer` | `ImageResizer` adapter (Intervention Image, GD driver) |
 | | `InterventionImageReencoder` | `ImageReencoder` adapter; drops embedded metadata |
@@ -52,9 +51,9 @@ The HTTP contract (paths, fields, limits, error codes) is `openapi.yaml`.
 |---|---|---|
 | Unit | `tests/Unit/Infrastructure` (`Config`, `Http`, `Storage`) | `docker compose exec web composer test:unit` |
 | Functional | `tests/Functional/Infrastructure` (`Container`, filesystem, image, storage with mocked S3 and Dropbox clients), `tests/Functional/RoutesTest.php` (`HttpKernel` and `routes.php` smoke test) | `docker compose exec web composer test:functional` |
-| Integration | `tests/Integration`: parallel uploads, `ResizeCommand` | `docker compose exec web composer test:integration` |
+| Integration | `tests/Integration`: parallel uploads, `ResizeCommand`, `RemovePartialsScriptTest` | `docker compose exec web composer test:integration` |
 | Contract | `tests/Contract`: responses of `/health`, `/upload`, `/images`, `/files` against `openapi.yaml` | `docker compose exec web composer test:contract` |
 
-- Helpers and the test image: `tests/Support`, `tests/fixtures`.
+- Helpers: `tests/Support`.
 - S3 and Dropbox have no integration tests, since they need real accounts.
 - Before a PR: `docker compose exec web composer check`.

@@ -72,7 +72,7 @@ The `curl` examples in this README assume the default port `8080`; with another 
 
 ## Production image
 
-The Dockerfile has two targets. `dev` is what Quick start runs. `prod` holds only the application code and production dependencies (no Composer, Xdebug or dev packages), runs Apache as `www-data` and reports its health through `GET /health`:
+The Dockerfile has two targets. `dev` is what Quick start runs. `prod` holds only the application code and production dependencies (no Composer, Xdebug or dev packages of its own), runs Apache as `www-data` and reports its health through `GET /health`:
 
 ```sh
 docker compose -f compose.prod.yaml up --build -d
@@ -105,7 +105,7 @@ Any other path returns `404` with `{"status": "error", "errors": [{"field": null
 
 ### `GET /health`
 
-Tells whether the application is up; meant for container health checks and monitoring. Returns `200`:
+Tells whether the application is up; meant for container health checks and monitoring. Returns `200` with `Cache-Control: no-store`:
 
 ```json
 {"status": "ok"}
@@ -254,12 +254,14 @@ bin/resize                 CLI entry point
 openapi.yaml               API contract
 resources/images/          sample images, copied into storage/input on start
 docker/entrypoint.sh       dev container start: dependencies, storage and input dirs, Apache
+docker/entrypoint-prod.sh  prod container start: partial cleanup, Apache
+docker/remove-partials.sh  removes orphaned partial files from storage on start
 docker/php.ini             PHP settings: errors to the log, not to responses
 docker/xdebug.ini          Xdebug settings, dev image only
 bin/fresh-check            check of a pushed branch from a fresh clone
 docs/                      step-by-step guides, linked from this README
 http/                      PhpStorm HTTP client requests (api.http) and environments
-tests/                     Unit, Functional, Integration and Contract (PHPUnit), Architecture (phpat); Support/ holds helpers, fixtures/ the test image
+tests/                     Unit, Functional, Integration and Contract (PHPUnit), Architecture (phpat); Support/ holds helpers
 phpstan.neon.dist          PHPStan config
 .php-cs-fixer.dist.php     PHP CS Fixer config
 ```
