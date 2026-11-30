@@ -36,24 +36,17 @@ final readonly class InputDirectory implements ImageLibrary
 
     public function path(string $name): ?string
     {
-        $root = realpath($this->path);
-        if ($root === false) {
-            return null;
-        }
         if (!ImageName::isValid($name)) {
             return null;
         }
 
-        $path = realpath($root . '/' . $name);
-        if ($path === false || !is_file($path)) {
-            return null;
-        }
-        // A symlink inside the directory may still point outside it
-        if (!str_starts_with($path, $root . '/')) {
-            return null;
-        }
+        $root = realpath($this->path);
+        $path = $root !== false ? realpath("{$root}/{$name}") : false;
 
-        return $path;
+        // A symlink inside the directory may still point outside it
+        return ($path !== false && str_starts_with($path, "{$root}/") && is_file($path))
+            ? $path
+            : null;
     }
 
     public function addWithinLimit(string $sourcePath, string $name, int $limit): ImageAddOutcome
