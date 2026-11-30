@@ -6,6 +6,7 @@ namespace Tests\Functional\Infrastructure\Filesystem;
 
 use App\Infrastructure\Filesystem\ExclusiveCopy;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 use Tests\Support\TestFiles;
 
 final class ExclusiveCopyTest extends TestCase
@@ -25,33 +26,42 @@ final class ExclusiveCopyTest extends TestCase
         $this->target->remove();
     }
 
-    public function testRemovesStalePartialFilesAndKeepsRecentAndUnrelatedHiddenFiles(): void
+    public function testCopiesFileToFreeNameAndLeavesNoPartialBehind(): void
     {
-        $stale = $this->target->withContent('stale', '.0123456789abcdef-old_v1.jpg');
-        touch($stale, time() - 120);
-
-        $recent = $this->target->withContent('active', '.fedcba9876543210-active_v1.jpg');
-        $lock = $this->target->withContent('', '.lock');
-        $otherHidden = $this->target->withContent('keep', '.gitkeep');
-        $shortPrefix = $this->target->withContent('keep', '.1234-photo.jpg');
-        $symlinkTarget = $this->sources->withContent('outside', 'outside.jpg');
-        $symlinkPartial = $this->target->directory() . '/.aaaaaaaaaaaaaaaa-link.jpg';
-        symlink($symlinkTarget, $symlinkPartial);
-        touch($otherHidden, time() - 120);
-        touch($shortPrefix, time() - 120);
-
         $source = $this->sources->withContent('image', 'new.jpg');
-        $copy = new ExclusiveCopy(staleAfterSeconds: 60);
 
-        $this->assertTrue($copy->create($source, $this->target->directory(), 'new_v1.jpg'));
-
-        $this->assertFileDoesNotExist($stale);
-        $this->assertFileExists($recent);
-        $this->assertFileExists($lock);
-        $this->assertFileExists($otherHidden);
-        $this->assertFileExists($shortPrefix);
-        $this->assertTrue(is_link($symlinkPartial));
-        unlink($symlinkPartial);
+        $this->assertTrue((new ExclusiveCopy())->create($source, $this->target->directory(), 'new_v1.jpg'));
         $this->assertStringEqualsFile($this->target->directory() . '/new_v1.jpg', 'image');
+        $this->assertSame([], $this->hiddenFiles());
+    }
+
+    public function testReturnsFalseWhenNameIsTakenAndKeepsExistingFileWithoutLeavingPartial(): void
+    {
+        $existing = $this->target->withContent('original', 'new_v1.jpg');
+        $source = $this->sources->withContent('replacement', 'new.jpg');
+
+        $this->assertFalse((new ExclusiveCopy())->create($source, $this->target->directory(), 'new_v1.jpg'));
+        $this->assertStringEqualsFile($existing, 'original');
+        $this->assertSame([], $this->hiddenFiles());
+    }
+
+    public function testThrowsWhenSourceFileDoesNotExist(): void
+    {
+        $this->expectException(RuntimeException::class);
+
+        (new ExclusiveCopy())->create($this->sources->directory() . '/missing.jpg', $this->target->directory(), 'new_v1.jpg');
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function hiddenFiles(): array
+    {
+        $entries = array_diff(scandir($this->target->directory()) ?: [], ['.', '..']);
+
+        return array_values(array_filter(
+            $entries,
+            static fn(string $name): bool => str_starts_with($name, '.'),
+        ));
     }
 }
