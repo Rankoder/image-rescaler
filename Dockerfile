@@ -70,8 +70,8 @@ RUN composer install --no-interaction --no-scripts --no-autoloader
 COPY . /var/www/html/
 RUN composer dump-autoload --optimize
 
-COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN chmod +x /usr/local/bin/entrypoint.sh
+COPY docker/entrypoint.sh docker/remove-partials.sh /usr/local/bin/
+RUN chmod +x /usr/local/bin/entrypoint.sh /usr/local/bin/remove-partials.sh
 
 ENTRYPOINT ["entrypoint.sh"]
 CMD ["apache2-foreground"]
@@ -106,7 +106,13 @@ RUN install -d -o www-data -g www-data storage storage/input
 # A new storage volume starts with the sample images; an existing one keeps its own content
 COPY --chown=www-data:www-data resources/images/ storage/input/
 
+COPY docker/entrypoint-prod.sh docker/remove-partials.sh /usr/local/bin/
+RUN chmod +x /usr/local/bin/entrypoint-prod.sh /usr/local/bin/remove-partials.sh
+
 USER www-data
+
+ENTRYPOINT ["entrypoint-prod.sh"]
+CMD ["apache2-foreground"]
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
     CMD curl --fail --silent --output /dev/null http://localhost:8080/health || exit 1

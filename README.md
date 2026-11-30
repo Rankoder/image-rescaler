@@ -254,6 +254,8 @@ bin/resize                 CLI entry point
 openapi.yaml               API contract
 resources/images/          sample images, copied into storage/input on start
 docker/entrypoint.sh       dev container start: dependencies, storage and input dirs, Apache
+docker/entrypoint-prod.sh  prod container start: partial cleanup, Apache
+docker/remove-partials.sh  removes orphaned partial files from storage on start
 docker/php.ini             PHP settings: errors to the log, not to responses
 docker/xdebug.ini          Xdebug settings, dev image only
 bin/fresh-check            check of a pushed branch from a fresh clone
