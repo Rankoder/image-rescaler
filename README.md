@@ -261,7 +261,7 @@ docker/xdebug.ini          Xdebug settings, dev image only
 bin/fresh-check            check of a pushed branch from a fresh clone
 docs/                      step-by-step guides, linked from this README
 http/                      PhpStorm HTTP client requests (api.http) and environments
-tests/                     Unit, Functional, Integration and Contract (PHPUnit), Architecture (phpat); Support/ holds helpers, fixtures/ the test image
+tests/                     Unit, Functional, Integration and Contract (PHPUnit), Architecture (phpat); Support/ holds helpers
 phpstan.neon.dist          PHPStan config
 .php-cs-fixer.dist.php     PHP CS Fixer config
 ```

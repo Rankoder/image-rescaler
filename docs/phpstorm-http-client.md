@@ -40,13 +40,13 @@ Values in `http/http-client.private.env.json` take precedence over `http/http-cl
 | Request | Expected |
 |---------|----------|
 | Health check | `200`, `{"status":"ok"}` |
-| Upload the test image | `200`, the image from `tests/fixtures/` cropped to 100 × 100 and stored as `http_client_test_v<n>.jpg` in `storage/` |
+| Upload a sample image to local storage | `200`, `landscape.jpg` from `resources/images/` cropped to 100 × 100 and stored as `http_client_test_v<n>.jpg` in `storage/` |
 | Upload a file type that is not allowed | `422`, error `unsupported_type` for `file` |
 | Upload without the required fields | `422`, error `required` for `file`, `max_width` and `max_height` at once |
 | Upload without multipart | `400`, error `malformed_request` |
 | List the images in the input directory | `200`, the sample images among them |
 | Crop a sample image from the input directory | `200`, `landscape.jpg` cropped to 200 × 150 and stored as `http_client_sample_v<n>.jpg` |
-| Add the test image to the input directory | `201` with `http_client_added.jpg` on the first run, `422` `already_exists` after that |
+| Add a sample image to the input directory | `201` with `http_client_added.jpg` on the first run, `422` `already_exists` after that |
 | Unknown route | `404`, error `not_found` |
 
 Each run of the upload requests adds another file to `storage/`; remove them with `rm storage/http_client_*_v*.*`, and the added image with `rm storage/input/http_client_added.jpg`.

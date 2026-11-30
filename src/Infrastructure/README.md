@@ -55,6 +55,6 @@ The HTTP contract (paths, fields, limits, error codes) is `openapi.yaml`.
 | Integration | `tests/Integration`: parallel uploads, `ResizeCommand` | `docker compose exec web composer test:integration` |
 | Contract | `tests/Contract`: responses of `/health`, `/upload`, `/images`, `/files` against `openapi.yaml` | `docker compose exec web composer test:contract` |
 
-- Helpers and the test image: `tests/Support`, `tests/fixtures`.
+- Helpers: `tests/Support`.
 - S3 and Dropbox have no integration tests, since they need real accounts.
 - Before a PR: `docker compose exec web composer check`.
