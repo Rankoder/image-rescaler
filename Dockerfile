@@ -33,9 +33,9 @@ ENV APACHE_DOCUMENT_ROOT=/var/www/html/public
 RUN sed -ri -e 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-available/*.conf \
     && sed -ri -e 's!/var/www/!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/apache2.conf /etc/apache2/conf-available/*.conf
 
-# Port 8080, so Apache can start without root; no server version in headers and error pages
+# Port 8080 so Apache can start without root; pass encoded slashes undecoded so PHP returns JSON 404s; hide server version
 RUN sed -ri -e 's!^Listen 80$!Listen 8080!' /etc/apache2/ports.conf \
-    && sed -ri -e 's!<VirtualHost \*:80>!<VirtualHost *:8080>!' /etc/apache2/sites-available/000-default.conf \
+    && sed -ri -e 's!<VirtualHost \*:80>!<VirtualHost *:8080>\n\tAllowEncodedSlashes NoDecode!' /etc/apache2/sites-available/000-default.conf \
     && sed -ri -e 's!^ServerTokens .*!ServerTokens Prod!' -e 's!^ServerSignature .*!ServerSignature Off!' /etc/apache2/conf-available/security.conf
 
 COPY docker/php.ini "$PHP_INI_DIR/conf.d/app.ini"
