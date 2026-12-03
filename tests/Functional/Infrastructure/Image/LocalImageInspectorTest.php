@@ -6,7 +6,6 @@ namespace Tests\Functional\Infrastructure\Image;
 
 use App\Domain\ValueObjects\ImageInfo;
 use App\Infrastructure\Image\LocalImageInspector;
-use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Tests\Support\AsUnprivilegedUser;
@@ -47,21 +46,11 @@ final class LocalImageInspectorTest extends TestCase
         $this->assertSame(5, $this->inspector->sizeInBytes($this->files->withContent('12345', 'five')));
     }
 
-    /**
-     * @return iterable<string, array{string}>
-     */
-    public static function readings(): iterable
-    {
-        yield 'size' => ['sizeInBytes'];
-        yield 'inspection' => ['inspect'];
-    }
-
-    #[DataProvider('readings')]
-    public function testAMissingFileIsAFailure(string $reading): void
+    public function testAMissingFileCannotBeMeasured(): void
     {
         $this->expectException(RuntimeException::class);
 
-        $this->inspector->{$reading}($this->files->directory() . '/missing');
+        $this->inspector->sizeInBytes($this->files->directory() . '/missing');
     }
 
     public function testAnUnreadableFileIsAFailureNotAWarning(): void

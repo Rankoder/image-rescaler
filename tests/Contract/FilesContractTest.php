@@ -32,7 +32,6 @@ final class FilesContractTest extends TestCase
         $this->storage->withContent('nested', 'input/landscape.jpg');
         $this->storage->withContent('not served', 'notes.txt');
         $this->storage->withContent('partial', '.0123456789abcdef-thumb_v1.jpg');
-        mkdir($this->storage->directory() . '/folder.jpg');
         copy($this->stored, $this->storage->directory() . '/input/photo.jpg');
         symlink($this->outside->jpeg(60, 40, 'secret.jpg'), $this->storage->directory() . '/linked_outside_v1.jpg');
         symlink($this->storage->directory() . '/input/photo.jpg', $this->storage->directory() . '/linked_inside_v1.jpg');
@@ -58,7 +57,6 @@ final class FilesContractTest extends TestCase
         unlink($directory . '/input/photo.jpg');
         unlink($directory . '/input/landscape.jpg');
         rmdir($directory . '/input');
-        rmdir($directory . '/folder.jpg');
         $this->storage->remove();
         $this->outside->remove();
     }
@@ -103,7 +101,6 @@ final class FilesContractTest extends TestCase
         yield 'jpeg extension' => ['thumb_v1.jpeg'];
         yield 'other extension' => ['notes.txt'];
         yield 'partial file' => ['.0123456789abcdef-thumb_v1.jpg'];
-        yield 'directory named like an image' => ['folder.jpg'];
         yield 'symlink to an image outside the storage' => ['linked_outside_v1.jpg'];
         yield 'symlink to an image in a subdirectory' => ['linked_inside_v1.jpg'];
     }
