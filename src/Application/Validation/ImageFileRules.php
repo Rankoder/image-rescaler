@@ -6,6 +6,7 @@ namespace App\Application\Validation;
 
 use App\Domain\Enums\ImageFormat;
 use App\Domain\Interfaces\ImageInspector;
+use App\Domain\ValueObjects\ImageInfo;
 
 /**
  * The rules every source image follows, uploaded or taken from the input directory: type from the
@@ -24,58 +25,99 @@ final readonly class ImageFileRules
     public function check(?SourceFile $file, ?int $frameWidth = null, ?int $frameHeight = null): array|ValidationError
     {
         if ($file === null) {
-            return new ValidationError(Field::File, ErrorCode::Required, 'The file is required.');
-        }
-        $error = static fn(ErrorCode $code, string $message): ValidationError => new ValidationError($file->field, $code, $message);
-
-        if ($file->problem !== null) {
-            return $error($file->problem, $this->problemMessage($file->problem));
+            return $this->missing();
         }
 
-        $bytes = $this->inspector->sizeInBytes($file->path);
-        if ($bytes === 0) {
-            return $error(ErrorCode::Empty, 'The file is empty.');
-        }
-        if ($bytes > self::MAX_FILE_BYTES) {
-            return $error(ErrorCode::TooLarge, $this->problemMessage(ErrorCode::TooLarge));
+        $problem = $this->unavailable($file) ?? $this->sizeProblem($file);
+        if ($problem !== null) {
+            return $problem;
         }
 
         $image = $this->inspector->inspect($file->path);
         $format = $image === null ? null : ImageFormat::tryFrom($image->mimeType);
         if ($image === null || $format === null) {
-            return $error(ErrorCode::UnsupportedType, 'The file is not a JPEG, PNG or WebP image.');
+            return $this->notAnImage($file);
         }
 
+        return $this->extensionProblem($file, $format)
+            ?? $this->dimensionsProblem($file, $image)
+            ?? $this->frameProblem($file, $image, $frameWidth, $frameHeight)
+            ?? [$file, $format];
+    }
+
+    private function missing(): ValidationError
+    {
+        return new ValidationError(Field::File, ErrorCode::Required, 'The file is required.');
+    }
+
+    private function unavailable(SourceFile $file): ?ValidationError
+    {
+        return $file->problem === null ? null : $this->error($file, $file->problem, $this->problemMessage($file->problem));
+    }
+
+    private function sizeProblem(SourceFile $file): ?ValidationError
+    {
+        $bytes = $this->inspector->sizeInBytes($file->path);
+
+        return match (true) {
+            $bytes === 0 => $this->error($file, ErrorCode::Empty, 'The file is empty.'),
+            $bytes > self::MAX_FILE_BYTES => $this->error($file, ErrorCode::TooLarge, $this->problemMessage(ErrorCode::TooLarge)),
+            default => null,
+        };
+    }
+
+    private function notAnImage(SourceFile $file): ValidationError
+    {
+        return $this->error($file, ErrorCode::UnsupportedType, 'The file is not a JPEG, PNG or WebP image.');
+    }
+
+    private function extensionProblem(SourceFile $file, ImageFormat $format): ?ValidationError
+    {
         $extension = strtolower(pathinfo($file->name, PATHINFO_EXTENSION));
-        if (!in_array($extension, $format->extensions(), true)) {
-            return $error(ErrorCode::ExtensionMismatch, sprintf(
-                'The file is a %s image, so its name must end with .%s.',
-                $format->label(),
-                implode(' or .', $format->extensions()),
-            ));
+        if (in_array($extension, $format->extensions(), true)) {
+            return null;
         }
 
-        if ($image->width > self::MAX_SOURCE_SIDE || $image->height > self::MAX_SOURCE_SIDE) {
-            return $error(ErrorCode::DimensionsTooLarge, sprintf(
-                'The image is %d × %d px; it can be at most %d × %d px.',
-                $image->width,
-                $image->height,
-                self::MAX_SOURCE_SIDE,
-                self::MAX_SOURCE_SIDE,
-            ));
+        return $this->error($file, ErrorCode::ExtensionMismatch, sprintf(
+            'The file is a %s image, so its name must end with .%s.',
+            $format->label(),
+            implode(' or .', $format->extensions()),
+        ));
+    }
+
+    private function dimensionsProblem(SourceFile $file, ImageInfo $image): ?ValidationError
+    {
+        if ($image->width <= self::MAX_SOURCE_SIDE && $image->height <= self::MAX_SOURCE_SIDE) {
+            return null;
         }
 
-        if ($frameWidth !== null && $frameHeight !== null && ($image->width < $frameWidth || $image->height < $frameHeight)) {
-            return $error(ErrorCode::SmallerThanFrame, sprintf(
-                'The image is %d × %d px; it must be at least %d × %d px to fill the frame.',
-                $image->width,
-                $image->height,
-                $frameWidth,
-                $frameHeight,
-            ));
+        return $this->error($file, ErrorCode::DimensionsTooLarge, sprintf(
+            'The image is %d × %d px; it can be at most %d × %d px.',
+            $image->width,
+            $image->height,
+            self::MAX_SOURCE_SIDE,
+            self::MAX_SOURCE_SIDE,
+        ));
+    }
+
+    private function frameProblem(SourceFile $file, ImageInfo $image, ?int $frameWidth, ?int $frameHeight): ?ValidationError
+    {
+        if ($frameWidth === null || $frameHeight === null || ($image->width >= $frameWidth && $image->height >= $frameHeight)) {
+            return null;
         }
 
-        return [$file, $format];
+        return $this->error($file, ErrorCode::SmallerThanFrame, sprintf(
+            'The image is %d × %d px; it must be at least %d × %d px to fill the frame.',
+            $image->width,
+            $image->height,
+            $frameWidth,
+            $frameHeight,
+        ));
+    }
+
+    private function error(SourceFile $file, ErrorCode $code, string $message): ValidationError
+    {
+        return new ValidationError($file->field, $code, $message);
     }
 
     private function problemMessage(ErrorCode $problem): string

@@ -35,19 +35,10 @@ final readonly class ResizeRequestValidator
         $storage = $this->storage($input->service);
         $outputFilename = $this->names->check(Field::OutputFilename, $input->outputFilename);
 
-        if (
-            $source instanceof ValidationError
-            || $width instanceof ValidationError
-            || $height instanceof ValidationError
-            || $storage instanceof ValidationError
-            || $outputFilename instanceof ValidationError
-        ) {
-            $results = [$source, $width, $height, $storage, $outputFilename];
-            throw new ValidationFailed(array_values(array_filter(
-                $results,
-                static fn(mixed $result): bool => $result instanceof ValidationError,
-            )));
-        }
+        ValidationFailed::throwIfAny($source, $width, $height, $storage, $outputFilename);
+        // The call above throws on any ValidationError, which PHPStan cannot see through its variadic parameter
+        assert(is_array($source) && is_int($width) && is_int($height) && $storage instanceof StorageType);
+        assert(!$outputFilename instanceof ValidationError);
 
         [$file, $format] = $source;
 

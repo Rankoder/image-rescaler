@@ -43,22 +43,13 @@ final readonly class InputImages
      */
     public function add(?SourceFile $file, ?string $name): string
     {
-        $limit = count($this->library->names()) >= self::MAX_IMAGES
-            ? new ValidationError(
-                null,
-                ErrorCode::LimitReached,
-                sprintf('The input directory already holds %d images.', self::MAX_IMAGES),
-            )
-            : null;
+        // Early check for the whole request; the atomic one under the directory lock is in the adapter
+        $limit = count($this->library->names()) >= self::MAX_IMAGES ? $this->limitReached() : null;
         $source = $this->fileRules->check($file);
         $chosenName = $this->names->check(Field::Name, $name);
-
-        if ($limit !== null || $source instanceof ValidationError || $chosenName instanceof ValidationError) {
-            throw new ValidationFailed(array_values(array_filter(
-                [$limit, $source, $chosenName],
-                static fn(mixed $result): bool => $result instanceof ValidationError,
-            )));
-        }
+        ValidationFailed::throwIfAny($limit, $source, $chosenName);
+        // The call above throws on any ValidationError, which PHPStan cannot see through its variadic parameter
+        assert(is_array($source) && !$chosenName instanceof ValidationError);
 
         [$sourceFile, $format] = $source;
         $baseName = $chosenName ?? $this->names->safeVersionOf(pathinfo($sourceFile->name, PATHINFO_FILENAME));
@@ -76,13 +67,18 @@ final readonly class InputImages
         }
 
         if ($outcome === ImageAddOutcome::LimitReached) {
-            throw new ValidationFailed([new ValidationError(
-                null,
-                ErrorCode::LimitReached,
-                sprintf('The input directory already holds %d images.', self::MAX_IMAGES),
-            )]);
+            throw new ValidationFailed([$this->limitReached()]);
         }
 
         return $filename;
+    }
+
+    private function limitReached(): ValidationError
+    {
+        return new ValidationError(
+            null,
+            ErrorCode::LimitReached,
+            sprintf('The input directory already holds %d images.', self::MAX_IMAGES),
+        );
     }
 }
