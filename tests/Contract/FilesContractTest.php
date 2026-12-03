@@ -103,6 +103,23 @@ final class FilesContractTest extends TestCase
         $this->assertErrors(404, [[null, 'not_found']], 'get', '/files/{name}', $response);
     }
 
+    public function testASymlinkToAnImageOutsideTheStorageIsNotFound(): void
+    {
+        $outside = new TestFiles();
+        $target = $outside->jpeg(60, 40, 'secret.jpg');
+        $link = $this->storage->directory() . '/linked_v1.jpg';
+        symlink($target, $link);
+
+        try {
+            $response = $this->kernel->handle(new ServerRequest('GET', '/files/linked_v1.jpg'));
+
+            $this->assertErrors(404, [[null, 'not_found']], 'get', '/files/{name}', $response);
+        } finally {
+            unlink($link);
+            $outside->remove();
+        }
+    }
+
     public function testADirectoryNamedLikeAnImageIsNotFound(): void
     {
         $directory = $this->storage->directory() . '/folder.jpg';

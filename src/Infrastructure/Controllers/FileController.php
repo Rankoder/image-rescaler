@@ -26,8 +26,12 @@ final readonly class FileController
 
     public function show(string $name): ResponseInterface
     {
-        $path = $this->storageDirectory . '/' . $name;
         if (preg_match($this->namePattern(), $name) !== 1) {
+            return $this->responses->notFound();
+        }
+
+        $path = $this->storedPath($name);
+        if ($path === null) {
             return $this->responses->notFound();
         }
 
@@ -48,6 +52,18 @@ final readonly class FileController
             ->withHeader('X-Content-Type-Options', 'nosniff')
             ->withHeader('Cache-Control', 'public, max-age=86400')
             ->withBody($this->streamFactory->createStreamFromFile($path));
+    }
+
+    // A symlink inside the storage directory may point outside it, so the real path must stay inside too
+    private function storedPath(string $name): ?string
+    {
+        $root = realpath($this->storageDirectory);
+        $path = realpath($this->storageDirectory . '/' . $name);
+        if ($root === false || $path === false || !str_starts_with($path, "{$root}/")) {
+            return null;
+        }
+
+        return $path;
     }
 
     private function namePattern(): string
