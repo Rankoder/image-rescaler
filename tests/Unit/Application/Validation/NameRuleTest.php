@@ -55,7 +55,7 @@ final class NameRuleTest extends TestCase
     /**
      * @return iterable<string, array{string, bool}>
      */
-    public static function plainImageNames(): iterable
+    public static function candidatesForInputImages(): iterable
     {
         yield 'JPEG' => ['photo.jpg', true];
         yield 'JPEG with its long extension' => ['photo.jpeg', true];
@@ -71,8 +71,8 @@ final class NameRuleTest extends TestCase
         yield 'no extension' => ['photo', false];
     }
 
-    #[DataProvider('plainImageNames')]
-    public function testOnlyAPlainImageNameIsAnInputImage(string $name, bool $accepted): void
+    #[DataProvider('candidatesForInputImages')]
+    public function testAcceptsOnlyPlainInputImages(string $name, bool $accepted): void
     {
         $this->assertSame($accepted, (new NameRule())->isInputImage($name));
     }

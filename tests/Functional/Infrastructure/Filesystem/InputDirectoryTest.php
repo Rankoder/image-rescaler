@@ -82,7 +82,7 @@ final class InputDirectoryTest extends TestCase
     /**
      * @return iterable<string, array{string}>
      */
-    public static function nonImageNames(): iterable
+    public static function nonInputImages(): iterable
     {
         yield 'hidden file' => ['.0123-hidden.jpg'];
         yield 'other extension' => ['notes.txt'];
@@ -90,8 +90,8 @@ final class InputDirectoryTest extends TestCase
         yield 'file in a subdirectory' => ['sub/photo.jpg'];
     }
 
-    #[DataProvider('nonImageNames')]
-    public function testRejectsAFileWhoseNameIsNotAPlainImageName(string $name): void
+    #[DataProvider('nonInputImages')]
+    public function testRejectsNamesThatAreNotPlainInputImages(string $name): void
     {
         mkdir($this->input->directory() . '/sub');
         $this->input->jpeg(50, 50, '.0123-hidden.jpg');
@@ -111,7 +111,7 @@ final class InputDirectoryTest extends TestCase
         $this->assertNull((new InputDirectory($this->input->directory() . '/missing', new ExclusiveCopy(), new NameRule()))->path('photo.jpg'));
     }
 
-    public function testListsOnlyPlainImageNamesSorted(): void
+    public function testListsOnlyPlainInputImagesSorted(): void
     {
         $this->input->png(10, 10, 'b.png');
         $this->input->jpeg(10, 10, 'a.jpg');

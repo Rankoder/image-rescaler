@@ -104,7 +104,7 @@ final class UploadContractTest extends TestCase
             $this->files->jpeg(150, 150),
             '../public/shell.jpg',
             ['max_width' => '60', 'max_height' => '40'],
-            withOutputFilename: false,
+            withOutputName: false,
         );
 
         $path = $this->json($response)['path'] ?? null;
@@ -231,7 +231,7 @@ final class UploadContractTest extends TestCase
     /**
      * @return iterable<string, array{string, string}>
      */
-    public static function rejectedOutputFilenames(): iterable
+    public static function rejectedOutputNames(): iterable
     {
         yield 'path traversal' => ['../../etc/passwd', 'invalid_characters'];
         yield 'with an extension' => ['thumbnail.jpg', 'invalid_characters'];
@@ -240,7 +240,7 @@ final class UploadContractTest extends TestCase
         yield 'trailing newline' => ["thumbnail\n", 'invalid_characters'];
     }
 
-    #[DataProvider('rejectedOutputFilenames')]
+    #[DataProvider('rejectedOutputNames')]
     public function testRejectsTheOutputFilename(string $outputFilename, string $code): void
     {
         $response = $this->upload($this->files->jpeg(150, 150), 'photo.jpg', [
@@ -329,9 +329,9 @@ final class UploadContractTest extends TestCase
         string $clientFilename,
         array $fields,
         int $uploadError = UPLOAD_ERR_OK,
-        bool $withOutputFilename = true,
+        bool $withOutputName = true,
     ): ResponseInterface {
-        $defaults = $withOutputFilename
+        $defaults = $withOutputName
             ? ['service' => 'local', 'output_filename' => $this->outputName]
             : ['service' => 'local'];
 
