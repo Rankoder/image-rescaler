@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Infrastructure\Filesystem;
 
 use App\Domain\Enums\ImageAddOutcome;
+use App\Application\Validation\NameRule;
 use App\Domain\Interfaces\ImageLibrary;
-use App\Domain\ValueObjects\ImageName;
 use RuntimeException;
 
 /**
@@ -17,6 +17,7 @@ final readonly class InputDirectory implements ImageLibrary
     public function __construct(
         private string $path,
         private ExclusiveCopy $copy,
+        private NameRule $names,
     ) {}
 
     public function names(): array
@@ -36,7 +37,7 @@ final readonly class InputDirectory implements ImageLibrary
 
     public function path(string $name): ?string
     {
-        if (!ImageName::isValid($name)) {
+        if (!$this->names->isInputImage($name)) {
             return null;
         }
 

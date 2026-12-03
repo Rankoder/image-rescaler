@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Application\Services;
 
-use App\Application\Services\OutputFilename;
 use App\Application\Services\ResizeAndStoreImage;
 use App\Application\Services\StoredImage;
 use App\Application\Validation\ImageFileRules;
@@ -131,7 +130,7 @@ final class ResizeAndStoreImageTest extends TestCase
                 new NameRule(),
                 new InMemoryImageLibrary(),
             ),
-            new OutputFilename(),
+            new NameRule(),
             $processor,
             $storages,
         );

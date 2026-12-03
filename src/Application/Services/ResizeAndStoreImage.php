@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Services;
 
+use App\Application\Validation\NameRule;
 use App\Application\Validation\ResizeInput;
 use App\Application\Validation\ResizeRequestValidator;
 use App\Application\Validation\ValidationFailed;
@@ -17,7 +18,7 @@ final readonly class ResizeAndStoreImage
 {
     public function __construct(
         private ResizeRequestValidator $validator,
-        private OutputFilename $outputFilename,
+        private NameRule $names,
         private ImageProcessor $processor,
         private StorageRegistry $storages,
     ) {}
@@ -37,7 +38,7 @@ final readonly class ResizeAndStoreImage
             $request->height,
             $request->format,
         );
-        $path = $storage->upload($croppedPath, $this->outputFilename->for($request));
+        $path = $storage->upload($croppedPath, $this->names->outputFilenameFor($request));
 
         return new StoredImage($path, $storage->getPublicUrl($path));
     }

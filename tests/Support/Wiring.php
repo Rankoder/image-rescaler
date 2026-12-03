@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Support;
 
-use App\Application\Services\OutputFilename;
 use App\Application\Services\ResizeAndStoreImage;
 use App\Application\Validation\NameRule;
 use App\Application\Validation\ResizeRequestValidator;
@@ -64,7 +63,7 @@ final class Wiring
     ): ResizeAndStoreImage {
         return new ResizeAndStoreImage(
             new ResizeRequestValidator(self::container()->imageFileRules(), new NameRule(), $library ?? self::container()->inputDirectory()),
-            new OutputFilename(),
+            new NameRule(),
             $processor ?? self::container()->imageProcessor(),
             $storages ?? self::container()->storageRegistry(),
         );

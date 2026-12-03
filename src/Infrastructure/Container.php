@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Infrastructure;
 
 use App\Application\Services\InputImages;
-use App\Application\Services\OutputFilename;
 use App\Application\Services\ResizeAndStoreImage;
 use App\Application\Validation\ImageFileRules;
 use App\Application\Validation\NameRule;
@@ -114,7 +113,7 @@ final readonly class Container
 
     public function inputDirectory(): InputDirectory
     {
-        return new InputDirectory($this->config->inputDirectory, new ExclusiveCopy());
+        return new InputDirectory($this->config->inputDirectory, new ExclusiveCopy(), new NameRule());
     }
 
     public function logger(): LoggerInterface
@@ -131,7 +130,7 @@ final readonly class Container
     {
         return new ResizeAndStoreImage(
             new ResizeRequestValidator($this->imageFileRules(), new NameRule(), $this->inputDirectory()),
-            new OutputFilename(),
+            new NameRule(),
             $this->imageProcessor(),
             $this->storageRegistry(),
         );

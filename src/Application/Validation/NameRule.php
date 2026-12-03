@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Application\Validation;
 
+use App\Domain\Enums\ImageFormat;
+
 /**
- * A file name chosen by the client, without extension: letters, digits, - and _, up to 100 characters.
+ * File names of the service: the name a client chooses (letters, digits, - and _, up to 100 characters),
+ * the plain name of an image in the input directory, and the name a resized image is stored under.
  */
 final readonly class NameRule
 {
@@ -35,6 +38,26 @@ final readonly class NameRule
         }
 
         return $value;
+    }
+
+    // Only a plain name counts: a safe base name and the extension of a supported format
+    public function isInputImage(string $name): bool
+    {
+        $extensions = array_merge(...array_map(
+            static fn(ImageFormat $format): array => $format->extensions(),
+            ImageFormat::cases(),
+        ));
+
+        return preg_match(sprintf('/^[A-Za-z0-9_-]{1,%d}\.(%s)\z/', self::MAX_LENGTH, implode('|', $extensions)), $name) === 1;
+    }
+
+    // The chosen name, or a generated one that only takes its shape from the uploaded file's name
+    public function outputFilenameFor(ResizeRequest $request): string
+    {
+        $baseName = $request->outputFilename
+            ?? 'resized_' . $this->safeVersionOf(pathinfo($request->sourceName, PATHINFO_FILENAME)) . '_' . uniqid();
+
+        return $baseName . '.' . $request->format->extension();
     }
 
     // A name taken from somewhere the client controls only loosely, such as an uploaded file's own name

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use App\Application\Validation\NameRule;
 use App\Domain\Enums\ImageFormat;
 use App\Domain\Interfaces\ImageProcessor;
 use App\Infrastructure\Cli\ResizeCommand;
@@ -153,7 +154,7 @@ final class ResizeCommandTest extends TestCase
 
         $resizeAndStoreImage = Wiring::resizeAndStoreImage(
             processor: $processor,
-            library: new InputDirectory($this->files->directory(), new ExclusiveCopy()),
+            library: new InputDirectory($this->files->directory(), new ExclusiveCopy(), new NameRule()),
         );
         $exitCode = (new ResizeCommand($resizeAndStoreImage, $logger))->run($options, $output, $errors);
 

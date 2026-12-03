@@ -6,7 +6,6 @@ namespace App\Application\Validation;
 
 use App\Domain\Enums\StorageType;
 use App\Domain\Interfaces\ImageLibrary;
-use App\Domain\ValueObjects\ImageName;
 
 /**
  * The one validation of a resize for every entry point; reports all invalid fields at once.
@@ -66,8 +65,7 @@ final readonly class ResizeRequestValidator
         }
 
         // Only a plain image name counts; ../, absolute paths and hidden files are simply not found
-        $imageName = ImageName::tryFrom($image);
-        $path = $imageName === null ? null : $this->library->path($imageName->value);
+        $path = $this->names->isInputImage($image) ? $this->library->path($image) : null;
 
         return $path === null
             ? SourceFile::rejected(ErrorCode::NotFound, $image, Field::Image)
