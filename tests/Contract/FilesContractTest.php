@@ -102,4 +102,34 @@ final class FilesContractTest extends TestCase
 
         $this->assertErrors(404, [[null, 'not_found']], 'get', '/files/{name}', $response);
     }
+
+    public function testADirectoryNamedLikeAnImageIsNotFound(): void
+    {
+        $directory = $this->storage->directory() . '/folder.jpg';
+        mkdir($directory);
+
+        try {
+            $response = $this->kernel->handle(new ServerRequest('GET', '/files/folder.jpg'));
+
+            $this->assertErrors(404, [[null, 'not_found']], 'get', '/files/{name}', $response);
+        } finally {
+            rmdir($directory);
+        }
+    }
+
+    public function testAnUnreadableStoredFileIsAServerErrorThatLeaksNoPath(): void
+    {
+        $locked = $this->storage->jpeg(60, 40, 'locked.jpg');
+        chmod($locked, 0o000);
+        clearstatcache();
+        if (is_readable($locked)) {
+            $this->markTestSkipped('This process can read files without permission bits (root).');
+        }
+
+        $response = $this->kernel->handle(new ServerRequest('GET', '/files/locked.jpg'));
+
+        $this->assertErrors(500, [[null, 'server_error']], 'get', '/files/{name}', $response);
+        $this->assertStringNotContainsString($this->storage->directory(), (string) $response->getBody());
+        $this->assertStringNotContainsString('Warning', (string) $response->getBody());
+    }
 }
