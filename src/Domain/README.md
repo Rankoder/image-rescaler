@@ -9,7 +9,7 @@ The core vocabulary of the application: enums, value objects and the interfaces 
 | Enum | Cases | Notes |
 |---|---|---|
 | `StorageType` | `Local` (`local`), `S3` (`s3`), `Dropbox` (`dropbox`) | values are the accepted `service` field |
-| `ImageFormat` | `Jpeg`, `Png`, `Webp`, backed by the MIME type | `extension()`, `extensions()`, `label()` |
+| `ImageFormat` | `Jpeg`, `Png`, `Webp`, backed by the MIME type | `extension()`, `extensions()`, `allExtensions()`, `label()` |
 | `ImageAddOutcome` | `Added`, `AlreadyExists`, `LimitReached` | result of adding an image to the input directory |
 
 ### Value objects (`ValueObjects/`)
