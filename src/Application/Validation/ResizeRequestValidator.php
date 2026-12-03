@@ -6,7 +6,6 @@ namespace App\Application\Validation;
 
 use App\Domain\Enums\StorageType;
 use App\Domain\Interfaces\ImageLibrary;
-use App\Domain\ValueObjects\ImageName;
 
 /**
  * The one validation of a resize for every entry point; reports all invalid fields at once.
@@ -36,19 +35,9 @@ final readonly class ResizeRequestValidator
         $storage = $this->storage($input->service);
         $outputFilename = $this->names->check(Field::OutputFilename, $input->outputFilename);
 
-        if (
-            $source instanceof ValidationError
-            || $width instanceof ValidationError
-            || $height instanceof ValidationError
-            || $storage instanceof ValidationError
-            || $outputFilename instanceof ValidationError
-        ) {
-            $results = [$source, $width, $height, $storage, $outputFilename];
-            throw new ValidationFailed(array_values(array_filter(
-                $results,
-                static fn(mixed $result): bool => $result instanceof ValidationError,
-            )));
-        }
+        ValidationFailed::throwIfAny($source, $width, $height, $storage, $outputFilename);
+        assert(is_array($source) && is_int($width) && is_int($height) && $storage instanceof StorageType);
+        assert(!$outputFilename instanceof ValidationError);
 
         [$file, $format] = $source;
 
@@ -65,13 +54,16 @@ final readonly class ResizeRequestValidator
             return new ValidationError(Field::Image, ErrorCode::ConflictsWithFile, 'Give either file or image, not both.');
         }
 
-        // Only a plain image name counts; ../, absolute paths and hidden files are simply not found
-        $imageName = ImageName::tryFrom($image);
-        $path = $imageName === null ? null : $this->library->path($imageName->value);
+        $path = $this->pathOfInputImage($image);
 
         return $path === null
             ? SourceFile::rejected(ErrorCode::NotFound, $image, Field::Image)
             : SourceFile::at($path, $image, Field::Image);
+    }
+
+    private function pathOfInputImage(string $image): ?string
+    {
+        return $this->names->isInputImage($image) ? $this->library->path($image) : null;
     }
 
     private function frameSide(Field $field, ?string $value): int|ValidationError

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Infrastructure\Storage;
 
 use App\Domain\Interfaces\StorageServiceInterface;
-use App\Domain\ValueObjects\ImageValueObject;
 use RuntimeException;
 
 /**
@@ -16,23 +15,23 @@ abstract class AbstractStorageService implements StorageServiceInterface
 {
     private const int MAX_VERSIONS = 1000;
 
-    public function upload(ImageValueObject $image): string
+    public function upload(string $sourcePath, string $filename): string
     {
         try {
-            $baseName = pathinfo($image->filename, PATHINFO_FILENAME);
-            $extension = pathinfo($image->filename, PATHINFO_EXTENSION);
+            $baseName = pathinfo($filename, PATHINFO_FILENAME);
+            $extension = pathinfo($filename, PATHINFO_EXTENSION);
             $extension = $extension === '' ? '' : '.' . $extension;
 
             for ($version = 1; $version <= self::MAX_VERSIONS; $version++) {
-                $filename = "{$baseName}_v{$version}{$extension}";
-                if ($this->createIfAbsent($image->path, $filename)) {
-                    return $filename;
+                $versionedName = "{$baseName}_v{$version}{$extension}";
+                if ($this->createIfAbsent($sourcePath, $versionedName)) {
+                    return $versionedName;
                 }
             }
 
-            throw new RuntimeException(sprintf('No free name for %s after %d versions.', $image->filename, self::MAX_VERSIONS));
+            throw new RuntimeException(sprintf('No free name for %s after %d versions.', $filename, self::MAX_VERSIONS));
         } finally {
-            $this->removeTemporaryFile($image->path);
+            $this->removeTemporaryFile($sourcePath);
         }
     }
 

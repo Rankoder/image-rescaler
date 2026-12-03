@@ -9,7 +9,7 @@ The core vocabulary of the application: enums, value objects and the interfaces 
 | Enum | Cases | Notes |
 |---|---|---|
 | `StorageType` | `Local` (`local`), `S3` (`s3`), `Dropbox` (`dropbox`) | values are the accepted `service` field |
-| `ImageFormat` | `Jpeg`, `Png`, `Webp`, backed by the MIME type | `extension()`, `extensions()`, `label()` |
+| `ImageFormat` | `Jpeg`, `Png`, `Webp`, backed by the MIME type | `extension()`, `extensions()`, `allExtensions()`, `label()` |
 | `ImageAddOutcome` | `Added`, `AlreadyExists`, `LimitReached` | result of adding an image to the input directory |
 
 ### Value objects (`ValueObjects/`)
@@ -17,8 +17,6 @@ The core vocabulary of the application: enums, value objects and the interfaces 
 | Class | Holds |
 |---|---|
 | `ImageInfo` | `mimeType`, `width`, `height` read from the file's content |
-| `ImageName` | `value`: plain name of an image in the input directory (`tryFrom()`, `isValid()`) |
-| `ImageValueObject` | `path`, `filename` of an image ready to store |
 
 ### Interfaces (`Interfaces/`)
 
@@ -26,8 +24,7 @@ The core vocabulary of the application: enums, value objects and the interfaces 
 |---|---|---|
 | `ImageInspector` | `sizeInBytes()`, `inspect()` (null when not an image) | `Image\LocalImageInspector` |
 | `ImageLibrary` | `names()`, `path()`, `addWithinLimit()` | `Filesystem\InputDirectory` |
-| `ImageReencoder` | `reencode()` into a clean temporary file | `Image\InterventionImageReencoder` |
-| `ImageResizer` | `cover()`: scale to cover the frame, crop the overflow evenly | `Image\InterventionImageResizer` |
+| `ImageProcessor` | `cover()`: scale to cover the frame, crop the overflow evenly; `reencode()` into a clean temporary file | `Image\InterventionImageProcessor` |
 | `StorageRegistry` | `get(StorageType)` | `Storage\LazyStorageRegistry` |
 | `StorageServiceInterface` | `upload()`, `getPublicUrl()` | `Storage\AbstractStorageService` → `LocalStorageService`, `S3StorageService`, `DropboxStorageService` |
 

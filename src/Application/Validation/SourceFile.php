@@ -13,7 +13,7 @@ final readonly class SourceFile
     private function __construct(
         public string $path,
         public string $name,
-        public ?ErrorCode $problem,
+        public ?ErrorCode $unavailableBecause,
         public Field $field,
     ) {}
 
@@ -22,8 +22,8 @@ final readonly class SourceFile
         return new self($path, $name, null, $field);
     }
 
-    public static function rejected(ErrorCode $problem, string $name = '', Field $field = Field::File): self
+    public static function rejected(ErrorCode $unavailableBecause, string $name = '', Field $field = Field::File): self
     {
-        return new self('', $name, $problem, $field);
+        return new self('', $name, $unavailableBecause, $field);
     }
 }

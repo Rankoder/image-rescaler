@@ -9,6 +9,7 @@ use App\Infrastructure\Http\HttpKernel;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\AsUnprivilegedUser;
 use Tests\Support\TestFiles;
 use Tests\Support\Wiring;
 
@@ -29,6 +30,8 @@ final class FilesContractTest extends TestCase
         $this->storage->withContent('nested', 'input/landscape.jpg');
         $this->storage->withContent('not served', 'notes.txt');
         $this->storage->withContent('partial', '.0123456789abcdef-thumb_v1.jpg');
+        copy($this->stored, $this->storage->directory() . '/input/photo.jpg');
+        symlink($this->storage->directory() . '/input/photo.jpg', $this->storage->directory() . '/linked_inside_v1.jpg');
 
         $container = Wiring::container();
         $factory = $container->httpFactory();
@@ -45,11 +48,11 @@ final class FilesContractTest extends TestCase
 
     protected function tearDown(): void
     {
-        $nested = $this->storage->directory() . '/input/landscape.jpg';
-        if (is_file($nested)) {
-            unlink($nested);
-        }
-        rmdir($this->storage->directory() . '/input');
+        $directory = $this->storage->directory();
+        unlink($directory . '/linked_inside_v1.jpg');
+        unlink($directory . '/input/photo.jpg');
+        unlink($directory . '/input/landscape.jpg');
+        rmdir($directory . '/input');
         $this->storage->remove();
     }
 
@@ -93,6 +96,7 @@ final class FilesContractTest extends TestCase
         yield 'jpeg extension' => ['thumb_v1.jpeg'];
         yield 'other extension' => ['notes.txt'];
         yield 'partial file' => ['.0123456789abcdef-thumb_v1.jpg'];
+        yield 'symlink to an image in a subdirectory' => ['linked_inside_v1.jpg'];
     }
 
     #[DataProvider('namesNotServed')]
@@ -101,5 +105,17 @@ final class FilesContractTest extends TestCase
         $response = $this->kernel->handle(new ServerRequest('GET', '/files/' . $name));
 
         $this->assertErrors(404, [[null, 'not_found']], 'get', '/files/{name}', $response);
+    }
+
+    public function testAnUnreadableStoredFileIsAServerErrorThatLeaksNoPath(): void
+    {
+        $locked = $this->storage->jpeg(60, 40, 'locked.jpg');
+        chmod($locked, 0o000);
+
+        $response = AsUnprivilegedUser::run(fn() => $this->kernel->handle(new ServerRequest('GET', '/files/locked.jpg')));
+
+        $this->assertErrors(500, [[null, 'server_error']], 'get', '/files/{name}', $response);
+        $this->assertStringNotContainsString($this->storage->directory(), (string) $response->getBody());
+        $this->assertStringNotContainsString('Warning', (string) $response->getBody());
     }
 }

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Filesystem;
 
+use App\Application\Validation\NameRule;
 use App\Domain\Enums\ImageAddOutcome;
 use App\Domain\Interfaces\ImageLibrary;
-use App\Domain\ValueObjects\ImageName;
 use RuntimeException;
 
 /**
@@ -17,6 +17,7 @@ final readonly class InputDirectory implements ImageLibrary
     public function __construct(
         private string $path,
         private ExclusiveCopy $copy,
+        private NameRule $names,
     ) {}
 
     public function names(): array
@@ -36,15 +37,18 @@ final readonly class InputDirectory implements ImageLibrary
 
     public function path(string $name): ?string
     {
-        if (!ImageName::isValid($name)) {
-            return null;
-        }
+        return $this->names->isInputImage($name) ? $this->resolvedInside($name) : null;
+    }
 
+    /**
+     * A symlink may point anywhere, so the real path must be a file directly in the directory.
+     */
+    private function resolvedInside(string $name): ?string
+    {
         $root = realpath($this->path);
         $path = $root !== false ? realpath("{$root}/{$name}") : false;
 
-        // A symlink inside the directory may still point outside it
-        return ($path !== false && str_starts_with($path, "{$root}/") && is_file($path))
+        return ($path !== false && dirname($path) === $root && is_file($path))
             ? $path
             : null;
     }

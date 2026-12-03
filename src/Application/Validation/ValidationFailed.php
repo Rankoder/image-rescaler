@@ -15,4 +15,20 @@ final class ValidationFailed extends DomainException
     {
         parent::__construct('The resize request is invalid.');
     }
+
+    /**
+     * Throws with every ValidationError among the results, in their order; returns when there is none.
+     *
+     * @throws ValidationFailed
+     */
+    public static function throwIfAny(mixed ...$results): void
+    {
+        $errors = array_values(array_filter(
+            $results,
+            static fn(mixed $result): bool => $result instanceof ValidationError,
+        ));
+        if ($errors !== []) {
+            throw new self($errors);
+        }
+    }
 }

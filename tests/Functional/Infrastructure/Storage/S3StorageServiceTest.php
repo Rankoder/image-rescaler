@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Functional\Infrastructure\Storage;
 
-use App\Domain\ValueObjects\ImageValueObject;
 use App\Infrastructure\Storage\S3StorageService;
 use Aws\Command;
 use Aws\Exception\AwsException;
@@ -48,7 +47,7 @@ final class S3StorageServiceTest extends TestCase
             ->once()
             ->with(['Bucket' => 'images', 'Key' => 'thumb_v2.jpg', 'SourceFile' => $source, 'IfNoneMatch' => '*']);
 
-        $this->assertSame('thumb_v2.jpg', $this->service->upload(new ImageValueObject($source, 'thumb.jpg')));
+        $this->assertSame('thumb_v2.jpg', $this->service->upload($source, 'thumb.jpg'));
         $this->assertFileDoesNotExist($source);
     }
 
@@ -59,7 +58,7 @@ final class S3StorageServiceTest extends TestCase
         $this->client->shouldReceive('putObject')->once()->andThrow($failure);
 
         try {
-            $this->service->upload(new ImageValueObject($source, 'thumb.jpg'));
+            $this->service->upload($source, 'thumb.jpg');
             $this->fail('The upload did not fail.');
         } catch (RuntimeException $exception) {
             $this->assertSame($failure, $exception->getPrevious());

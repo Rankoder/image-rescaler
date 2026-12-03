@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
-use App\Domain\Interfaces\ImageResizer;
-use App\Domain\ValueObjects\ImageValueObject;
+use App\Application\Validation\NameRule;
+use App\Domain\Enums\ImageFormat;
+use App\Domain\Interfaces\ImageProcessor;
 use App\Infrastructure\Cli\ResizeCommand;
 use App\Infrastructure\Filesystem\ExclusiveCopy;
 use App\Infrastructure\Filesystem\InputDirectory;
@@ -109,10 +110,15 @@ final class ResizeCommandTest extends TestCase
     {
         $this->files->png(150, 150, 'photo.png');
         $thrown = new Error('GD crashed in /var/www/html/storage/secret');
-        $resizer = new readonly class ($thrown) implements ImageResizer {
+        $processor = new readonly class ($thrown) implements ImageProcessor {
             public function __construct(private Throwable $failure) {}
 
-            public function cover(string $sourcePath, int $width, int $height, string $filename): ImageValueObject
+            public function cover(string $sourcePath, int $width, int $height, ImageFormat $format): string
+            {
+                throw $this->failure;
+            }
+
+            public function reencode(string $sourcePath, ImageFormat $format): string
             {
                 throw $this->failure;
             }
@@ -121,7 +127,7 @@ final class ResizeCommandTest extends TestCase
 
         [$exitCode, $output, $errors] = $this->runCommand(
             ['f' => 'photo.png', 'w' => '60', 'h' => '40', 'o' => $this->outputName],
-            resizer: $resizer,
+            processor: $processor,
             logger: $logger,
         );
 
@@ -138,7 +144,7 @@ final class ResizeCommandTest extends TestCase
      */
     private function runCommand(
         array $options,
-        ?ImageResizer $resizer = null,
+        ?ImageProcessor $processor = null,
         LoggerInterface $logger = new NullLogger(),
     ): array {
         $output = fopen('php://memory', 'w+');
@@ -147,8 +153,8 @@ final class ResizeCommandTest extends TestCase
         $this->assertNotFalse($errors);
 
         $resizeAndStoreImage = Wiring::resizeAndStoreImage(
-            resizer: $resizer,
-            library: new InputDirectory($this->files->directory(), new ExclusiveCopy()),
+            processor: $processor,
+            library: new InputDirectory($this->files->directory(), new ExclusiveCopy(), new NameRule()),
         );
         $exitCode = (new ResizeCommand($resizeAndStoreImage, $logger))->run($options, $output, $errors);
 

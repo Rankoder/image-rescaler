@@ -36,7 +36,7 @@ final class ResizeRequestValidatorTest extends TestCase
         );
     }
 
-    public function testServiceAndOutputFilenameAreOptional(): void
+    public function testServiceAndOutputNameAreOptional(): void
     {
         $request = $this->validator(1000, new ImageInfo('image/jpeg', 300, 200))->validate(
             new ResizeInput(SourceFile::at('/tmp/upload', 'photo.jpeg'), '60', '40', '', ''),
@@ -145,7 +145,7 @@ final class ResizeRequestValidatorTest extends TestCase
     }
 
     #[DataProvider('imageNamesNotFound')]
-    public function testAnImageNameThatIsNotAPlainImageInTheDirectoryIsNotFound(string $image): void
+    public function testANameThatIsNotAPlainInputImageIsNotFound(string $image): void
     {
         // The library would resolve these names, so only the validator's own rule can reject them
         $library = ['../portrait.png' => '/etc/x', '.portrait.png' => '/x', 'notes.txt' => '/x'];

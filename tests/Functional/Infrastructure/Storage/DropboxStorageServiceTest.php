@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Functional\Infrastructure\Storage;
 
-use App\Domain\ValueObjects\ImageValueObject;
 use App\Infrastructure\Storage\DropboxStorageService;
 use Kunnu\Dropbox\Dropbox;
 use Kunnu\Dropbox\DropboxFile;
@@ -52,7 +51,7 @@ final class DropboxStorageServiceTest extends TestCase
             ->with(Mockery::type(DropboxFile::class), '/Apps/thumbnails/thumb_v2.jpg', ['mode' => 'add', 'autorename' => false])
             ->andReturn(new FileMetadata([]));
 
-        $this->assertSame('thumb_v2.jpg', $this->service->upload(new ImageValueObject($source, 'thumb.jpg')));
+        $this->assertSame('thumb_v2.jpg', $this->service->upload($source, 'thumb.jpg'));
         $this->assertFileDoesNotExist($source);
     }
 
@@ -65,7 +64,7 @@ final class DropboxStorageServiceTest extends TestCase
 
         $service = new DropboxStorageService($this->dropbox, '/');
 
-        $this->assertSame('thumb_v1.jpg', $service->upload(new ImageValueObject($this->files->withContent('x', 'thumb.jpg'), 'thumb.jpg')));
+        $this->assertSame('thumb_v1.jpg', $service->upload($this->files->withContent('x', 'thumb.jpg'), 'thumb.jpg'));
     }
 
     public function testAnErrorOtherThanAConflictFailsWithItsCause(): void
@@ -75,7 +74,7 @@ final class DropboxStorageServiceTest extends TestCase
         $this->dropbox->shouldReceive('upload')->once()->andThrow($cause);
 
         try {
-            $this->service->upload(new ImageValueObject($source, 'thumb.jpg'));
+            $this->service->upload($source, 'thumb.jpg');
             $this->fail('The upload did not fail.');
         } catch (RuntimeException $exception) {
             $this->assertSame($cause, $exception->getPrevious());

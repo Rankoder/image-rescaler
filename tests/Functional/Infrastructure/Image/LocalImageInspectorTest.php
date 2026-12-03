@@ -8,6 +8,7 @@ use App\Domain\ValueObjects\ImageInfo;
 use App\Infrastructure\Image\LocalImageInspector;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use Tests\Support\AsUnprivilegedUser;
 use Tests\Support\TestFiles;
 
 final class LocalImageInspectorTest extends TestCase
@@ -37,6 +38,7 @@ final class LocalImageInspectorTest extends TestCase
     {
         $this->assertNull($this->inspector->inspect($this->files->withContent('<?php echo 1;', 'shell.jpg')));
         $this->assertNull($this->inspector->inspect($this->files->withContent('', 'empty.jpg')));
+        $this->assertNull($this->inspector->inspect($this->files->directory()));
     }
 
     public function testMeasuresTheSize(): void
@@ -49,5 +51,15 @@ final class LocalImageInspectorTest extends TestCase
         $this->expectException(RuntimeException::class);
 
         $this->inspector->sizeInBytes($this->files->directory() . '/missing');
+    }
+
+    public function testAnUnreadableFileIsAFailureNotAWarning(): void
+    {
+        $path = $this->files->jpeg(30, 20, 'locked.jpg');
+        chmod($path, 0o000);
+
+        $this->expectException(RuntimeException::class);
+
+        AsUnprivilegedUser::run(fn() => $this->inspector->inspect($path));
     }
 }

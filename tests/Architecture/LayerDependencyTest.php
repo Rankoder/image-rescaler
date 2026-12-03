@@ -32,7 +32,7 @@ final class LayerDependencyTest
             ->because('L2: dependencies point inward');
     }
 
-    // Intervention reads and writes files by path, so it stays behind ImageResizer in Infrastructure
+    // Intervention reads and writes files by path, so it stays behind ImageProcessor in Infrastructure
     public function test_application_reaches_the_outside_world_only_through_adapters(): Rule
     {
         return PHPat::rule()
