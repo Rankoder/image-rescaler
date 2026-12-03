@@ -10,6 +10,7 @@ use finfo;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamFactoryInterface;
+use RuntimeException;
 
 /**
  * Serves images stored with the local service; only plain names of files directly in the storage directory.
@@ -26,12 +27,19 @@ final readonly class FileController
     public function show(string $name): ResponseInterface
     {
         $path = $this->storageDirectory . '/' . $name;
-        if (preg_match($this->namePattern(), $name) !== 1 || !is_file($path)) {
+        if (preg_match($this->namePattern(), $name) !== 1) {
             return $this->responses->notFound();
         }
 
-        $type = (new finfo(FILEINFO_MIME_TYPE))->file($path);
-        if (!is_string($type) || ImageFormat::tryFrom($type) === null) {
+        $type = @(new finfo(FILEINFO_MIME_TYPE))->file($path);
+        if ($type === false) {
+            if (!is_file($path)) {
+                return $this->responses->notFound();
+            }
+
+            throw new RuntimeException('Cannot read the stored file.');
+        }
+        if (ImageFormat::tryFrom($type) === null) {
             return $this->responses->notFound();
         }
 

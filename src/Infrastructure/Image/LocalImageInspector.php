@@ -23,8 +23,11 @@ final readonly class LocalImageInspector implements ImageInspector
 
     public function inspect(string $path): ?ImageInfo
     {
-        $mimeType = (new finfo(FILEINFO_MIME_TYPE))->file($path);
-        if ($mimeType === false || !str_starts_with($mimeType, 'image/')) {
+        $mimeType = @(new finfo(FILEINFO_MIME_TYPE))->file($path);
+        if ($mimeType === false) {
+            throw new RuntimeException('Cannot read the source file.');
+        }
+        if (!str_starts_with($mimeType, 'image/')) {
             return null;
         }
 

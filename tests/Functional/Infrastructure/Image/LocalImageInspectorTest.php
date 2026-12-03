@@ -39,6 +39,11 @@ final class LocalImageInspectorTest extends TestCase
         $this->assertNull($this->inspector->inspect($this->files->withContent('', 'empty.jpg')));
     }
 
+    public function testADirectoryIsNotAnImage(): void
+    {
+        $this->assertNull($this->inspector->inspect($this->files->directory()));
+    }
+
     public function testMeasuresTheSize(): void
     {
         $this->assertSame(5, $this->inspector->sizeInBytes($this->files->withContent('12345', 'five')));
@@ -49,5 +54,26 @@ final class LocalImageInspectorTest extends TestCase
         $this->expectException(RuntimeException::class);
 
         $this->inspector->sizeInBytes($this->files->directory() . '/missing');
+    }
+
+    public function testAMissingFileCannotBeInspected(): void
+    {
+        $this->expectException(RuntimeException::class);
+
+        $this->inspector->inspect($this->files->directory() . '/missing');
+    }
+
+    public function testAnUnreadableFileIsAFailureNotAWarning(): void
+    {
+        $path = $this->files->jpeg(30, 20, 'locked.jpg');
+        chmod($path, 0o000);
+        clearstatcache();
+        if (is_readable($path)) {
+            $this->markTestSkipped('This process can read files without permission bits (root).');
+        }
+
+        $this->expectException(RuntimeException::class);
+
+        $this->inspector->inspect($path);
     }
 }
