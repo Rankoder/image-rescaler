@@ -54,12 +54,12 @@ final readonly class FileController
             ->withBody($this->streamFactory->createStreamFromFile($path));
     }
 
-    // A symlink inside the storage directory may point outside it, so the real path must stay inside too
+    // A symlink inside the storage directory may point elsewhere, so the real path must be a file directly in it
     private function storedPath(string $name): ?string
     {
         $root = realpath($this->storageDirectory);
         $path = realpath($this->storageDirectory . '/' . $name);
-        if ($root === false || $path === false || !str_starts_with($path, "{$root}/")) {
+        if ($root === false || $path === false || dirname($path) !== $root) {
             return null;
         }
 

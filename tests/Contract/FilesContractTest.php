@@ -103,6 +103,24 @@ final class FilesContractTest extends TestCase
         $this->assertErrors(404, [[null, 'not_found']], 'get', '/files/{name}', $response);
     }
 
+    public function testASymlinkToAnImageInASubdirectoryIsNotFound(): void
+    {
+        // A real image, so the type check alone would not reject it
+        $inner = $this->storage->directory() . '/input/photo.jpg';
+        copy($this->stored, $inner);
+        $link = $this->storage->directory() . '/linked_sub_v1.jpg';
+        symlink($inner, $link);
+
+        try {
+            $response = $this->kernel->handle(new ServerRequest('GET', '/files/linked_sub_v1.jpg'));
+
+            $this->assertErrors(404, [[null, 'not_found']], 'get', '/files/{name}', $response);
+        } finally {
+            unlink($link);
+            unlink($inner);
+        }
+    }
+
     public function testASymlinkToAnImageOutsideTheStorageIsNotFound(): void
     {
         $outside = new TestFiles();
