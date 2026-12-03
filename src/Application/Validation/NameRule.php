@@ -40,18 +40,11 @@ final readonly class NameRule
         return $value;
     }
 
-    // Only a plain name counts: a safe base name and the extension of a supported format
     public function isInputImage(string $name): bool
     {
-        $extensions = array_merge(...array_map(
-            static fn(ImageFormat $format): array => $format->extensions(),
-            ImageFormat::cases(),
-        ));
-
-        return preg_match(sprintf('/^[A-Za-z0-9_-]{1,%d}\.(%s)\z/', self::MAX_LENGTH, implode('|', $extensions)), $name) === 1;
+        return preg_match($this->inputImagePattern(), $name) === 1;
     }
 
-    // The chosen name, or a generated one that only takes its shape from the uploaded file's name
     public function outputFilenameFor(ResizeRequest $request): string
     {
         $baseName = $request->outputFilename
@@ -66,5 +59,10 @@ final readonly class NameRule
         $safe = substr(preg_replace('/[^A-Za-z0-9_-]/', '_', $value) ?? '', 0, self::MAX_LENGTH);
 
         return $safe === '' ? 'image' : $safe;
+    }
+
+    private function inputImagePattern(): string
+    {
+        return sprintf('/^[A-Za-z0-9_-]{1,%d}\.(%s)\z/', self::MAX_LENGTH, implode('|', ImageFormat::allExtensions()));
     }
 }

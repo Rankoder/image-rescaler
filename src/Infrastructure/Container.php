@@ -49,7 +49,6 @@ final readonly class Container
     public function __construct(private AppConfig $config)
     {
         $this->httpFactory = new Psr17Factory();
-        // One GD manager per container, shared by every use case that crops or re-encodes
         $this->imageProcessor = new InterventionImageProcessor(new ImageManager(new GdDriver()), $this->config->temporaryDirectory);
     }
 

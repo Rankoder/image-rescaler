@@ -43,12 +43,10 @@ final readonly class InputImages
      */
     public function add(?SourceFile $file, ?string $name): string
     {
-        // Early check for the whole request; the atomic one under the directory lock is in the adapter
-        $limit = count($this->library->names()) >= self::MAX_IMAGES ? $this->limitReached() : null;
+        $limitError = $this->limitErrorIfFull();
         $source = $this->fileRules->check($file);
         $chosenName = $this->names->check(Field::Name, $name);
-        ValidationFailed::throwIfAny($limit, $source, $chosenName);
-        // The call above throws on any ValidationError, which PHPStan cannot see through its variadic parameter
+        ValidationFailed::throwIfAny($limitError, $source, $chosenName);
         assert(is_array($source) && !$chosenName instanceof ValidationError);
 
         [$sourceFile, $format] = $source;
@@ -71,6 +69,14 @@ final readonly class InputImages
         }
 
         return $filename;
+    }
+
+    /**
+     * The adapter checks the limit again under its lock; this check answers the whole request at once.
+     */
+    private function limitErrorIfFull(): ?ValidationError
+    {
+        return count($this->library->names()) >= self::MAX_IMAGES ? $this->limitReached() : null;
     }
 
     private function limitReached(): ValidationError

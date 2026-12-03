@@ -37,14 +37,17 @@ final readonly class InputDirectory implements ImageLibrary
 
     public function path(string $name): ?string
     {
-        if (!$this->names->isInputImage($name)) {
-            return null;
-        }
+        return $this->names->isInputImage($name) ? $this->resolvedInside($name) : null;
+    }
 
+    /**
+     * A symlink inside the directory may still point outside it, so the real path is what gets checked.
+     */
+    private function resolvedInside(string $name): ?string
+    {
         $root = realpath($this->path);
         $path = $root !== false ? realpath("{$root}/{$name}") : false;
 
-        // A symlink inside the directory may still point outside it
         return ($path !== false && str_starts_with($path, "{$root}/") && is_file($path))
             ? $path
             : null;

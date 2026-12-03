@@ -36,7 +36,6 @@ final readonly class ResizeRequestValidator
         $outputFilename = $this->names->check(Field::OutputFilename, $input->outputFilename);
 
         ValidationFailed::throwIfAny($source, $width, $height, $storage, $outputFilename);
-        // The call above throws on any ValidationError, which PHPStan cannot see through its variadic parameter
         assert(is_array($source) && is_int($width) && is_int($height) && $storage instanceof StorageType);
         assert(!$outputFilename instanceof ValidationError);
 
@@ -55,12 +54,16 @@ final readonly class ResizeRequestValidator
             return new ValidationError(Field::Image, ErrorCode::ConflictsWithFile, 'Give either file or image, not both.');
         }
 
-        // Only a plain image name counts; ../, absolute paths and hidden files are simply not found
-        $path = $this->names->isInputImage($image) ? $this->library->path($image) : null;
+        $path = $this->pathOfInputImage($image);
 
         return $path === null
             ? SourceFile::rejected(ErrorCode::NotFound, $image, Field::Image)
             : SourceFile::at($path, $image, Field::Image);
+    }
+
+    private function pathOfInputImage(string $image): ?string
+    {
+        return $this->names->isInputImage($image) ? $this->library->path($image) : null;
     }
 
     private function frameSide(Field $field, ?string $value): int|ValidationError

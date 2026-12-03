@@ -27,6 +27,17 @@ enum ImageFormat: string
         };
     }
 
+    /**
+     * @return list<string>
+     */
+    public static function allExtensions(): array
+    {
+        return array_merge(...array_map(
+            static fn(self $format): array => $format->extensions(),
+            self::cases(),
+        ));
+    }
+
     public function label(): string
     {
         return match ($this) {
