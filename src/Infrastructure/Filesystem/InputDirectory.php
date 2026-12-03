@@ -41,14 +41,14 @@ final readonly class InputDirectory implements ImageLibrary
     }
 
     /**
-     * A symlink inside the directory may still point outside it, so the real path is what gets checked.
+     * A symlink may point anywhere, so the real path must be a file directly in the directory.
      */
     private function resolvedInside(string $name): ?string
     {
         $root = realpath($this->path);
         $path = $root !== false ? realpath("{$root}/{$name}") : false;
 
-        return ($path !== false && str_starts_with($path, "{$root}/") && is_file($path))
+        return ($path !== false && dirname($path) === $root && is_file($path))
             ? $path
             : null;
     }

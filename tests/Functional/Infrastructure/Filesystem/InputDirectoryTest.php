@@ -56,12 +56,22 @@ final class InputDirectoryTest extends TestCase
         $this->assertNull((new InputDirectory($this->input->directory(), new ExclusiveCopy(), new NameRule()))->path($name));
     }
 
-    public function testRejectsASymlinkThatPointsOutside(): void
+    public function testRejectsASymlinkThatPointsOutsideOrIntoASubdirectory(): void
     {
-        $target = $this->outside->jpeg(50, 50, 'secret.jpg');
-        symlink($target, $this->input->directory() . '/link.jpg');
+        $directory = $this->input->directory();
+        symlink($this->outside->jpeg(50, 50, 'secret.jpg'), $directory . '/link.jpg');
+        mkdir($directory . '/inner');
+        $this->input->jpeg(50, 50, 'inner/photo.jpg');
+        symlink($directory . '/inner/photo.jpg', $directory . '/inner-link.jpg');
 
-        $this->assertNull((new InputDirectory($this->input->directory(), new ExclusiveCopy(), new NameRule()))->path('link.jpg'));
+        $inputs = new InputDirectory($directory, new ExclusiveCopy(), new NameRule());
+
+        $this->assertNull($inputs->path('link.jpg'));
+        $this->assertNull($inputs->path('inner-link.jpg'));
+
+        unlink($directory . '/inner-link.jpg');
+        unlink($directory . '/inner/photo.jpg');
+        rmdir($directory . '/inner');
     }
 
     public function testAMissingFileIsNotFound(): void
