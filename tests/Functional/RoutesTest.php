@@ -10,7 +10,7 @@ use App\Domain\Enums\ImageAddOutcome;
 use App\Domain\Enums\ImageFormat;
 use App\Domain\Enums\StorageType;
 use App\Domain\Interfaces\ImageLibrary;
-use App\Domain\Interfaces\ImageReencoder;
+use App\Domain\Interfaces\ImageProcessor;
 use App\Domain\Interfaces\StorageRegistry;
 use App\Domain\Interfaces\StorageServiceInterface;
 use App\Infrastructure\Controllers\FileController;
@@ -353,8 +353,13 @@ final class RoutesTest extends TestCase
             }
         };
 
-        $failingReencoder = new class ($failure) implements ImageReencoder {
+        $failingProcessor = new class ($failure) implements ImageProcessor {
             public function __construct(private Throwable $failure) {}
+
+            public function cover(string $sourcePath, int $width, int $height, ImageFormat $format): string
+            {
+                throw $this->failure;
+            }
 
             public function reencode(string $sourcePath, ImageFormat $format): string
             {
@@ -380,7 +385,7 @@ final class RoutesTest extends TestCase
             'GET /images', 'POST /images' => Wiring::httpKernel(
                 container: $container,
                 imagesController: new ImagesController(
-                    new InputImages($failingLibrary, $container->imageFileRules(), new NameRule(), $failingReencoder),
+                    new InputImages($failingLibrary, $container->imageFileRules(), new NameRule(), $failingProcessor),
                     $container->jsonResponses(),
                     Wiring::config()->postMaxSize,
                 ),

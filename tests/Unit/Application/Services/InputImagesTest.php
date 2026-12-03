@@ -11,8 +11,9 @@ use App\Application\Validation\ImageFileRules;
 use App\Application\Validation\NameRule;
 use App\Application\Validation\SourceFile;
 use App\Domain\Enums\ImageFormat;
-use App\Domain\Interfaces\ImageReencoder;
+use App\Domain\Interfaces\ImageProcessor;
 use App\Domain\ValueObjects\ImageInfo;
+use LogicException;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\AssertsValidationFailure;
 use Tests\Support\FakeImageInspector;
@@ -111,13 +112,18 @@ final class InputImagesTest extends TestCase
 
     private function images(?ImageInfo $image): InputImages
     {
-        $reencoder = new readonly class implements ImageReencoder {
+        $processor = new readonly class implements ImageProcessor {
+            public function cover(string $sourcePath, int $width, int $height, ImageFormat $format): string
+            {
+                throw new LogicException('InputImages never crops.');
+            }
+
             public function reencode(string $sourcePath, ImageFormat $format): string
             {
                 return $sourcePath . '.reencoded.' . $format->extension();
             }
         };
 
-        return new InputImages($this->library, new ImageFileRules(new FakeImageInspector(image: $image)), new NameRule(), $reencoder);
+        return new InputImages($this->library, new ImageFileRules(new FakeImageInspector(image: $image)), new NameRule(), $processor);
     }
 }

@@ -11,7 +11,7 @@ use App\Application\Validation\ImageFileRules;
 use App\Application\Validation\NameRule;
 use App\Application\Validation\ResizeRequestValidator;
 use App\Domain\Enums\StorageType;
-use App\Domain\Interfaces\ImageResizer;
+use App\Domain\Interfaces\ImageProcessor;
 use App\Domain\Interfaces\StorageRegistry;
 use App\Infrastructure\Filesystem\ExclusiveCopy;
 use App\Infrastructure\Filesystem\InputDirectory;
@@ -23,8 +23,7 @@ use App\Infrastructure\Controllers\ImageController;
 use App\Infrastructure\Controllers\ImagesController;
 use App\Infrastructure\Http\HttpKernel;
 use App\Infrastructure\Http\JsonResponses;
-use App\Infrastructure\Image\InterventionImageReencoder;
-use App\Infrastructure\Image\InterventionImageResizer;
+use App\Infrastructure\Image\InterventionImageProcessor;
 use App\Infrastructure\Image\LocalImageInspector;
 use App\Infrastructure\Logging\ErrorLogLogger;
 use App\Infrastructure\Storage\DropboxStorageService;
@@ -101,7 +100,7 @@ final readonly class Container
                 $this->inputDirectory(),
                 $this->imageFileRules(),
                 new NameRule(),
-                new InterventionImageReencoder(new ImageManager(new GdDriver()), $this->config->temporaryDirectory),
+                $this->imageProcessor(),
             ),
             $this->jsonResponses(),
             $this->config->postMaxSize,
@@ -133,7 +132,7 @@ final readonly class Container
         return new ResizeAndStoreImage(
             new ResizeRequestValidator($this->imageFileRules(), new NameRule(), $this->inputDirectory()),
             new OutputFilename(),
-            $this->imageResizer(),
+            $this->imageProcessor(),
             $this->storageRegistry(),
         );
     }
@@ -143,9 +142,9 @@ final readonly class Container
         return new ImageFileRules(new LocalImageInspector());
     }
 
-    public function imageResizer(): ImageResizer
+    public function imageProcessor(): ImageProcessor
     {
-        return new InterventionImageResizer(new ImageManager(new GdDriver()), $this->config->temporaryDirectory);
+        return new InterventionImageProcessor(new ImageManager(new GdDriver()), $this->config->temporaryDirectory);
     }
 
     public function storageRegistry(): StorageRegistry

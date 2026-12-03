@@ -7,7 +7,7 @@ namespace App\Application\Services;
 use App\Application\Validation\ResizeInput;
 use App\Application\Validation\ResizeRequestValidator;
 use App\Application\Validation\ValidationFailed;
-use App\Domain\Interfaces\ImageResizer;
+use App\Domain\Interfaces\ImageProcessor;
 use App\Domain\Interfaces\StorageRegistry;
 
 /**
@@ -18,7 +18,7 @@ final readonly class ResizeAndStoreImage
     public function __construct(
         private ResizeRequestValidator $validator,
         private OutputFilename $outputFilename,
-        private ImageResizer $resizer,
+        private ImageProcessor $processor,
         private StorageRegistry $storages,
     ) {}
 
@@ -31,13 +31,13 @@ final readonly class ResizeAndStoreImage
         // Chosen before resizing, so a storage that cannot be built leaves no temporary file behind
         $storage = $this->storages->get($request->storage);
 
-        $image = $this->resizer->cover(
+        $croppedPath = $this->processor->cover(
             $request->sourcePath,
             $request->width,
             $request->height,
-            $this->outputFilename->for($request),
+            $request->format,
         );
-        $path = $storage->upload($image);
+        $path = $storage->upload($croppedPath, $this->outputFilename->for($request));
 
         return new StoredImage($path, $storage->getPublicUrl($path));
     }

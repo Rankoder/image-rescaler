@@ -9,7 +9,7 @@ use App\Application\Services\ResizeAndStoreImage;
 use App\Application\Validation\NameRule;
 use App\Application\Validation\ResizeRequestValidator;
 use App\Domain\Interfaces\ImageLibrary;
-use App\Domain\Interfaces\ImageResizer;
+use App\Domain\Interfaces\ImageProcessor;
 use App\Domain\Interfaces\StorageRegistry;
 use App\Infrastructure\Config\AppConfig;
 use App\Infrastructure\Container;
@@ -58,14 +58,14 @@ final class Wiring
     }
 
     public static function resizeAndStoreImage(
-        ?ImageResizer $resizer = null,
+        ?ImageProcessor $processor = null,
         ?StorageRegistry $storages = null,
         ?ImageLibrary $library = null,
     ): ResizeAndStoreImage {
         return new ResizeAndStoreImage(
             new ResizeRequestValidator(self::container()->imageFileRules(), new NameRule(), $library ?? self::container()->inputDirectory()),
             new OutputFilename(),
-            $resizer ?? self::container()->imageResizer(),
+            $processor ?? self::container()->imageProcessor(),
             $storages ?? self::container()->storageRegistry(),
         );
     }

@@ -13,7 +13,7 @@ use App\Application\Validation\ValidationError;
 use App\Application\Validation\ValidationFailed;
 use App\Domain\Enums\ImageAddOutcome;
 use App\Domain\Interfaces\ImageLibrary;
-use App\Domain\Interfaces\ImageReencoder;
+use App\Domain\Interfaces\ImageProcessor;
 
 /**
  * The images in the input directory: listing them and adding new ones under the same rules as an upload.
@@ -26,7 +26,7 @@ final readonly class InputImages
         private ImageLibrary $library,
         private ImageFileRules $fileRules,
         private NameRule $names,
-        private ImageReencoder $reencoder,
+        private ImageProcessor $processor,
     ) {}
 
     /**
@@ -64,7 +64,7 @@ final readonly class InputImages
         $baseName = $chosenName ?? $this->names->safeVersionOf(pathinfo($sourceFile->name, PATHINFO_FILENAME));
         $filename = $baseName . '.' . $format->extension();
 
-        $reencodedPath = $this->reencoder->reencode($sourceFile->path, $format);
+        $reencodedPath = $this->processor->reencode($sourceFile->path, $format);
         $outcome = $this->library->addWithinLimit($reencodedPath, $filename, self::MAX_IMAGES);
 
         if ($outcome === ImageAddOutcome::AlreadyExists) {

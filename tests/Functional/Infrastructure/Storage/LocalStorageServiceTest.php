@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Functional\Infrastructure\Storage;
 
-use App\Domain\ValueObjects\ImageValueObject;
 use App\Infrastructure\Filesystem\ExclusiveCopy;
 use App\Infrastructure\Storage\LocalStorageService;
 use PHPUnit\Framework\TestCase;
@@ -33,11 +32,11 @@ final class LocalStorageServiceTest extends TestCase
     public function testStoresUnderTheFirstFreeVersionAndRemovesTheTemporaryFile(): void
     {
         $first = $this->files->withContent('first', 'thumb.jpg');
-        $this->assertSame('thumb_v1.jpg', $this->service->upload(new ImageValueObject($first, 'thumb.jpg')));
+        $this->assertSame('thumb_v1.jpg', $this->service->upload($first, 'thumb.jpg'));
         $this->assertFileDoesNotExist($first);
 
         $second = $this->files->withContent('second', 'thumb.jpg');
-        $this->assertSame('thumb_v2.jpg', $this->service->upload(new ImageValueObject($second, 'thumb.jpg')));
+        $this->assertSame('thumb_v2.jpg', $this->service->upload($second, 'thumb.jpg'));
 
         $this->assertStringEqualsFile($this->storage->directory() . '/thumb_v1.jpg', 'first');
         $this->assertStringEqualsFile($this->storage->directory() . '/thumb_v2.jpg', 'second');
@@ -48,7 +47,7 @@ final class LocalStorageServiceTest extends TestCase
         $directory = $this->storage->directory() . '/nested';
         $service = new LocalStorageService($directory, 'http://images.test', new ExclusiveCopy());
 
-        $service->upload(new ImageValueObject($this->files->withContent('x', 'a.png'), 'a.png'));
+        $service->upload($this->files->withContent('x', 'a.png'), 'a.png');
 
         $this->assertFileExists($directory . '/a_v1.png');
         unlink($directory . '/a_v1.png');
@@ -62,7 +61,7 @@ final class LocalStorageServiceTest extends TestCase
         $service = new LocalStorageService($blocked . '/storage', 'http://images.test', new ExclusiveCopy());
 
         try {
-            @$service->upload(new ImageValueObject($temporary, 'thumb.jpg'));
+            @$service->upload($temporary, 'thumb.jpg');
             $this->fail('Storing did not fail.');
         } catch (RuntimeException) {
             $this->assertFileDoesNotExist($temporary);
@@ -74,7 +73,7 @@ final class LocalStorageServiceTest extends TestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('File not found at path: /nonexistent/thumb.jpg');
 
-        $this->service->upload(new ImageValueObject('/nonexistent/thumb.jpg', 'thumb.jpg'));
+        $this->service->upload('/nonexistent/thumb.jpg', 'thumb.jpg');
     }
 
     public function testThePublicUrlStartsWithTheConfiguredBase(): void
