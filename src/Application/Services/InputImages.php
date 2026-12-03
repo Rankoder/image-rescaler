@@ -43,10 +43,10 @@ final readonly class InputImages
      */
     public function add(?SourceFile $file, ?string $name): string
     {
-        $limitError = $this->limitErrorIfFull();
+        $directoryFull = $this->isFull();
         $source = $this->fileRules->check($file);
         $chosenName = $this->names->check(Field::Name, $name);
-        ValidationFailed::throwIfAny($limitError, $source, $chosenName);
+        ValidationFailed::throwIfAny($directoryFull ? $this->limitReached() : null, $source, $chosenName);
         assert(is_array($source) && !$chosenName instanceof ValidationError);
 
         [$sourceFile, $format] = $source;
@@ -74,9 +74,9 @@ final readonly class InputImages
     /**
      * The adapter checks the limit again under its lock; this check answers the whole request at once.
      */
-    private function limitErrorIfFull(): ?ValidationError
+    private function isFull(): bool
     {
-        return count($this->library->names()) >= self::MAX_IMAGES ? $this->limitReached() : null;
+        return count($this->library->names()) >= self::MAX_IMAGES;
     }
 
     private function limitReached(): ValidationError

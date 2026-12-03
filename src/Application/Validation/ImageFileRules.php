@@ -28,9 +28,9 @@ final readonly class ImageFileRules
             return $this->missing();
         }
 
-        $problem = $this->unavailable($file) ?? $this->sizeProblem($file);
-        if ($problem !== null) {
-            return $problem;
+        $unusable = $this->unavailable($file) ?? $this->sizeProblem($file);
+        if ($unusable !== null) {
+            return $unusable;
         }
 
         $image = $this->inspector->inspect($file->path);
@@ -52,7 +52,7 @@ final readonly class ImageFileRules
 
     private function unavailable(SourceFile $file): ?ValidationError
     {
-        return $file->problem === null ? null : $this->error($file, $file->problem, $this->problemMessage($file->problem));
+        return $file->problem === null ? null : $this->error($file, $file->problem, $this->messageFor($file->problem));
     }
 
     private function sizeProblem(SourceFile $file): ?ValidationError
@@ -61,7 +61,7 @@ final readonly class ImageFileRules
 
         return match (true) {
             $bytes === 0 => $this->error($file, ErrorCode::Empty, 'The file is empty.'),
-            $bytes > self::MAX_FILE_BYTES => $this->error($file, ErrorCode::TooLarge, $this->problemMessage(ErrorCode::TooLarge)),
+            $bytes > self::MAX_FILE_BYTES => $this->error($file, ErrorCode::TooLarge, $this->messageFor(ErrorCode::TooLarge)),
             default => null,
         };
     }
@@ -120,9 +120,9 @@ final readonly class ImageFileRules
         return new ValidationError($file->field, $code, $message);
     }
 
-    private function problemMessage(ErrorCode $problem): string
+    private function messageFor(ErrorCode $code): string
     {
-        return match ($problem) {
+        return match ($code) {
             ErrorCode::TooLarge => 'The file is larger than 5 MB.',
             ErrorCode::NotFound => 'The image does not exist in the input directory.',
             default => 'The file cannot be read.',
