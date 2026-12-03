@@ -28,7 +28,7 @@ final readonly class ImageFileRules
             return $this->missing();
         }
 
-        $unusable = $this->unavailable($file) ?? $this->sizeProblem($file);
+        $unusable = $this->unavailable($file) ?? $this->checkSize($file);
         if ($unusable !== null) {
             return $unusable;
         }
@@ -39,9 +39,9 @@ final readonly class ImageFileRules
             return $this->notAnImage($file);
         }
 
-        return $this->extensionProblem($file, $format)
-            ?? $this->dimensionsProblem($file, $image)
-            ?? $this->frameProblem($file, $image, $frameWidth, $frameHeight)
+        return $this->checkExtension($file, $format)
+            ?? $this->checkDimensions($file, $image)
+            ?? $this->checkFrame($file, $image, $frameWidth, $frameHeight)
             ?? [$file, $format];
     }
 
@@ -57,7 +57,7 @@ final readonly class ImageFileRules
             : $this->error($file, $file->unavailableBecause, $this->messageFor($file->unavailableBecause));
     }
 
-    private function sizeProblem(SourceFile $file): ?ValidationError
+    private function checkSize(SourceFile $file): ?ValidationError
     {
         $bytes = $this->inspector->sizeInBytes($file->path);
 
@@ -73,7 +73,7 @@ final readonly class ImageFileRules
         return $this->error($file, ErrorCode::UnsupportedType, 'The file is not a JPEG, PNG or WebP image.');
     }
 
-    private function extensionProblem(SourceFile $file, ImageFormat $format): ?ValidationError
+    private function checkExtension(SourceFile $file, ImageFormat $format): ?ValidationError
     {
         $extension = strtolower(pathinfo($file->name, PATHINFO_EXTENSION));
         if (in_array($extension, $format->extensions(), true)) {
@@ -87,7 +87,7 @@ final readonly class ImageFileRules
         ));
     }
 
-    private function dimensionsProblem(SourceFile $file, ImageInfo $image): ?ValidationError
+    private function checkDimensions(SourceFile $file, ImageInfo $image): ?ValidationError
     {
         if ($image->width <= self::MAX_SOURCE_SIDE && $image->height <= self::MAX_SOURCE_SIDE) {
             return null;
@@ -102,7 +102,7 @@ final readonly class ImageFileRules
         ));
     }
 
-    private function frameProblem(SourceFile $file, ImageInfo $image, ?int $frameWidth, ?int $frameHeight): ?ValidationError
+    private function checkFrame(SourceFile $file, ImageInfo $image, ?int $frameWidth, ?int $frameHeight): ?ValidationError
     {
         if ($frameWidth === null || $frameHeight === null || ($image->width >= $frameWidth && $image->height >= $frameHeight)) {
             return null;
