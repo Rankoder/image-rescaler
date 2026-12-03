@@ -10,7 +10,7 @@ The use cases shared by HTTP and the CLI and the one validation of their input. 
 |---|---|---|
 | `ResizeAndStoreImage` | the resize use case: validate, crop, store | `handle(ResizeInput): StoredImage`, throws `ValidationFailed` |
 | `InputImages` | lists the input directory and adds an image to it under the upload rules | `list()`, `add(?SourceFile, ?string $name)`, throws `ValidationFailed` |
-| `OutputFilename` | the stored file's name: the client's `output_filename` or a generated one, plus the extension | `for(ResizeRequest)` |
+| `NameRule` | file names: the client's chosen name, a plain input image name and the stored name of a resized image | `check()`, `isInputImage()`, `outputFilenameFor(ResizeRequest)`, `safeVersionOf()` |
 | `StoredImage` | result of a resize | `path`, `url` |
 
 ### Validation (`Validation/`)
@@ -31,7 +31,7 @@ The limits these classes check and the error codes they return are part of the H
 
 ## Dependencies
 
-- Uses Domain: the ports `ImageInspector`, `ImageLibrary`, `ImageReencoder`, `ImageResizer`, `StorageRegistry`, the value objects and the enums.
+- Uses Domain: the ports `ImageInspector`, `ImageLibrary`, `ImageProcessor`, `StorageRegistry`, the value objects and the enums.
 - Forbidden, per `tests/Architecture/LayerDependencyTest.php` (phpat, run by PHPStan):
   - `App\Infrastructure` (`test_application_does_not_depend_on_infrastructure`),
   - packages that do I/O: `Aws`, `GuzzleHttp`, `Intervention`, `Kunnu`, `Nyholm`, `Psr\Http` (`test_application_reaches_the_outside_world_only_through_adapters`),
@@ -42,6 +42,6 @@ The limits these classes check and the error codes they return are part of the H
 
 ## How to test
 
-- Unit tests; where a class needs a port, the test passes an anonymous class or a fake from `tests/Support` (`FakeImageInspector`, `InMemoryImageLibrary`): `tests/Unit/Application/Services` (`InputImagesTest`, `OutputFilenameTest`, `ResizeAndStoreImageTest`) and `tests/Unit/Application/Validation` (`ResizeRequestValidatorTest`, which also covers `ImageFileRules` and `NameRule`).
+- Unit tests; where a class needs a port, the test passes an anonymous class or a fake from `tests/Support` (`FakeImageInspector`, `InMemoryImageLibrary`): `tests/Unit/Application/Services` (`InputImagesTest`, `ResizeAndStoreImageTest`) and `tests/Unit/Application/Validation` (`NameRuleTest`, `ResizeRequestValidatorTest`, which also covers `ImageFileRules`).
 - `docker compose exec web composer test:unit` runs them; the dependency rules are checked by `docker compose exec web composer phpstan`.
 - Before a PR: `docker compose exec web composer check`.

@@ -25,11 +25,10 @@ Both read `getenv()` once and pass it to `AppConfig::fromEnvironment()`; no clas
 | `Http/` | `HttpKernel` | PSR-7 dispatcher: method whitelist (`GET`, `POST`, `HEAD`), `HEAD` body stripping, 5 routes and the central `ValidationFailed` / `Throwable` boundary |
 | | `MultipartRequest` | reads a multipart form: fields, the file as a `SourceFile`, unreadable requests |
 | | `JsonResponses` | JSON responses in the shapes `openapi.yaml` defines (validation, malformed request, not found, method not allowed, server error) |
-| `Filesystem/` | `InputDirectory` | `ImageLibrary` adapter; accepts only `ImageName` files inside the input directory and removes the temporary file in `addWithinLimit()` |
+| `Filesystem/` | `InputDirectory` | `ImageLibrary` adapter; accepts only plain image names (`NameRule::isInputImage()`) inside the input directory and removes the temporary file in `addWithinLimit()` |
 | | `ExclusiveCopy` | copies a file to a name only if it is free, never exposing a partial file; partial files left by a killed process are invisible to the API and removed on container start (`docker/remove-partials.sh`) |
 | `Image/` | `LocalImageInspector` | `ImageInspector` adapter: size, MIME type and dimensions from content |
-| | `InterventionImageResizer` | `ImageResizer` adapter (Intervention Image, GD driver) |
-| | `InterventionImageReencoder` | `ImageReencoder` adapter; drops embedded metadata |
+| | `InterventionImageProcessor` | `ImageProcessor` adapter (Intervention Image, GD driver); writes results to random temporary files, `reencode()` drops embedded metadata |
 | `Storage/` | `AbstractStorageService` | `StorageServiceInterface` base: stores under the first free `_v<n>` name |
 | | `LocalStorageService`, `S3StorageService`, `DropboxStorageService` | the three storages of `StorageType` |
 | | `LazyStorageRegistry` | `StorageRegistry` adapter; builds a storage only when it is asked for, so a missing S3 or Dropbox setting fails only the uploads that use it |
