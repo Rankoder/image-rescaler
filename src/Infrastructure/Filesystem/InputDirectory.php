@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Filesystem;
 
-use App\Domain\Enums\ImageAddOutcome;
 use App\Application\Validation\NameRule;
+use App\Domain\Enums\ImageAddOutcome;
 use App\Domain\Interfaces\ImageLibrary;
 use RuntimeException;
 
