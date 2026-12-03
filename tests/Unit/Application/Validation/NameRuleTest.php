@@ -13,49 +13,30 @@ use PHPUnit\Framework\TestCase;
 
 final class NameRuleTest extends TestCase
 {
-    public function testUsesTheRequestedNameWithTheExtensionOfTheFormat(): void
+    /**
+     * @return iterable<string, array{string, ImageFormat, ?string, string}>
+     */
+    public static function outputNames(): iterable
     {
-        $this->assertSame('thumbnail.webp', $this->outputFilename('photo.webp', ImageFormat::Webp, 'thumbnail'));
+        yield 'chosen name with the extension of its format' => ['photo.webp', ImageFormat::Webp, 'thumbnail', '/^thumbnail\.webp$/'];
+        yield 'chosen name of a JPEG ends with jpg' => ['photo.jpeg', ImageFormat::Jpeg, 'thumbnail', '/^thumbnail\.jpg$/'];
+        yield 'generated from the source name' => ['photo.png', ImageFormat::Png, null, '/^resized_photo_[a-z0-9]{13}\.png$/'];
+        yield 'generated keeps only safe characters' => ['../my photo (1).jpg', ImageFormat::Jpeg, null, '/^resized_my_photo__1__[a-z0-9]{13}\.jpg$/'];
+        yield 'generated without a base name falls back to image' => ['.jpg', ImageFormat::Jpeg, null, '/^resized_image_[a-z0-9]{13}\.jpg$/'];
     }
 
-    public function testTheJpegExtensionIsAlwaysJpg(): void
+    #[DataProvider('outputNames')]
+    public function testTheOutputNameIsChosenOrGeneratedFromTheSource(string $sourceName, ImageFormat $format, ?string $chosen, string $pattern): void
     {
-        $this->assertSame('thumbnail.jpg', $this->outputFilename('photo.jpeg', ImageFormat::Jpeg, 'thumbnail'));
-    }
+        $request = new ResizeRequest('/tmp/source', $sourceName, $format, 60, 40, StorageType::Local, $chosen);
 
-    public function testWithoutARequestedNameGeneratesOneFromTheSourceName(): void
-    {
-        $this->assertMatchesRegularExpression(
-            '/^resized_photo_[a-z0-9]{13}\.png$/',
-            $this->outputFilename('photo.png', ImageFormat::Png, null),
-        );
-    }
-
-    public function testTheGeneratedNameKeepsOnlySafeCharactersOfTheSourceName(): void
-    {
-        $this->assertMatchesRegularExpression(
-            '/^resized_my_photo__1__[a-z0-9]{13}\.jpg$/',
-            $this->outputFilename('../my photo (1).jpg', ImageFormat::Jpeg, null),
-        );
-    }
-
-    public function testASourceWithAnEmptyBaseNameFallsBackToImage(): void
-    {
-        $this->assertMatchesRegularExpression(
-            '/^resized_image_[a-z0-9]{13}\.jpg$/',
-            $this->outputFilename('.jpg', ImageFormat::Jpeg, null),
-        );
-    }
-
-    public function testAnEmptyNameBecomesImage(): void
-    {
-        $this->assertSame('image', (new NameRule())->safeVersionOf(''));
+        $this->assertMatchesRegularExpression($pattern, (new NameRule())->outputFilenameFor($request));
     }
 
     /**
      * @return iterable<string, array{string, bool}>
      */
-    public static function candidatesForInputImages(): iterable
+    public static function plainNames(): iterable
     {
         yield 'JPEG' => ['photo.jpg', true];
         yield 'JPEG with its long extension' => ['photo.jpeg', true];
@@ -71,16 +52,9 @@ final class NameRuleTest extends TestCase
         yield 'no extension' => ['photo', false];
     }
 
-    #[DataProvider('candidatesForInputImages')]
-    public function testAcceptsOnlyPlainInputImages(string $name, bool $accepted): void
+    #[DataProvider('plainNames')]
+    public function testOnlyAPlainNameOfAnImageIsAnInputImage(string $name, bool $accepted): void
     {
         $this->assertSame($accepted, (new NameRule())->isInputImage($name));
-    }
-
-    private function outputFilename(string $sourceName, ImageFormat $format, ?string $outputFilename): string
-    {
-        $request = new ResizeRequest('/tmp/source', $sourceName, $format, 60, 40, StorageType::Local, $outputFilename);
-
-        return (new NameRule())->outputFilenameFor($request);
     }
 }

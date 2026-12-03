@@ -6,8 +6,10 @@ namespace Tests\Functional\Infrastructure\Image;
 
 use App\Domain\ValueObjects\ImageInfo;
 use App\Infrastructure\Image\LocalImageInspector;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use Tests\Support\AsUnprivilegedUser;
 use Tests\Support\TestFiles;
 
 final class LocalImageInspectorTest extends TestCase
@@ -37,10 +39,6 @@ final class LocalImageInspectorTest extends TestCase
     {
         $this->assertNull($this->inspector->inspect($this->files->withContent('<?php echo 1;', 'shell.jpg')));
         $this->assertNull($this->inspector->inspect($this->files->withContent('', 'empty.jpg')));
-    }
-
-    public function testADirectoryIsNotAnImage(): void
-    {
         $this->assertNull($this->inspector->inspect($this->files->directory()));
     }
 
@@ -49,31 +47,30 @@ final class LocalImageInspectorTest extends TestCase
         $this->assertSame(5, $this->inspector->sizeInBytes($this->files->withContent('12345', 'five')));
     }
 
-    public function testAMissingFileCannotBeMeasured(): void
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function readings(): iterable
     {
-        $this->expectException(RuntimeException::class);
-
-        $this->inspector->sizeInBytes($this->files->directory() . '/missing');
+        yield 'size' => ['sizeInBytes'];
+        yield 'inspection' => ['inspect'];
     }
 
-    public function testAMissingFileCannotBeInspected(): void
+    #[DataProvider('readings')]
+    public function testAMissingFileIsAFailure(string $reading): void
     {
         $this->expectException(RuntimeException::class);
 
-        $this->inspector->inspect($this->files->directory() . '/missing');
+        $this->inspector->{$reading}($this->files->directory() . '/missing');
     }
 
     public function testAnUnreadableFileIsAFailureNotAWarning(): void
     {
         $path = $this->files->jpeg(30, 20, 'locked.jpg');
         chmod($path, 0o000);
-        clearstatcache();
-        if (is_readable($path)) {
-            $this->markTestSkipped('This process can read files without permission bits (root).');
-        }
 
         $this->expectException(RuntimeException::class);
 
-        $this->inspector->inspect($path);
+        AsUnprivilegedUser::run(fn() => $this->inspector->inspect($path));
     }
 }
