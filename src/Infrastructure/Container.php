@@ -44,10 +44,13 @@ use Psr\Log\LoggerInterface;
 final readonly class Container
 {
     private Psr17Factory $httpFactory;
+    private ImageProcessor $imageProcessor;
 
     public function __construct(private AppConfig $config)
     {
         $this->httpFactory = new Psr17Factory();
+        // One GD manager per container, shared by every use case that crops or re-encodes
+        $this->imageProcessor = new InterventionImageProcessor(new ImageManager(new GdDriver()), $this->config->temporaryDirectory);
     }
 
     public function httpFactory(): Psr17Factory
@@ -143,7 +146,7 @@ final readonly class Container
 
     public function imageProcessor(): ImageProcessor
     {
-        return new InterventionImageProcessor(new ImageManager(new GdDriver()), $this->config->temporaryDirectory);
+        return $this->imageProcessor;
     }
 
     public function storageRegistry(): StorageRegistry
