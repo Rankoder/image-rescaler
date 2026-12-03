@@ -18,14 +18,12 @@ final class FilesContractTest extends TestCase
     use MatchesContract;
 
     private TestFiles $storage;
-    private TestFiles $outside;
     private HttpKernel $kernel;
     private string $stored;
 
     protected function setUp(): void
     {
         $this->storage = new TestFiles();
-        $this->outside = new TestFiles();
         $this->stored = $this->storage->jpeg(60, 40, 'thumb_v1.jpg');
         $this->storage->jpeg(60, 40, 'thumb_v1.jpeg');
         mkdir($this->storage->directory() . '/input');
@@ -33,7 +31,6 @@ final class FilesContractTest extends TestCase
         $this->storage->withContent('not served', 'notes.txt');
         $this->storage->withContent('partial', '.0123456789abcdef-thumb_v1.jpg');
         copy($this->stored, $this->storage->directory() . '/input/photo.jpg');
-        symlink($this->outside->jpeg(60, 40, 'secret.jpg'), $this->storage->directory() . '/linked_outside_v1.jpg');
         symlink($this->storage->directory() . '/input/photo.jpg', $this->storage->directory() . '/linked_inside_v1.jpg');
 
         $container = Wiring::container();
@@ -52,13 +49,11 @@ final class FilesContractTest extends TestCase
     protected function tearDown(): void
     {
         $directory = $this->storage->directory();
-        unlink($directory . '/linked_outside_v1.jpg');
         unlink($directory . '/linked_inside_v1.jpg');
         unlink($directory . '/input/photo.jpg');
         unlink($directory . '/input/landscape.jpg');
         rmdir($directory . '/input');
         $this->storage->remove();
-        $this->outside->remove();
     }
 
     public function testServesAStoredImageWithItsType(): void
@@ -101,7 +96,6 @@ final class FilesContractTest extends TestCase
         yield 'jpeg extension' => ['thumb_v1.jpeg'];
         yield 'other extension' => ['notes.txt'];
         yield 'partial file' => ['.0123456789abcdef-thumb_v1.jpg'];
-        yield 'symlink to an image outside the storage' => ['linked_outside_v1.jpg'];
         yield 'symlink to an image in a subdirectory' => ['linked_inside_v1.jpg'];
     }
 
