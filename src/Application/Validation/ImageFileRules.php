@@ -52,7 +52,9 @@ final readonly class ImageFileRules
 
     private function unavailable(SourceFile $file): ?ValidationError
     {
-        return $file->problem === null ? null : $this->error($file, $file->problem, $this->messageFor($file->problem));
+        return $file->unavailableBecause === null
+            ? null
+            : $this->error($file, $file->unavailableBecause, $this->messageFor($file->unavailableBecause));
     }
 
     private function sizeProblem(SourceFile $file): ?ValidationError
