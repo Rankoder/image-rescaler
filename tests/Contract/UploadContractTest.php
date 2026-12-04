@@ -224,6 +224,41 @@ final class UploadContractTest extends TestCase
         $this->assertSame(['error', $failure], [$logger->records[0][0], $logger->records[0][2]['exception']]);
     }
 
+    public function testAFileNotSentIsRequired(): void
+    {
+        $response = $this->upload($this->files->jpeg(150, 150), 'photo.jpg', ['max_width' => '60', 'max_height' => '40'], UPLOAD_ERR_NO_FILE);
+
+        $this->assertErrors(422, [['file', 'required']], 'post', '/upload', $response);
+    }
+
+    public function testAPartlyUploadedFileIsMalformed(): void
+    {
+        $response = $this->upload($this->files->jpeg(150, 150), 'photo.jpg', ['max_width' => '60', 'max_height' => '40'], UPLOAD_ERR_PARTIAL);
+
+        $this->assertErrors(400, [[null, 'malformed_request']], 'post', '/upload', $response);
+    }
+
+    public function testAFileOverThePhpFormLimitIsTooLarge(): void
+    {
+        $response = $this->upload($this->files->jpeg(150, 150), 'photo.jpg', ['max_width' => '60', 'max_height' => '40'], UPLOAD_ERR_FORM_SIZE);
+
+        $this->assertErrors(422, [['file', 'too_large']], 'post', '/upload', $response);
+    }
+
+    public function testAnUppercaseExtensionIsAccepted(): void
+    {
+        $response = $this->upload($this->files->jpeg(150, 150), 'PHOTO.JPG', ['max_width' => '60', 'max_height' => '40']);
+
+        $this->assertSame(200, $response->getStatusCode());
+    }
+
+    public function testRejectsAFrameSideAbove5000(): void
+    {
+        $response = $this->upload($this->files->jpeg(150, 150), 'photo.jpg', ['max_width' => '5001', 'max_height' => '40']);
+
+        $this->assertErrors(422, [['max_width', 'out_of_range']], 'post', '/upload', $response);
+    }
+
     public function testMethodNotAllowedResponseMatchesTheContract(): void
     {
         $response = $this->wiring->httpKernel()->handle(new ServerRequest('PUT', '/upload'));

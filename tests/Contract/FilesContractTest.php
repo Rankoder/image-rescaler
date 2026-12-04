@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Contract;
 
+use Closure;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -25,6 +26,7 @@ final class FilesContractTest extends TestCase
         $this->wiring = Wiring::forDirectory($this->files->directory());
         $this->stored = $this->files->jpeg(60, 40, 'storage/thumb_v1.jpg');
         $this->files->withContent('not served', 'storage/notes.txt');
+        $this->files->withContent('not an image', 'storage/fake_v1.jpg');
         $this->files->withContent('partial', 'storage/.0123456789abcdef-thumb_v1.jpg');
         copy($this->stored, $this->files->directory() . '/storage/input/photo.jpg');
         symlink($this->files->directory() . '/storage/input/photo.jpg', $this->files->directory() . '/storage/linked_inside_v1.jpg');
@@ -41,6 +43,33 @@ final class FilesContractTest extends TestCase
 
         $this->assertSame([200, 'image/jpeg'], [$response->getStatusCode(), $response->getHeaderLine('Content-Type')]);
         $this->assertStringEqualsFile($this->stored, (string) $response->getBody());
+        $this->assertMatchesContract('get', '/files/{name}', $response);
+    }
+
+    /**
+     * @return iterable<string, array{Closure(TestFiles): string, string, string}>
+     */
+    public static function servedFormats(): iterable
+    {
+        yield 'JPEG' => [static fn(TestFiles $files): string => $files->jpeg(60, 40, 'storage/served.jpg'), 'served.jpg', 'image/jpeg'];
+        yield 'PNG' => [static fn(TestFiles $files): string => $files->png(60, 40, 'storage/served.png'), 'served.png', 'image/png'];
+        yield 'WebP' => [static fn(TestFiles $files): string => $files->webp(60, 40, 'storage/served.webp'), 'served.webp', 'image/webp'];
+    }
+
+    /**
+     * @param Closure(TestFiles): string $source
+     */
+    #[DataProvider('servedFormats')]
+    public function testServesEachFormatWithItsHeaders(Closure $source, string $name, string $mimeType): void
+    {
+        $stored = $source($this->files);
+
+        $response = $this->wiring->httpKernel()->handle(new ServerRequest('GET', '/files/' . $name));
+
+        $this->assertSame([200, $mimeType], [$response->getStatusCode(), $response->getHeaderLine('Content-Type')]);
+        $this->assertSame('nosniff', $response->getHeaderLine('X-Content-Type-Options'));
+        $this->assertSame('public, max-age=86400', $response->getHeaderLine('Cache-Control'));
+        $this->assertStringEqualsFile($stored, (string) $response->getBody());
         $this->assertMatchesContract('get', '/files/{name}', $response);
     }
 
@@ -71,6 +100,7 @@ final class FilesContractTest extends TestCase
         yield 'other extension' => ['notes.txt'];
         yield 'partial file' => ['.0123456789abcdef-thumb_v1.jpg'];
         yield 'symlink to an image in a subdirectory' => ['linked_inside_v1.jpg'];
+        yield 'text named like a JPEG' => ['fake_v1.jpg'];
     }
 
     #[DataProvider('namesNotServed')]
