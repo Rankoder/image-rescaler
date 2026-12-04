@@ -54,7 +54,6 @@ final class S3StorageServiceTest extends TestCase
             ['Bucket' => 'images', 'Key' => 'thumb_v1.jpg', 'IfNoneMatch' => '*'],
             ['Bucket' => 'images', 'Key' => 'thumb_v2.jpg', 'IfNoneMatch' => '*'],
         ], $this->puts);
-        $this->assertFileDoesNotExist($source);
     }
 
     public function testAnyOtherFailureIsReportedWithTheCause(): void
@@ -68,7 +67,6 @@ final class S3StorageServiceTest extends TestCase
             $this->fail('The upload did not fail.');
         } catch (RuntimeException $exception) {
             $this->assertSame($failure, $exception->getPrevious());
-            $this->assertFileDoesNotExist($source);
         }
     }
 

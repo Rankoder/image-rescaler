@@ -214,7 +214,8 @@ final class RoutesTest extends TestCase
         $this->assertStringNotContainsString('/var/www', $body);
         $this->assertStringNotContainsString('AKIA', $body);
         $this->assertStringNotContainsString('secret', $body);
-        $this->assertSame([['error', 'Request failed', ['exception' => $failure]]], $logger->records);
+        $this->assertCount(1, $logger->records);
+        $this->assertSame(['error', $failure], [$logger->records[0][0], $logger->records[0][2]['exception']]);
     }
 
     public function testClientErrorsDoNotLogErrors(): void

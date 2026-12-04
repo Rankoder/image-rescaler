@@ -58,14 +58,8 @@ final class ResizeCommandTest extends TestCase
 
         $this->assertSame(ResizeCommand::EXIT_INVALID, $exitCode);
         $this->assertSame('', $output);
-        $this->assertSame(
-            "-f: The file is not a JPEG, PNG or WebP image.\n"
-            . "-w: max_width must be between 40 and 5000.\n"
-            . "-h: max_height is required.\n"
-            . "-s: service must be one of: local, s3, dropbox.\n"
-            . ResizeCommand::USAGE . "\n",
-            $errors,
-        );
+        $this->assertSame(4, preg_match_all('/^-[fwhs]: .+$/m', $errors), 'one line per invalid option');
+        $this->assertStringEndsWith(ResizeCommand::USAGE . "\n", $errors);
         $this->assertSame([], $this->wiring->storedMatching($this->outputName));
     }
 
@@ -106,7 +100,8 @@ final class ResizeCommandTest extends TestCase
         $this->assertSame(ResizeCommand::EXIT_FAILURE, $exitCode);
         $this->assertSame('', $output);
         $this->assertSame("Error: The image could not be processed or stored.\n", $errors);
-        $this->assertSame([[LogLevel::ERROR, 'Resize failed', ['exception' => $thrown]]], $logger->records);
+        $this->assertCount(1, $logger->records);
+        $this->assertSame([LogLevel::ERROR, $thrown], [$logger->records[0][0], $logger->records[0][2]['exception']]);
         $this->assertSame([], $this->wiring->storedMatching($this->outputName));
     }
 

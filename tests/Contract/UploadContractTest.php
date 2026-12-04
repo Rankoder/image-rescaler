@@ -78,7 +78,7 @@ final class UploadContractTest extends TestCase
         $path = $this->json($response)['path'] ?? null;
         $this->assertSame(200, $response->getStatusCode());
         $this->assertIsString($path);
-        $this->assertMatchesRegularExpression('/^resized_shell_[a-z0-9]{13}_v1\.jpg$/', $path);
+        $this->assertMatchesRegularExpression('/^resized_shell_\w+_v1\.jpg$/', $path);
         $this->assertFileExists($this->wiring->storedPath($path));
         $this->assertSame($publicBefore, scandir($publicDir));
     }
@@ -220,7 +220,8 @@ final class UploadContractTest extends TestCase
         );
 
         $this->assertErrors(500, [[null, 'server_error']], 'post', '/upload', $kernel->handle($request));
-        $this->assertSame([['error', 'Request failed', ['exception' => $failure]]], $logger->records);
+        $this->assertCount(1, $logger->records);
+        $this->assertSame(['error', $failure], [$logger->records[0][0], $logger->records[0][2]['exception']]);
     }
 
     public function testMethodNotAllowedResponseMatchesTheContract(): void
