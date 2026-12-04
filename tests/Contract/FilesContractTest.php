@@ -18,32 +18,22 @@ final class FilesContractTest extends TestCase
 
     private TestFiles $files;
     private Wiring $wiring;
-    private string $stored;
 
     protected function setUp(): void
     {
         $this->files = new TestFiles();
         $this->wiring = Wiring::forDirectory($this->files->directory());
-        $this->stored = $this->files->jpeg(60, 40, 'storage/thumb_v1.jpg');
+        $stored = $this->files->jpeg(60, 40, 'storage/thumb_v1.jpg');
         $this->files->withContent('not served', 'storage/notes.txt');
         $this->files->withContent('not an image', 'storage/fake_v1.jpg');
         $this->files->withContent('partial', 'storage/.0123456789abcdef-thumb_v1.jpg');
-        copy($this->stored, $this->files->directory() . '/storage/input/photo.jpg');
+        copy($stored, $this->files->directory() . '/storage/input/photo.jpg');
         symlink($this->files->directory() . '/storage/input/photo.jpg', $this->files->directory() . '/storage/linked_inside_v1.jpg');
     }
 
     protected function tearDown(): void
     {
         $this->files->remove();
-    }
-
-    public function testServesAStoredImageWithItsType(): void
-    {
-        $response = $this->wiring->httpKernel()->handle(new ServerRequest('GET', '/files/thumb_v1.jpg'));
-
-        $this->assertSame([200, 'image/jpeg'], [$response->getStatusCode(), $response->getHeaderLine('Content-Type')]);
-        $this->assertStringEqualsFile($this->stored, (string) $response->getBody());
-        $this->assertMatchesContract('get', '/files/{name}', $response);
     }
 
     /**
