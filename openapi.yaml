@@ -110,7 +110,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Success'
         '400':
-          description: The request is not `multipart/form-data`
+          description: The request is not `multipart/form-data`, or its file was only partly uploaded
           content:
             application/json:
               schema:
@@ -198,7 +198,7 @@ paths:
                     type: string
                     example: holiday.jpg
         '400':
-          description: The request is not `multipart/form-data`
+          description: The request is not `multipart/form-data`, or its file was only partly uploaded
           content:
             application/json:
               schema:
@@ -332,7 +332,7 @@ components:
             - limit_reached
             - server_error
           description: |
-            - `malformed_request`: the request is not `multipart/form-data` (400, `field` is `null`)
+            - `malformed_request`: the request is not `multipart/form-data`, or its file was only partly uploaded (400, `field` is `null`)
             - `required`: the field is missing
             - `empty`: the file has no content
             - `too_large`: the file is over 5 MB

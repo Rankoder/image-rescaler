@@ -141,7 +141,7 @@ Success (`200`):
 {"status": "success", "path": "thumbnail_v1.jpg", "url": "http://localhost:8080/files/thumbnail_v1.jpg"}
 ```
 
-Invalid fields return `422` with all errors at once; a request that is not `multipart/form-data` returns `400` in the same shape:
+Invalid fields return `422` with all errors at once; a request that is not `multipart/form-data`, or whose file was only partly uploaded, returns `400` in the same shape:
 
 ```json
 {"status": "error", "errors": [
