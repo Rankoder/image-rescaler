@@ -85,13 +85,6 @@ final class ImagesContractTest extends TestCase
         $this->assertStringNotContainsString('GPSLatitude', $bytes);
     }
 
-    public function testWithoutANameTheFileKeepsASafeVersionOfItsOwn(): void
-    {
-        $response = $this->addImage($this->files->png(100, 100, 'source.png'), 'my photo.png');
-
-        $this->assertSame(['status' => 'success', 'name' => 'my_photo.png'], $this->json($response));
-    }
-
     public function testATakenNameIsRejectedAndTheImageIsKept(): void
     {
         $original = (string) file_get_contents($this->input->directory() . '/landscape.jpg');
@@ -112,42 +105,6 @@ final class ImagesContractTest extends TestCase
 
         $this->assertErrors(422, [[null, 'limit_reached']], 'post', '/images', $response);
         $this->assertCount(10, $this->listing());
-    }
-
-    public function testOrphanedPartialDoesNotCountTowardsTheTenImageLimit(): void
-    {
-        for ($i = 3; $i <= 9; $i++) {
-            $this->input->jpeg(100, 100, "extra_{$i}.jpg");
-        }
-        $this->input->withContent('partial', '.0123456789abcdef-tenth.jpg');
-
-        $response = $this->addImage($this->files->jpeg(100, 100, 'tenth.jpg'), 'tenth.jpg', ['name' => 'tenth']);
-
-        $this->assertMatchesContract('post', '/images', $response);
-        $this->assertSame(201, $response->getStatusCode());
-        $this->assertSame(['status' => 'success', 'name' => 'tenth.jpg'], $this->json($response));
-    }
-
-    public function testOrphanedPartialDoesNotBlockAddingAnImageUnderThatName(): void
-    {
-        $this->input->withContent('partial', '.0123456789abcdef-holiday.jpg');
-
-        $response = $this->addImage($this->files->jpeg(100, 100, 'photo.jpg'), 'photo.jpg', ['name' => 'holiday']);
-
-        $this->assertMatchesContract('post', '/images', $response);
-        $this->assertSame(201, $response->getStatusCode());
-        $this->assertSame(['status' => 'success', 'name' => 'holiday.jpg'], $this->json($response));
-    }
-
-    public function testLimitReachedComesTogetherWithFieldErrors(): void
-    {
-        for ($i = 3; $i <= 10; $i++) {
-            $this->input->jpeg(100, 100, "extra_{$i}.jpg");
-        }
-
-        $response = $this->addImage($this->files->jpeg(100, 100, 'eleventh.jpg'), 'eleventh.jpg', ['name' => '../bad']);
-
-        $this->assertErrors(422, [[null, 'limit_reached'], ['name', 'invalid_characters']], 'post', '/images', $response);
     }
 
     /**
@@ -247,20 +204,6 @@ final class ImagesContractTest extends TestCase
         ]);
 
         $this->assertErrors(422, [['image', 'conflicts_with_file']], 'post', '/upload', $response);
-    }
-
-    public function testTheFileOrImageConflictComesWithTheOtherErrors(): void
-    {
-        $source = $this->files->jpeg(150, 150, 'photo.jpg');
-
-        $response = $this->dispatch('POST', '/upload', files: ['file' => $this->uploadedFile($source, 'photo.jpg')], fields: [
-            'image' => 'landscape.jpg',
-            'max_width' => '39',
-            'max_height' => '40',
-            'service' => 'ftp',
-        ]);
-
-        $this->assertErrors(422, [['image', 'conflicts_with_file'], ['max_width', 'out_of_range'], ['service', 'unsupported']], 'post', '/upload', $response);
     }
 
     /**

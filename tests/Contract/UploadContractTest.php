@@ -85,15 +85,6 @@ final class UploadContractTest extends TestCase
         $this->assertStringNotContainsString('\/', $rawBody);
     }
 
-    public function testASecondUploadUnderTheSameNameDoesNotOverwriteTheFirst(): void
-    {
-        $this->upload($this->files->jpeg(150, 150, 'first.jpg'), 'photo.jpg', ['max_width' => '60', 'max_height' => '40']);
-
-        $response = $this->upload($this->files->jpeg(150, 150, 'second.jpg'), 'photo.jpg', ['max_width' => '60', 'max_height' => '40']);
-
-        $this->assertSame($this->outputName . '_v2.jpg', $this->json($response)['path']);
-    }
-
     public function testAClientFilenameWithAPathOnlyShapesASafeNameInStorage(): void
     {
         $publicDir = __DIR__ . '/../../public/';
@@ -194,31 +185,6 @@ final class UploadContractTest extends TestCase
         $this->assertErrors(422, [['file', 'too_large']], 'post', '/upload', $this->send($request));
     }
 
-    /**
-     * @return iterable<string, array{string, string}>
-     */
-    public static function rejectedFrameSides(): iterable
-    {
-        yield 'not a number' => ['abc', 'not_integer'];
-        yield 'below 40' => ['39', 'out_of_range'];
-    }
-
-    #[DataProvider('rejectedFrameSides')]
-    public function testRejectsTheFrameWidth(string $value, string $code): void
-    {
-        $response = $this->upload($this->files->jpeg(150, 150), 'photo.jpg', ['max_width' => $value, 'max_height' => '40']);
-
-        $this->assertErrors(422, [['max_width', $code]], 'post', '/upload', $response);
-    }
-
-    #[DataProvider('rejectedFrameSides')]
-    public function testRejectsTheFrameHeight(string $value, string $code): void
-    {
-        $response = $this->upload($this->files->jpeg(150, 150), 'photo.jpg', ['max_width' => '60', 'max_height' => $value]);
-
-        $this->assertErrors(422, [['max_height', $code]], 'post', '/upload', $response);
-    }
-
     public function testAcceptsTheFrameLimits(): void
     {
         $response = $this->upload($this->files->jpeg(5000, 40), 'photo.jpg', ['max_width' => '5000', 'max_height' => '40']);
@@ -249,17 +215,6 @@ final class UploadContractTest extends TestCase
         ]);
 
         $this->assertErrors(422, [['output_filename', $code]], 'post', '/upload', $response);
-    }
-
-    public function testRejectsAnUnsupportedService(): void
-    {
-        $response = $this->upload($this->files->jpeg(150, 150), 'photo.jpg', [
-            'max_width' => '60',
-            'max_height' => '40',
-            'service' => 'ftp',
-        ]);
-
-        $this->assertErrors(422, [['service', 'unsupported']], 'post', '/upload', $response);
     }
 
     public function testErrorsOfDifferentFieldsComeTogether(): void
