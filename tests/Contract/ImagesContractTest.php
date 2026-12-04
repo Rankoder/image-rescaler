@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Contract;
 
+use Closure;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -103,31 +104,30 @@ final class ImagesContractTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{string, string, array<string, string>, list<array{string, string}>}>
+     * @return iterable<string, array{Closure(TestFiles): ?string, string, array<string, string>, list<array{string, string}>}>
      */
     public static function rejectedAdditions(): iterable
     {
-        yield 'name with a path' => ['png', 'photo.png', ['name' => '../photo'], [['name', 'invalid_characters']]];
-        yield 'name too long' => ['png', 'photo.png', ['name' => str_repeat('a', 101)], [['name', 'too_long']]];
-        yield 'no file' => ['none', '', [], [['file', 'required']]];
+        $png = static fn(TestFiles $files): string => $files->png(100, 100, 'source.png');
+
+        yield 'name with a path' => [$png, 'photo.png', ['name' => '../photo'], [['name', 'invalid_characters']]];
+        yield 'name too long' => [$png, 'photo.png', ['name' => str_repeat('a', 101)], [['name', 'too_long']]];
+        yield 'no file' => [static fn(TestFiles $files): ?string => null, '', [], [['file', 'required']]];
     }
 
     /**
-     * @param 'png'|'none' $kind
+     * @param Closure(TestFiles): ?string $source the file to send, or null to send no file
      * @param array<string, string> $fields
      * @param list<array{string, string}> $errors
      */
     #[DataProvider('rejectedAdditions')]
-    public function testRejectsAnAddition(string $kind, string $clientFilename, array $fields, array $errors): void
+    public function testRejectsAnAddition(Closure $source, string $clientFilename, array $fields, array $errors): void
     {
-        $source = match ($kind) {
-            'png' => $this->files->png(100, 100, 'source.png'),
-            'none' => null,
-        };
+        $file = $source($this->files);
 
-        $response = $source === null
+        $response = $file === null
             ? $this->dispatch('POST', '/images', fields: $fields)
-            : $this->addImage($source, $clientFilename, $fields);
+            : $this->addImage($file, $clientFilename, $fields);
 
         $this->assertErrors(422, $errors, 'post', '/images', $response);
         $this->assertSame(['landscape.jpg', 'portrait.png'], $this->listing());
