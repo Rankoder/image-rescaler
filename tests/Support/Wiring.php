@@ -7,7 +7,6 @@ namespace Tests\Support;
 use App\Application\Services\ResizeAndStoreImage;
 use App\Application\Validation\NameRule;
 use App\Application\Validation\ResizeRequestValidator;
-use App\Domain\Interfaces\ImageLibrary;
 use App\Domain\Interfaces\ImageProcessor;
 use App\Domain\Interfaces\StorageRegistry;
 use App\Infrastructure\Config\AppConfig;
@@ -90,10 +89,9 @@ final class Wiring
     public function resizeAndStoreImage(
         ?ImageProcessor $processor = null,
         ?StorageRegistry $storages = null,
-        ?ImageLibrary $library = null,
     ): ResizeAndStoreImage {
         return new ResizeAndStoreImage(
-            new ResizeRequestValidator($this->container->imageFileRules(), new NameRule(), $library ?? $this->container->inputDirectory()),
+            new ResizeRequestValidator($this->container->imageFileRules(), new NameRule(), $this->container->inputDirectory()),
             new NameRule(),
             $processor ?? $this->container->imageProcessor(),
             $storages ?? $this->container->storageRegistry(),

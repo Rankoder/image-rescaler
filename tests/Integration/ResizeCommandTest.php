@@ -4,12 +4,9 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
-use App\Application\Validation\NameRule;
 use App\Domain\Enums\ImageFormat;
 use App\Domain\Interfaces\ImageProcessor;
 use App\Infrastructure\Cli\ResizeCommand;
-use App\Infrastructure\Helpers\ExclusiveCopy;
-use App\Infrastructure\Adapters\Filesystem\InputDirectory;
 use Error;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -58,7 +55,8 @@ final class ResizeCommandTest extends TestCase
 
         $this->assertSame(ResizeCommand::EXIT_INVALID, $exitCode);
         $this->assertSame('', $output);
-        $this->assertSame(4, preg_match_all('/^-[fwhs]: .+$/m', $errors), 'one line per invalid option');
+        preg_match_all('/^(-[a-z]): .+$/m', $errors, $flags);
+        $this->assertSame(['-f', '-w', '-h', '-s'], $flags[1]);
         $this->assertStringEndsWith(ResizeCommand::USAGE . "\n", $errors);
         $this->assertSame([], $this->wiring->storedMatching($this->outputName));
     }
@@ -119,10 +117,7 @@ final class ResizeCommandTest extends TestCase
         $this->assertNotFalse($output);
         $this->assertNotFalse($errors);
 
-        $resizeAndStoreImage = $this->wiring->resizeAndStoreImage(
-            processor: $processor,
-            library: new InputDirectory($this->wiring->config()->inputDirectory, new ExclusiveCopy(), new NameRule()),
-        );
+        $resizeAndStoreImage = $this->wiring->resizeAndStoreImage(processor: $processor);
         $exitCode = (new ResizeCommand($resizeAndStoreImage, $logger))->run($options, $output, $errors);
 
         rewind($output);
