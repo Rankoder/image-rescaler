@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Tests\Functional\Infrastructure;
 
 use App\Domain\Enums\StorageType;
-use App\Domain\Interfaces\StorageServiceInterface;
 use App\Infrastructure\Config\AppConfig;
 use App\Infrastructure\Container;
 use App\Infrastructure\Adapters\Storage\DropboxStorageService;
@@ -25,9 +24,13 @@ final class ContainerTest extends TestCase
      */
     public static function storages(): iterable
     {
-        yield 'local' => [StorageType::Local, LocalStorageService::class];
-        yield 's3' => [StorageType::S3, S3StorageService::class];
-        yield 'dropbox' => [StorageType::Dropbox, DropboxStorageService::class];
+        foreach (StorageType::cases() as $type) {
+            yield $type->value => [$type, match ($type) {
+                StorageType::Local => LocalStorageService::class,
+                StorageType::S3 => S3StorageService::class,
+                StorageType::Dropbox => DropboxStorageService::class,
+            }];
+        }
     }
 
     /**
@@ -37,15 +40,6 @@ final class ContainerTest extends TestCase
     public function testRegistersAnAdapterForEveryStorageType(StorageType $type, string $adapter): void
     {
         $this->assertInstanceOf($adapter, Wiring::container()->storageRegistry()->get($type));
-    }
-
-    public function testEveryStorageTypeIsRegistered(): void
-    {
-        $registry = Wiring::container()->storageRegistry();
-
-        foreach (StorageType::cases() as $type) {
-            $this->assertInstanceOf(StorageServiceInterface::class, $registry->get($type));
-        }
     }
 
     /**
