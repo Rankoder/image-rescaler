@@ -8,7 +8,6 @@ Plain-PHP REST API and CLI tool that crops images to an exact frame and stores t
 - **Commands:**
   - `docker compose exec web composer check` — CS, PHPStan (level max + phpat architecture rules) and all tests; must pass before a PR.
   - `docker compose exec web composer test` — PHPUnit (`test:unit`, `test:functional`, `test:integration`, `test:contract` for single suites).
-  - `bin/fresh-check <branch>` (host) — clones the pushed branch, builds a fresh dev image and runs `composer check` (add `--prod` for Docker/Composer changes).
 - **Details:** full setup, endpoints, CLI options and project structure are in `README.md` — read it on demand instead of loading it on every session.
 
 ## Git
@@ -16,10 +15,9 @@ Plain-PHP REST API and CLI tool that crops images to an exact frame and stores t
 - Branch off `develop`, PR into `develop`; `master` is updated only by a PR from `develop`.
 - Branch name: `<type>/ir-<nr>-<short-desc>`, e.g. `docs/ir-02-claude-md`. Types: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`.
 - The branch type describes the whole task, a commit type the change in that commit, so they can differ: a `fix/…` branch may hold a `test(…)` commit. `feat` is a feature of the application itself; environment, Docker, CI and tooling are `chore`.
-- One number is one task: one branch, one PR. Numbers increase and are never reused. A fix during a task is another commit on the same branch.
 - Conventional Commits: `type(scope): imperative summary`, e.g. `fix(storage): reject path traversal in output filename`.
 - Merging a PR: a merge commit for environment and cleanup tasks, whose commits each say something on their own; squash for a feature whose branch holds work-in-progress commits.
-- Before a PR: `bin/fresh-check <branch>`, with `--prod` when the task touches Docker or Composer dependencies, then whatever else the README describes for the changed area. Findings outside the task's scope go to the task that owns that area, not into this branch.
+- Before a PR: `composer check` passes, and whatever else the README describes for the changed area has been run.
 
 ## Code standard
 

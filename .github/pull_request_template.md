@@ -1,21 +1,14 @@
 ## Summary
 
-<!-- What changes and why. Mention files only where it helps. Nothing outside this branch's scope. -->
+<!-- What changes and why. Mention files only where it helps. -->
 
 ## How to test
 
-<!-- Copy-paste commands from `git switch` to the expected output, so a reviewer can check without digging. Requests go to $BASE, so they work in a second copy on another port. Screenshots only for UI changes; for the API, curl with its response. -->
-
-```sh
-git switch <branch>
-docker compose up --build -d
-BASE=http://localhost:8080    # the APP_PORT from this copy's .env
-curl -s $BASE/health
-```
+<!-- Setup as in README.md (Quick start, A second copy next to this one), then only the commands specific to this change, with the expected output. Screenshots only for UI changes; for the API, curl with its response. -->
 
 ## Verified
 
-<!-- `bin/fresh-check <branch>` with its result; `bin/fresh-check --prod <branch>` when the change touches Docker or Composer dependencies. Anything else that was run, with results. -->
+<!-- `composer check` and CI with their results, plus anything else that was run, with results. -->
 
 ## Not verified
 
