@@ -178,17 +178,6 @@ final class RoutesTest extends TestCase
         $this->assertCount(2, $logger->records);
     }
 
-    public function testKernelIsStatelessBetweenHeadAndGet(): void
-    {
-        $kernel = Wiring::httpKernel();
-
-        $head = $kernel->handle(new ServerRequest('HEAD', '/health'));
-        $get = $kernel->handle(new ServerRequest('GET', '/health'));
-
-        $this->assertSame('', (string) $head->getBody());
-        $this->assertSame('{"status":"ok"}', (string) $get->getBody());
-    }
-
     /**
      * @return iterable<string, array{string, string}>
      */

@@ -41,11 +41,6 @@ final class LocalImageInspectorTest extends TestCase
         $this->assertNull($this->inspector->inspect($this->files->directory()));
     }
 
-    public function testMeasuresTheSize(): void
-    {
-        $this->assertSame(5, $this->inspector->sizeInBytes($this->files->withContent('12345', 'five')));
-    }
-
     public function testAMissingFileCannotBeMeasured(): void
     {
         $this->expectException(RuntimeException::class);

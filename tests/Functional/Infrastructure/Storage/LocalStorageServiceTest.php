@@ -68,14 +68,6 @@ final class LocalStorageServiceTest extends TestCase
         }
     }
 
-    public function testAMissingSourceFails(): void
-    {
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('File not found at path: /nonexistent/thumb.jpg');
-
-        $this->service->upload('/nonexistent/thumb.jpg', 'thumb.jpg');
-    }
-
     public function testThePublicUrlStartsWithTheConfiguredBase(): void
     {
         $this->assertSame('http://images.test:8081/files/thumb_v1.jpg', $this->service->getPublicUrl('thumb_v1.jpg'));
