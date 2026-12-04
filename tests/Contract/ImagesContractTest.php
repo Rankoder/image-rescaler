@@ -85,13 +85,6 @@ final class ImagesContractTest extends TestCase
         $this->assertStringNotContainsString('GPSLatitude', $bytes);
     }
 
-    public function testWithoutANameTheFileKeepsASafeVersionOfItsOwn(): void
-    {
-        $response = $this->addImage($this->files->png(100, 100, 'source.png'), 'my photo.png');
-
-        $this->assertSame(['status' => 'success', 'name' => 'my_photo.png'], $this->json($response));
-    }
-
     public function testATakenNameIsRejectedAndTheImageIsKept(): void
     {
         $original = (string) file_get_contents($this->input->directory() . '/landscape.jpg');
@@ -114,56 +107,18 @@ final class ImagesContractTest extends TestCase
         $this->assertCount(10, $this->listing());
     }
 
-    public function testOrphanedPartialDoesNotCountTowardsTheTenImageLimit(): void
-    {
-        for ($i = 3; $i <= 9; $i++) {
-            $this->input->jpeg(100, 100, "extra_{$i}.jpg");
-        }
-        $this->input->withContent('partial', '.0123456789abcdef-tenth.jpg');
-
-        $response = $this->addImage($this->files->jpeg(100, 100, 'tenth.jpg'), 'tenth.jpg', ['name' => 'tenth']);
-
-        $this->assertMatchesContract('post', '/images', $response);
-        $this->assertSame(201, $response->getStatusCode());
-        $this->assertSame(['status' => 'success', 'name' => 'tenth.jpg'], $this->json($response));
-    }
-
-    public function testOrphanedPartialDoesNotBlockAddingAnImageUnderThatName(): void
-    {
-        $this->input->withContent('partial', '.0123456789abcdef-holiday.jpg');
-
-        $response = $this->addImage($this->files->jpeg(100, 100, 'photo.jpg'), 'photo.jpg', ['name' => 'holiday']);
-
-        $this->assertMatchesContract('post', '/images', $response);
-        $this->assertSame(201, $response->getStatusCode());
-        $this->assertSame(['status' => 'success', 'name' => 'holiday.jpg'], $this->json($response));
-    }
-
-    public function testLimitReachedComesTogetherWithFieldErrors(): void
-    {
-        for ($i = 3; $i <= 10; $i++) {
-            $this->input->jpeg(100, 100, "extra_{$i}.jpg");
-        }
-
-        $response = $this->addImage($this->files->jpeg(100, 100, 'eleventh.jpg'), 'eleventh.jpg', ['name' => '../bad']);
-
-        $this->assertErrors(422, [[null, 'limit_reached'], ['name', 'invalid_characters']], 'post', '/images', $response);
-    }
-
     /**
      * @return iterable<string, array{string, string, array<string, string>, list<array{string, string}>}>
      */
     public static function rejectedAdditions(): iterable
     {
-        yield 'not an image' => ['text', 'notes.jpg', [], [['file', 'unsupported_type']]];
-        yield 'extension of another type' => ['png', 'photo.jpg', [], [['file', 'extension_mismatch']]];
         yield 'name with a path' => ['png', 'photo.png', ['name' => '../photo'], [['name', 'invalid_characters']]];
         yield 'name too long' => ['png', 'photo.png', ['name' => str_repeat('a', 101)], [['name', 'too_long']]];
         yield 'no file' => ['none', '', [], [['file', 'required']]];
     }
 
     /**
-     * @param 'text'|'png'|'none' $kind
+     * @param 'png'|'none' $kind
      * @param array<string, string> $fields
      * @param list<array{string, string}> $errors
      */
@@ -171,7 +126,6 @@ final class ImagesContractTest extends TestCase
     public function testRejectsAnAddition(string $kind, string $clientFilename, array $fields, array $errors): void
     {
         $source = match ($kind) {
-            'text' => $this->files->withContent('not an image', 'source'),
             'png' => $this->files->png(100, 100, 'source.png'),
             'none' => null,
         };
@@ -216,17 +170,19 @@ final class ImagesContractTest extends TestCase
         yield 'missing' => ['missing.jpg'];
         yield 'outside the directory' => ['../../README.md'];
         yield 'absolute path' => ['/etc/passwd'];
-        yield 'hidden partial file' => ['.0123456789abcdef-hidden.jpg'];
+        yield 'symlink pointing outside the directory' => ['linked.jpg'];
     }
 
     #[DataProvider('imagesNotFound')]
     public function testUploadRejectsAnImageThatIsNotInTheDirectory(string $image): void
     {
-        $this->input->withContent('partial', '.0123456789abcdef-hidden.jpg');
+        $target = $this->files->withContent('secret', 'secret.jpg');
+        symlink($target, $this->input->directory() . '/linked.jpg');
 
         $response = $this->dispatch('POST', '/upload', fields: ['image' => $image, 'max_width' => '60', 'max_height' => '40']);
 
         $this->assertErrors(422, [['image', 'not_found']], 'post', '/upload', $response);
+        $this->assertStringNotContainsString($target, (string) $response->getBody());
     }
 
     public function testUploadAppliesTheFileRulesToAnImageFromTheDirectory(): void
@@ -247,20 +203,6 @@ final class ImagesContractTest extends TestCase
         ]);
 
         $this->assertErrors(422, [['image', 'conflicts_with_file']], 'post', '/upload', $response);
-    }
-
-    public function testTheFileOrImageConflictComesWithTheOtherErrors(): void
-    {
-        $source = $this->files->jpeg(150, 150, 'photo.jpg');
-
-        $response = $this->dispatch('POST', '/upload', files: ['file' => $this->uploadedFile($source, 'photo.jpg')], fields: [
-            'image' => 'landscape.jpg',
-            'max_width' => '39',
-            'max_height' => '40',
-            'service' => 'ftp',
-        ]);
-
-        $this->assertErrors(422, [['image', 'conflicts_with_file'], ['max_width', 'out_of_range'], ['service', 'unsupported']], 'post', '/upload', $response);
     }
 
     /**

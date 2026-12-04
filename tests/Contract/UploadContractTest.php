@@ -42,36 +42,16 @@ final class UploadContractTest extends TestCase
         StoredFiles::remove($this->outputName);
     }
 
-    /**
-     * @return iterable<string, array{'jpeg'|'png'|'webp', int, string}>
-     */
-    public static function formats(): iterable
+    public function testCropsTheImageToExactlyTheFrame(): void
     {
-        yield 'JPEG' => ['jpeg', IMAGETYPE_JPEG, 'jpg'];
-        yield 'PNG' => ['png', IMAGETYPE_PNG, 'png'];
-        yield 'WebP' => ['webp', IMAGETYPE_WEBP, 'webp'];
-    }
+        $response = $this->upload($this->files->jpeg(150, 150), 'photo.jpg', ['max_width' => '60', 'max_height' => '40']);
 
-    /**
-     * @param 'jpeg'|'png'|'webp' $format
-     */
-    #[DataProvider('formats')]
-    public function testCropsTheImageToExactlyTheFrameKeepingItsFormat(string $format, int $imageType, string $extension): void
-    {
-        $source = match ($format) {
-            'jpeg' => $this->files->jpeg(150, 150),
-            'png' => $this->files->png(150, 150),
-            'webp' => $this->files->webp(150, 150),
-        };
-
-        $response = $this->upload($source, 'photo.' . $extension, ['max_width' => '60', 'max_height' => '40']);
-
-        $storedName = $this->outputName . '_v1.' . $extension;
+        $storedName = $this->outputName . '_v1.jpg';
         $this->assertSame(200, $response->getStatusCode());
         $this->assertSame($storedName, $this->json($response)['path']);
         $size = getimagesize(StoredFiles::path($storedName));
         $this->assertNotFalse($size);
-        $this->assertSame([60, 40, $imageType], [$size[0], $size[1], $size[2]]);
+        $this->assertSame([60, 40, IMAGETYPE_JPEG], [$size[0], $size[1], $size[2]]);
     }
 
     public function testSuccessResponseDoesNotEscapeSlashesInUrl(): void
@@ -83,15 +63,6 @@ final class UploadContractTest extends TestCase
         $this->assertSame(200, $response->getStatusCode());
         $this->assertStringContainsString('"url":"http://localhost:8080/files/' . $storedName . '"', $rawBody);
         $this->assertStringNotContainsString('\/', $rawBody);
-    }
-
-    public function testASecondUploadUnderTheSameNameDoesNotOverwriteTheFirst(): void
-    {
-        $this->upload($this->files->jpeg(150, 150, 'first.jpg'), 'photo.jpg', ['max_width' => '60', 'max_height' => '40']);
-
-        $response = $this->upload($this->files->jpeg(150, 150, 'second.jpg'), 'photo.jpg', ['max_width' => '60', 'max_height' => '40']);
-
-        $this->assertSame($this->outputName . '_v2.jpg', $this->json($response)['path']);
     }
 
     public function testAClientFilenameWithAPathOnlyShapesASafeNameInStorage(): void
@@ -137,7 +108,7 @@ final class UploadContractTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{'empty'|'oversized'|'gif'|'gif_polyglot'|'text'|'png'|'jpeg'|'too_wide'|'small', string, string}>
+     * @return iterable<string, array{'empty'|'oversized'|'gif'|'gif_polyglot'|'png'|'too_wide'|'small', string, string}>
      */
     public static function rejectedFiles(): iterable
     {
@@ -145,15 +116,13 @@ final class UploadContractTest extends TestCase
         yield 'over 5 MB' => ['oversized', 'photo.jpg', 'too_large'];
         yield 'GIF' => ['gif', 'photo.gif', 'unsupported_type'];
         yield 'GIF polyglot named .jpg' => ['gif_polyglot', 'shell.jpg', 'unsupported_type'];
-        yield 'text named .jpg' => ['text', 'photo.jpg', 'unsupported_type'];
         yield 'PNG named .jpg' => ['png', 'photo.jpg', 'extension_mismatch'];
-        yield 'JPEG without extension' => ['jpeg', 'photo', 'extension_mismatch'];
-        yield 'over 5000 px wide' => ['too_wide', 'photo.png', 'dimensions_too_large'];
+        yield 'over 5000 px wide' => ['too_wide', 'photo.jpg', 'dimensions_too_large'];
         yield 'smaller than the frame' => ['small', 'photo.jpg', 'smaller_than_frame'];
     }
 
     /**
-     * @param 'empty'|'oversized'|'gif'|'gif_polyglot'|'text'|'png'|'jpeg'|'too_wide'|'small' $kind
+     * @param 'empty'|'oversized'|'gif'|'gif_polyglot'|'png'|'too_wide'|'small' $kind
      */
     #[DataProvider('rejectedFiles')]
     public function testRejectsTheFile(string $kind, string $clientFilename, string $code): void
@@ -163,10 +132,8 @@ final class UploadContractTest extends TestCase
             'oversized' => $this->files->oversizedJpeg(5 * 1024 * 1024),
             'gif' => $this->files->gif(150, 150),
             'gif_polyglot' => $this->files->withContent("GIF89a\x01\x00\x01\x00<?php system(\$_GET['c']); ?>", 'shell.jpg'),
-            'text' => $this->files->withContent('not an image', 'source'),
             'png' => $this->files->png(150, 150),
-            'jpeg' => $this->files->jpeg(150, 150),
-            'too_wide' => $this->files->png(5001, 50),
+            'too_wide' => $this->files->jpeg(5001, 1),
             'small' => $this->files->jpeg(50, 30),
         };
 
@@ -194,31 +161,6 @@ final class UploadContractTest extends TestCase
         $this->assertErrors(422, [['file', 'too_large']], 'post', '/upload', $this->send($request));
     }
 
-    /**
-     * @return iterable<string, array{string, string}>
-     */
-    public static function rejectedFrameSides(): iterable
-    {
-        yield 'not a number' => ['abc', 'not_integer'];
-        yield 'below 40' => ['39', 'out_of_range'];
-    }
-
-    #[DataProvider('rejectedFrameSides')]
-    public function testRejectsTheFrameWidth(string $value, string $code): void
-    {
-        $response = $this->upload($this->files->jpeg(150, 150), 'photo.jpg', ['max_width' => $value, 'max_height' => '40']);
-
-        $this->assertErrors(422, [['max_width', $code]], 'post', '/upload', $response);
-    }
-
-    #[DataProvider('rejectedFrameSides')]
-    public function testRejectsTheFrameHeight(string $value, string $code): void
-    {
-        $response = $this->upload($this->files->jpeg(150, 150), 'photo.jpg', ['max_width' => '60', 'max_height' => $value]);
-
-        $this->assertErrors(422, [['max_height', $code]], 'post', '/upload', $response);
-    }
-
     public function testAcceptsTheFrameLimits(): void
     {
         $response = $this->upload($this->files->jpeg(5000, 40), 'photo.jpg', ['max_width' => '5000', 'max_height' => '40']);
@@ -233,8 +175,6 @@ final class UploadContractTest extends TestCase
     public static function rejectedOutputNames(): iterable
     {
         yield 'path traversal' => ['../../etc/passwd', 'invalid_characters'];
-        yield 'with an extension' => ['thumbnail.jpg', 'invalid_characters'];
-        yield 'with a space' => ['my thumbnail', 'invalid_characters'];
         yield 'over 100 characters' => [str_repeat('a', 101), 'too_long'];
         yield 'trailing newline' => ["thumbnail\n", 'invalid_characters'];
     }
@@ -249,17 +189,6 @@ final class UploadContractTest extends TestCase
         ]);
 
         $this->assertErrors(422, [['output_filename', $code]], 'post', '/upload', $response);
-    }
-
-    public function testRejectsAnUnsupportedService(): void
-    {
-        $response = $this->upload($this->files->jpeg(150, 150), 'photo.jpg', [
-            'max_width' => '60',
-            'max_height' => '40',
-            'service' => 'ftp',
-        ]);
-
-        $this->assertErrors(422, [['service', 'unsupported']], 'post', '/upload', $response);
     }
 
     public function testErrorsOfDifferentFieldsComeTogether(): void

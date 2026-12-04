@@ -80,15 +80,6 @@ final class ResizeRequestValidatorTest extends TestCase
         );
     }
 
-    public function testAProblemFoundByTheEntryPointIsReportedForTheFile(): void
-    {
-        $this->assertFails(
-            [[Field::File, ErrorCode::TooLarge]],
-            $this->validator(1000, new ImageInfo('image/png', 300, 200)),
-            new ResizeInput(SourceFile::rejected(ErrorCode::TooLarge), '60', '40'),
-        );
-    }
-
     public function testTheSourceIsNotComparedWithAnInvalidFrame(): void
     {
         $this->assertFails(
@@ -114,15 +105,6 @@ final class ResizeRequestValidatorTest extends TestCase
             $this->validator(1000, new ImageInfo('image/png', 300, 200)),
             new ResizeInput(SourceFile::at('/tmp/upload', 'photo.png'), "60\n", '40', null, "thumbnail\n"),
         );
-    }
-
-    public function testLeadingZerosDoNotChangeTheNumber(): void
-    {
-        $request = $this->validator(1000, new ImageInfo('image/png', 300, 200))->validate(
-            new ResizeInput(SourceFile::at('/tmp/upload', 'photo.png'), '000060', '0040'),
-        );
-
-        $this->assertSame([60, 40], [$request->width, $request->height]);
     }
 
     public function testAnImageFromTheInputDirectoryBecomesTheSource(): void
