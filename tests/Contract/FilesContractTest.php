@@ -25,7 +25,6 @@ final class FilesContractTest extends TestCase
     {
         $this->storage = new TestFiles();
         $this->stored = $this->storage->jpeg(60, 40, 'thumb_v1.jpg');
-        $this->storage->jpeg(60, 40, 'thumb_v1.jpeg');
         mkdir($this->storage->directory() . '/input');
         $this->storage->withContent('not served', 'notes.txt');
         $this->storage->withContent('partial', '.0123456789abcdef-thumb_v1.jpg');

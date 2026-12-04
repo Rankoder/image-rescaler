@@ -210,6 +210,12 @@ final class RoutesTest extends TestCase
         $body = (string) $response->getBody();
 
         $this->assertSame(500, $response->getStatusCode());
+        if ($request->getMethod() === 'HEAD') {
+            $this->assertSame('application/json', $response->getHeaderLine('Content-Type'));
+            $this->assertSame('', $body);
+        } else {
+            $this->assertErrorEnvelope(500, [[null, 'server_error']], $response);
+        }
         $this->assertStringNotContainsString('/var/www', $body);
         $this->assertStringNotContainsString('AKIA', $body);
         $this->assertStringNotContainsString('secret', $body);
