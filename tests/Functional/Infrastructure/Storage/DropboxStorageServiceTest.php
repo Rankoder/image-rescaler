@@ -43,6 +43,8 @@ final class DropboxStorageServiceTest extends TestCase
                     throw new DropboxClientException(self::CONFLICT, 409);
                 }
 
+                $this->assertSame('/Apps/thumbnails/thumb_v2.jpg', $path);
+
                 return new FileMetadata([]);
             });
 
@@ -97,6 +99,7 @@ final class DropboxStorageServiceTest extends TestCase
                     throw new DropboxClientException('{"error_summary": "shared_link_already_exists/.."}', 409);
                 }
 
+                $this->assertSame('/sharing/list_shared_links', $endpoint);
                 $this->assertSame(['path' => '/Apps/thumbnails/thumb_v1.jpg', 'direct_only' => true], $params);
 
                 return $this->response(['links' => [['url' => 'https://www.dropbox.com/s/old/thumb_v1.jpg?dl=0']]]);
