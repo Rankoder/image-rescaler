@@ -55,6 +55,19 @@ final class ContainerTest extends TestCase
         ];
     }
 
+    public function testTheS3PublicUrlUsesTheConfiguredBucketAndRegion(): void
+    {
+        $registry = (new Container(AppConfig::fromEnvironment(
+            ['AWS_REGION' => 'eu-central-1', 'AWS_BUCKET_NAME' => 'thumbs-bucket'] + getenv(),
+            '/app',
+        )))->storageRegistry();
+
+        $this->assertSame(
+            'https://thumbs-bucket.s3.eu-central-1.amazonaws.com/thumb_v1.jpg',
+            $registry->get(StorageType::S3)->getPublicUrl('thumb_v1.jpg'),
+        );
+    }
+
     /**
      * @param array<string, string> $settings
      * @param class-string<Throwable> $failure
