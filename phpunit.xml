@@ -8,7 +8,6 @@
          stopOnError="false"
          stopOnIncomplete="false"
          stopOnSkipped="false"
-         failOnSkipped="true"
          failOnAllIssues="true"
          displayDetailsOnAllIssues="true">
     <testsuites>
