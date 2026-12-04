@@ -123,7 +123,7 @@ final class ResizeRequestValidatorTest extends TestCase
     }
 
     #[DataProvider('imageNamesNotFound')]
-    public function testANameThatIsNotAPlainInputImageIsNotFound(string $image): void
+    public function testAnImageMissingFromTheLibraryIsNotFound(string $image): void
     {
         $this->assertFails(
             [[Field::Image, ErrorCode::NotFound]],
