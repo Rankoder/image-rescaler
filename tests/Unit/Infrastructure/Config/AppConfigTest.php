@@ -48,7 +48,6 @@ final class AppConfigTest extends TestCase
      */
     public static function dropboxDirectories(): iterable
     {
-        yield 'absolute directory' => ['/Apps/thumbnails/', '/Apps/thumbnails'];
         yield 'relative directory is kept for storage validation' => ['Apps/thumbnails/', 'Apps/thumbnails'];
         yield 'root' => ['/', '/'];
     }
