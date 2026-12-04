@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Tests\Functional\Infrastructure\Filesystem;
+namespace Tests\Functional\Infrastructure\Adapters\Filesystem;
 
 use App\Application\Validation\NameRule;
 use App\Domain\Enums\ImageAddOutcome;

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Tests\Functional\Infrastructure\Image;
+namespace Tests\Functional\Infrastructure\Adapters\Image;
 
 use App\Domain\Enums\ImageFormat;
 use App\Infrastructure\Adapters\Image\InterventionImageProcessor;

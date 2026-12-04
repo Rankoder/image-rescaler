@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Tests\Functional\Infrastructure\Storage;
+namespace Tests\Functional\Infrastructure\Adapters\Storage;
 
 use App\Infrastructure\Adapters\Storage\S3StorageService;
 use Aws\Command;

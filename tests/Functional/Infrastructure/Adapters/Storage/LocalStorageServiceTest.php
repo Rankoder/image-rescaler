@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Tests\Functional\Infrastructure\Storage;
+namespace Tests\Functional\Infrastructure\Adapters\Storage;
 
 use App\Infrastructure\Helpers\ExclusiveCopy;
 use App\Infrastructure\Adapters\Storage\LocalStorageService;
