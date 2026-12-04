@@ -196,6 +196,7 @@ final class ImagesContractTest extends TestCase
             'output_filename' => $this->outputName,
         ]);
 
+        $this->assertMatchesContract('post', '/upload', $response);
         $this->assertSame(200, $response->getStatusCode());
     }
 
