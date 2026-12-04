@@ -27,12 +27,12 @@ Both read `getenv()` once and pass it to `AppConfig::fromEnvironment()`; no clas
 | | `MultipartRequest` | reads a multipart form: fields, the file as a `SourceFile`, unreadable requests |
 | | `JsonResponses` | JSON responses in the shapes `openapi.yaml` defines (validation, malformed request, not found, method not allowed, server error) |
 | `Adapters/Filesystem/` | `InputDirectory` | `ImageLibrary` adapter; accepts only plain image names (`NameRule::isInputImage()`) inside the input directory and removes the temporary file in `addWithinLimit()` |
-| `Helpers/` | `ExclusiveCopy` | copies a file to a name only if it is free, never exposing a partial file; partial files left by a killed process are invisible to the API and removed on container start (`docker/remove-partials.sh`) |
 | `Adapters/Image/` | `LocalImageInspector` | `ImageInspector` adapter: size, MIME type and dimensions from content |
 | | `InterventionImageProcessor` | `ImageProcessor` adapter (Intervention Image, GD driver); writes results to random temporary files, `reencode()` drops embedded metadata |
 | `Adapters/Storage/` | `AbstractStorageService` | `StorageServiceInterface` base: stores under the first free `_v<n>` name |
 | | `LocalStorageService`, `S3StorageService`, `DropboxStorageService` | the three storages of `StorageType` |
 | `Adapters/Logging/` | `ErrorLogLogger` | PSR-3 logger writing to PHP's error log (`docker compose logs web`) |
+| `Helpers/` | `ExclusiveCopy` | copies a file to a name only if it is free, never exposing a partial file; partial files left by a killed process are invisible to the API and removed on container start (`docker/remove-partials.sh`) |
 
 The HTTP contract (paths, fields, limits, error codes) is `openapi.yaml`.
 
@@ -40,7 +40,7 @@ The HTTP contract (paths, fields, limits, error codes) is `openapi.yaml`.
 
 - May depend on Domain, Application and vendor packages. Its layout and boundaries are the rules in `tests/Architecture/LayerDependencyTest.php` (phpat, run by PHPStan).
 - Classes here use the AWS SDK, the Dropbox client, Intervention Image, `Psr17Factory` (nyholm/psr7) and PSR-3; `ServerRequestCreator` (nyholm/psr7-server) is used only in `routes.php`.
-- Adapters implementing a Domain port live under `Adapters/`; controllers and commands live in their own directories.
+- Adapters implementing a Domain port live under `Adapters/`, except `LazyStorageRegistry`, which sits at the root next to `Container`; controllers and commands live in their own directories.
 - `MultipartRequest` uses Application value types to build `SourceFile` and `ValidationError` with `ErrorCode` and `Field`.
 - Scripts without a class (`routes.php`, `bin/resize`) and calls to I/O functions are outside the phpat rules and stay with code review.
 
