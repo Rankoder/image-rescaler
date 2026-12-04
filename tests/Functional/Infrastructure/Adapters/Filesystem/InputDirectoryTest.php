@@ -52,7 +52,6 @@ final class InputDirectoryTest extends TestCase
 
         $this->assertNull($inputs->path('link.jpg'));
         $this->assertNull($inputs->path('inner-link.jpg'));
-
     }
 
     /**
