@@ -6,6 +6,7 @@ namespace Tests\Unit\Infrastructure\Config;
 
 use App\Infrastructure\Config\AppConfig;
 use App\Infrastructure\Config\AwsConfig;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class AppConfigTest extends TestCase
@@ -42,15 +43,19 @@ final class AppConfigTest extends TestCase
         $this->assertSame('/Aplikacje/image-rescaler', $config->dropboxDirectory);
     }
 
-    public function testKeepsADropboxDirectoryWithoutALeadingSlashForStorageValidation(): void
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function dropboxDirectories(): iterable
     {
-        $config = AppConfig::fromEnvironment(['DROPBOX_DIRECTORY' => 'Apps/thumbnails/'], '/app');
-
-        $this->assertSame('Apps/thumbnails', $config->dropboxDirectory);
+        yield 'absolute directory' => ['/Apps/thumbnails/', '/Apps/thumbnails'];
+        yield 'relative directory is kept for storage validation' => ['Apps/thumbnails/', 'Apps/thumbnails'];
+        yield 'root' => ['/', '/'];
     }
 
-    public function testTheDropboxRootIsAllowed(): void
+    #[DataProvider('dropboxDirectories')]
+    public function testTheDropboxDirectoryHasNoTrailingSlash(string $setting, string $expected): void
     {
-        $this->assertSame('/', AppConfig::fromEnvironment(['DROPBOX_DIRECTORY' => '/'], '/app')->dropboxDirectory);
+        $this->assertSame($expected, AppConfig::fromEnvironment(['DROPBOX_DIRECTORY' => $setting], '/app')->dropboxDirectory);
     }
 }
