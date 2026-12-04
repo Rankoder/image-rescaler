@@ -92,6 +92,37 @@ final class InterventionImageProcessorTest extends TestCase
         $this->assertStringNotContainsString('GPSLatitude', $bytes);
     }
 
+    public function testReencodeDropsTextAndGpsMetadataFromPng(): void
+    {
+        $source = $this->files->pngWithText(120, 80);
+        $this->assertStringContainsString('GPSLatitude', (string) file_get_contents($source));
+
+        $result = $this->processor->reencode($source, ImageFormat::Png);
+
+        $size = getimagesize($result);
+        $this->assertNotFalse($size);
+        $this->assertSame([120, 80, 'image/png'], [$size[0], $size[1], $size['mime']]);
+        $bytes = (string) file_get_contents($result);
+        $this->assertStringNotContainsString('tEXt', $bytes);
+        $this->assertStringNotContainsString('GPSLatitude', $bytes);
+    }
+
+    public function testReencodeDropsExifAndGpsMetadataFromWebp(): void
+    {
+        $source = $this->files->webpWithExif(120, 80);
+        $this->assertNotFalse(getimagesize($source));
+        $this->assertStringContainsString('GPSLatitude', (string) file_get_contents($source));
+
+        $result = $this->processor->reencode($source, ImageFormat::Webp);
+
+        $size = getimagesize($result);
+        $this->assertNotFalse($size);
+        $this->assertSame([120, 80, 'image/webp'], [$size[0], $size[1], $size['mime']]);
+        $bytes = (string) file_get_contents($result);
+        $this->assertStringNotContainsString('EXIF', $bytes);
+        $this->assertStringNotContainsString('GPSLatitude', $bytes);
+    }
+
     public function testReencodePreservesPngAndWebpFormats(): void
     {
         $png = $this->processor->reencode($this->files->png(60, 40), ImageFormat::Png);
