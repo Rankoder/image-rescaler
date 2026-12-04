@@ -141,6 +141,22 @@ final class LayerDependencyTest
             ->because('L4: HttpKernel is the only route from Http to Controllers');
     }
 
+    public function test_an_adapter_reaches_nothing_above_it(): Rule
+    {
+        return PHPat::rule()
+            ->classes(Selector::inNamespace('App\Infrastructure\Adapters'))
+            ->canOnlyDependOn()
+            ->classes(
+                Selector::inNamespace('App\Infrastructure\Adapters'),
+                Selector::inNamespace('App\Infrastructure\Helpers'),
+                Selector::inNamespace('App\Application'),
+                Selector::inNamespace('App\Domain'),
+                Selector::isStandardClass(),
+                Selector::Not(Selector::inNamespace('App')),
+            )
+            ->because('L4: an adapter implements a port; it reaches nothing above it');
+    }
+
     public function test_helpers_depend_only_on_themselves_and_php(): Rule
     {
         return PHPat::rule()
