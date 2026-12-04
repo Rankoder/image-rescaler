@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Tests\Contract;
 
+use App\Domain\Enums\StorageType;
 use App\Domain\Interfaces\StorageRegistry;
-use Mockery;
-use Mockery\Adapter\Phpunit\MockeryPHPUnitIntegration;
+use App\Domain\Interfaces\StorageServiceInterface;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -24,7 +24,6 @@ use Tests\Support\Wiring;
 final class UploadContractTest extends TestCase
 {
     use MatchesContract;
-    use MockeryPHPUnitIntegration;
 
     private const MULTIPART = 'multipart/form-data; boundary=contract';
 
@@ -284,8 +283,14 @@ final class UploadContractTest extends TestCase
     public function testAStorageFailureReturnsTheErrorEnvelope(): void
     {
         $failure = new RuntimeException('Storage offline');
-        $storages = Mockery::mock(StorageRegistry::class);
-        $storages->shouldReceive('get')->andThrow($failure);
+        $storages = new class ($failure) implements StorageRegistry {
+            public function __construct(private RuntimeException $failure) {}
+
+            public function get(StorageType $type): StorageServiceInterface
+            {
+                throw $this->failure;
+            }
+        };
         $logger = new class extends AbstractLogger {
             /** @var list<array{mixed, string, array<string, mixed>}> */
             public array $records = [];
