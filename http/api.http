@@ -90,6 +90,7 @@ local
 %}
 
 ### Upload without multipart
+# The same 400 comes for an upload that was cut short; a client cannot send one on purpose, so only this case is sent.
 POST {{baseUrl}}/upload
 
 > {%

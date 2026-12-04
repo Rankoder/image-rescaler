@@ -10,10 +10,11 @@ use App\Infrastructure\Container;
 use App\Infrastructure\Adapters\Storage\DropboxStorageService;
 use App\Infrastructure\Adapters\Storage\LocalStorageService;
 use App\Infrastructure\Adapters\Storage\S3StorageService;
+use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
-use Tests\Support\Wiring;
+use Throwable;
 
 final class ContainerTest extends TestCase
 {
@@ -22,9 +23,13 @@ final class ContainerTest extends TestCase
      */
     public static function storages(): iterable
     {
-        yield 'local' => [StorageType::Local, LocalStorageService::class];
-        yield 's3' => [StorageType::S3, S3StorageService::class];
-        yield 'dropbox' => [StorageType::Dropbox, DropboxStorageService::class];
+        foreach (StorageType::cases() as $type) {
+            yield $type->value => [$type, match ($type) {
+                StorageType::Local => LocalStorageService::class,
+                StorageType::S3 => S3StorageService::class,
+                StorageType::Dropbox => DropboxStorageService::class,
+            }];
+        }
     }
 
     /**
@@ -33,26 +38,47 @@ final class ContainerTest extends TestCase
     #[DataProvider('storages')]
     public function testRegistersAnAdapterForEveryStorageType(StorageType $type, string $adapter): void
     {
-        $this->assertInstanceOf($adapter, Wiring::container()->storageRegistry()->get($type));
+        $this->assertInstanceOf($adapter, (new Container(AppConfig::fromEnvironment(getenv(), '/app')))->storageRegistry()->get($type));
     }
 
-    public function testDropboxWithoutATokenFailsOnlyWhenItIsUsed(): void
+    /**
+     * @return iterable<string, array{StorageType, array<string, string>, class-string<Throwable>}>
+     */
+    public static function misconfiguredStorages(): iterable
     {
-        $registry = (new Container(AppConfig::fromEnvironment(['DROPBOX_ACCESS_TOKEN' => ''] + getenv(), '/app')))->storageRegistry();
-
-        $this->assertInstanceOf(LocalStorageService::class, $registry->get(StorageType::Local));
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Dropbox access token is not set.');
-        $registry->get(StorageType::Dropbox);
+        yield 'S3 without a region' => [StorageType::S3, ['AWS_REGION' => ''], InvalidArgumentException::class];
+        yield 'Dropbox without a token' => [StorageType::Dropbox, ['DROPBOX_ACCESS_TOKEN' => ''], RuntimeException::class];
+        yield 'Dropbox directory without a leading slash' => [
+            StorageType::Dropbox,
+            ['DROPBOX_ACCESS_TOKEN' => 'token', 'DROPBOX_DIRECTORY' => 'Apps/thumbnails'],
+            RuntimeException::class,
+        ];
     }
 
-    public function testDropboxWithAnInvalidDirectoryFailsOnlyWhenItIsUsed(): void
+    public function testTheS3PublicUrlUsesTheConfiguredBucketAndRegion(): void
     {
-        $registry = (new Container(AppConfig::fromEnvironment(['DROPBOX_DIRECTORY' => 'Apps/thumbnails'] + getenv(), '/app')))->storageRegistry();
+        $registry = (new Container(AppConfig::fromEnvironment(
+            ['AWS_REGION' => 'eu-central-1', 'AWS_BUCKET_NAME' => 'thumbs-bucket'] + getenv(),
+            '/app',
+        )))->storageRegistry();
+
+        $this->assertSame(
+            'https://thumbs-bucket.s3.eu-central-1.amazonaws.com/thumb_v1.jpg',
+            $registry->get(StorageType::S3)->getPublicUrl('thumb_v1.jpg'),
+        );
+    }
+
+    /**
+     * @param array<string, string> $settings
+     * @param class-string<Throwable> $failure
+     */
+    #[DataProvider('misconfiguredStorages')]
+    public function testAMisconfiguredStorageFailsOnlyWhenItIsUsed(StorageType $type, array $settings, string $failure): void
+    {
+        $registry = (new Container(AppConfig::fromEnvironment($settings + getenv(), '/app')))->storageRegistry();
 
         $this->assertInstanceOf(LocalStorageService::class, $registry->get(StorageType::Local));
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('DROPBOX_DIRECTORY must start with "/", got "Apps/thumbnails".');
-        $registry->get(StorageType::Dropbox);
+        $this->expectException($failure);
+        $registry->get($type);
     }
 }

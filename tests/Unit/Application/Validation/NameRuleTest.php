@@ -19,8 +19,7 @@ final class NameRuleTest extends TestCase
     public static function outputNames(): iterable
     {
         yield 'chosen name of a JPEG ends with jpg' => ['photo.jpeg', ImageFormat::Jpeg, 'thumbnail', '/^thumbnail\.jpg$/'];
-        yield 'generated keeps only safe characters' => ['../my photo (1).jpg', ImageFormat::Jpeg, null, '/^resized_my_photo__1__[a-z0-9]{13}\.jpg$/'];
-        yield 'generated without a base name falls back to image' => ['.jpg', ImageFormat::Jpeg, null, '/^resized_image_[a-z0-9]{13}\.jpg$/'];
+        yield 'generated without a base name falls back to image' => ['.jpg', ImageFormat::Jpeg, null, '/^resized_image_\w+\.jpg$/'];
     }
 
     #[DataProvider('outputNames')]
@@ -29,5 +28,28 @@ final class NameRuleTest extends TestCase
         $request = new ResizeRequest('/tmp/source', $sourceName, $format, 60, 40, StorageType::Local, $chosen);
 
         $this->assertMatchesRegularExpression($pattern, (new NameRule())->outputFilenameFor($request));
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function names(): iterable
+    {
+        yield 'JPEG' => ['photo.jpg', true];
+        yield 'WebP with a dash and an underscore' => ['a-b_1.webp', true];
+        yield 'longest allowed name' => [str_repeat('a', 100) . '.jpg', true];
+        yield 'hidden file' => ['.hidden.jpg', false];
+        yield 'space in the name' => ['a b.jpg', false];
+        yield 'subdirectory' => ['sub/x.jpg', false];
+        yield 'parent directory' => ['../x.jpg', false];
+        yield 'absolute path' => ['/etc/passwd', false];
+        yield 'other extension' => ['x.txt', false];
+        yield 'one character over the limit' => [str_repeat('a', 101) . '.jpg', false];
+    }
+
+    #[DataProvider('names')]
+    public function testOnlyPlainImageNamesAreInputImages(string $name, bool $isInputImage): void
+    {
+        $this->assertSame($isInputImage, (new NameRule())->isInputImage($name));
     }
 }

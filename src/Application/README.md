@@ -18,7 +18,7 @@ The use cases shared by HTTP and the CLI and the one validation of their input. 
 |---|---|
 | `ResizeInput` | raw input as an entry point received it; `null` means the field was not given |
 | `SourceFile` | the image to process: `at()` a readable path, or `rejected()` with an `ErrorCode` |
-| `ResizeRequestValidator` | `validate(ResizeInput): ResizeRequest`; reports all invalid fields at once |
+| `ResizeRequestValidator` | `validate(ResizeInput): ResizeRequest`; reports all invalid fields at once; an input image name goes to `ImageLibrary::path()`, which decides whether it is one |
 | `ResizeRequest` | validated input: source path and name, `ImageFormat`, frame size, `StorageType`, output name |
 | `ImageFileRules` | rules every source image follows: type from content matching the extension, size, dimensions, frame |
 | `NameRule` | file names: a client-chosen name without extension (`check()`), a plain input image name (`isInputImage()`), the stored name of a resized image (`outputFilenameFor(ResizeRequest)`); `safeVersionOf()` for names the client controls only loosely |

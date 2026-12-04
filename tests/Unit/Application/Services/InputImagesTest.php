@@ -45,18 +45,6 @@ final class InputImagesTest extends TestCase
         $this->assertSame('my_photo__1_.jpg', $name);
     }
 
-    public function testATakenNameIsReportedForTheNameField(): void
-    {
-        $this->library->images['holiday.png'] = '/elsewhere';
-
-        $this->assertFails(
-            [[Field::Name, ErrorCode::AlreadyExists]],
-            fn(InputImages $images) => $images->add(SourceFile::at('/tmp/upload', 'photo.png'), 'holiday'),
-            new ImageInfo('image/png', 300, 200),
-        );
-        $this->assertSame(['holiday.png' => '/elsewhere'], $this->library->images);
-    }
-
     public function testFileAndNameErrorsComeTogether(): void
     {
         $this->assertFails(
@@ -67,25 +55,11 @@ final class InputImagesTest extends TestCase
         $this->assertSame([], $this->library->images);
     }
 
-    public function testThereIsNoFrameToFill(): void
+    public function testAnImageAddedToTheDirectoryHasNoMinimumSize(): void
     {
         $name = $this->images(new ImageInfo('image/png', 40, 40))->add(SourceFile::at('/tmp/upload', 'tiny.png'), null);
 
         $this->assertSame('tiny.png', $name);
-    }
-
-    public function testRejectsAdditionWhenTheLimitOfTenImagesIsReached(): void
-    {
-        for ($i = 1; $i <= 10; $i++) {
-            $this->library->images["img_{$i}.jpg"] = '/existing';
-        }
-
-        $this->assertFails(
-            [[null, ErrorCode::LimitReached]],
-            fn(InputImages $images) => $images->add(SourceFile::at('/tmp/upload', 'extra.jpg'), 'extra'),
-            new ImageInfo('image/jpeg', 100, 100),
-        );
-        $this->assertCount(10, $this->library->images);
     }
 
     public function testLimitAndFieldErrorsComeTogether(): void

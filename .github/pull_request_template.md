@@ -12,4 +12,4 @@
 
 ## Not verified
 
-<!-- What was not checked and why, e.g. S3 or Dropbox without real accounts. "Nothing" if everything was. -->
+<!-- What this change should have checked and did not, and why. "Nothing" if everything was. -->

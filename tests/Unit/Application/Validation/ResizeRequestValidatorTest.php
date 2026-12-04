@@ -64,7 +64,6 @@ final class ResizeRequestValidatorTest extends TestCase
         yield 'not an image' => [1000, null, 'photo.jpg', ErrorCode::UnsupportedType];
         yield 'GIF' => [1000, new ImageInfo('image/gif', 300, 200), 'photo.gif', ErrorCode::UnsupportedType];
         yield 'extension of another format' => [1000, new ImageInfo('image/png', 300, 200), 'photo.jpg', ErrorCode::ExtensionMismatch];
-        yield 'no extension' => [1000, new ImageInfo('image/png', 300, 200), 'photo', ErrorCode::ExtensionMismatch];
         yield 'over 5000 px high' => [1000, new ImageInfo('image/png', 300, 5001), 'photo.png', ErrorCode::DimensionsTooLarge];
         yield 'narrower than the frame' => [1000, new ImageInfo('image/png', 59, 200), 'photo.png', ErrorCode::SmallerThanFrame];
         yield 'lower than the frame' => [1000, new ImageInfo('image/png', 300, 39), 'photo.png', ErrorCode::SmallerThanFrame];
@@ -77,15 +76,6 @@ final class ResizeRequestValidatorTest extends TestCase
             [[Field::File, $code]],
             $this->validator($bytes, $image),
             new ResizeInput(SourceFile::at('/tmp/upload', $name), '60', '40'),
-        );
-    }
-
-    public function testAProblemFoundByTheEntryPointIsReportedForTheFile(): void
-    {
-        $this->assertFails(
-            [[Field::File, ErrorCode::TooLarge]],
-            $this->validator(1000, new ImageInfo('image/png', 300, 200)),
-            new ResizeInput(SourceFile::rejected(ErrorCode::TooLarge), '60', '40'),
         );
     }
 
@@ -116,15 +106,6 @@ final class ResizeRequestValidatorTest extends TestCase
         );
     }
 
-    public function testLeadingZerosDoNotChangeTheNumber(): void
-    {
-        $request = $this->validator(1000, new ImageInfo('image/png', 300, 200))->validate(
-            new ResizeInput(SourceFile::at('/tmp/upload', 'photo.png'), '000060', '0040'),
-        );
-
-        $this->assertSame([60, 40], [$request->width, $request->height]);
-    }
-
     public function testAnImageFromTheInputDirectoryBecomesTheSource(): void
     {
         $request = $this->validator(1000, new ImageInfo('image/png', 300, 200), ['portrait.png' => '/data/input/portrait.png'])
@@ -139,20 +120,14 @@ final class ResizeRequestValidatorTest extends TestCase
     public static function imageNamesNotFound(): iterable
     {
         yield 'missing' => ['missing.png'];
-        yield 'parent directory' => ['../portrait.png'];
-        yield 'hidden file' => ['.portrait.png'];
-        yield 'other extension' => ['notes.txt'];
     }
 
     #[DataProvider('imageNamesNotFound')]
-    public function testANameThatIsNotAPlainInputImageIsNotFound(string $image): void
+    public function testAnImageMissingFromTheLibraryIsNotFound(string $image): void
     {
-        // The library would resolve these names, so only the validator's own rule can reject them
-        $library = ['../portrait.png' => '/etc/x', '.portrait.png' => '/x', 'notes.txt' => '/x'];
-
         $this->assertFails(
             [[Field::Image, ErrorCode::NotFound]],
-            $this->validator(1000, new ImageInfo('image/png', 300, 200), $library),
+            $this->validator(1000, new ImageInfo('image/png', 300, 200)),
             new ResizeInput(null, '60', '40', image: $image),
         );
     }

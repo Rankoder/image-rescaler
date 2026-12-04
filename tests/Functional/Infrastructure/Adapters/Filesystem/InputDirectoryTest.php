@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Tests\Functional\Infrastructure\Filesystem;
+namespace Tests\Functional\Infrastructure\Adapters\Filesystem;
 
 use App\Application\Validation\NameRule;
 use App\Domain\Enums\ImageAddOutcome;
@@ -40,22 +40,6 @@ final class InputDirectoryTest extends TestCase
         );
     }
 
-    /**
-     * @return iterable<string, array{string}>
-     */
-    public static function namesOutside(): iterable
-    {
-        yield 'parent directory' => ['../secret.jpg'];
-        yield 'parent directory in the middle' => ['sub/../../secret.jpg'];
-        yield 'absolute path' => ['/etc/passwd'];
-    }
-
-    #[DataProvider('namesOutside')]
-    public function testRejectsANameThatLeadsOutside(string $name): void
-    {
-        $this->assertNull((new InputDirectory($this->input->directory(), new ExclusiveCopy(), new NameRule()))->path($name));
-    }
-
     public function testRejectsASymlinkThatPointsOutsideOrIntoASubdirectory(): void
     {
         $directory = $this->input->directory();
@@ -68,15 +52,23 @@ final class InputDirectoryTest extends TestCase
 
         $this->assertNull($inputs->path('link.jpg'));
         $this->assertNull($inputs->path('inner-link.jpg'));
-
-        unlink($directory . '/inner-link.jpg');
-        unlink($directory . '/inner/photo.jpg');
-        rmdir($directory . '/inner');
     }
 
-    public function testAMissingFileIsNotFound(): void
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function notFound(): iterable
     {
-        $this->assertNull((new InputDirectory($this->input->directory(), new ExclusiveCopy(), new NameRule()))->path('missing.jpg'));
+        yield 'missing file' => ['missing.jpg', ''];
+        yield 'directory does not exist' => ['photo.jpg', 'missing'];
+    }
+
+    #[DataProvider('notFound')]
+    public function testAMissingFileOrDirectoryIsNotFound(string $name, string $subdirectory): void
+    {
+        $directory = new InputDirectory($this->input->directory() . '/' . $subdirectory, new ExclusiveCopy(), new NameRule());
+
+        $this->assertNull($directory->path($name));
     }
 
     public function testADirectoryIsNotAFile(): void
@@ -84,7 +76,6 @@ final class InputDirectoryTest extends TestCase
         mkdir($this->input->directory() . '/sub.jpg');
 
         $found = (new InputDirectory($this->input->directory(), new ExclusiveCopy(), new NameRule()))->path('sub.jpg');
-        rmdir($this->input->directory() . '/sub.jpg');
 
         $this->assertNull($found);
     }
@@ -96,29 +87,15 @@ final class InputDirectoryTest extends TestCase
     {
         yield 'hidden file' => ['.0123-hidden.jpg'];
         yield 'other extension' => ['notes.txt'];
-        yield 'file with spaces' => ['my photo.jpg'];
-        yield 'file in a subdirectory' => ['sub/photo.jpg'];
     }
 
     #[DataProvider('nonInputImages')]
     public function testRejectsNamesThatAreNotPlainInputImages(string $name): void
     {
-        mkdir($this->input->directory() . '/sub');
         $this->input->jpeg(50, 50, '.0123-hidden.jpg');
         $this->input->withContent('notes', 'notes.txt');
-        $this->input->jpeg(50, 50, 'my photo.jpg');
-        $this->input->jpeg(50, 50, 'sub/photo.jpg');
 
-        $found = (new InputDirectory($this->input->directory(), new ExclusiveCopy(), new NameRule()))->path($name);
-        unlink($this->input->directory() . '/sub/photo.jpg');
-        rmdir($this->input->directory() . '/sub');
-
-        $this->assertNull($found);
-    }
-
-    public function testNothingIsFoundWhenTheDirectoryDoesNotExist(): void
-    {
-        $this->assertNull((new InputDirectory($this->input->directory() . '/missing', new ExclusiveCopy(), new NameRule()))->path('photo.jpg'));
+        $this->assertNull((new InputDirectory($this->input->directory(), new ExclusiveCopy(), new NameRule()))->path($name));
     }
 
     public function testListsOnlyPlainInputImagesSorted(): void
@@ -130,7 +107,6 @@ final class InputDirectoryTest extends TestCase
         mkdir($this->input->directory() . '/sub.jpg');
 
         $names = (new InputDirectory($this->input->directory(), new ExclusiveCopy(), new NameRule()))->names();
-        rmdir($this->input->directory() . '/sub.jpg');
 
         $this->assertSame(['a.jpg', 'b.png'], $names);
     }

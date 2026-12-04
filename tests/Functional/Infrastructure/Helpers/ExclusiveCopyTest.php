@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Tests\Functional\Infrastructure\Filesystem;
+namespace Tests\Functional\Infrastructure\Helpers;
 
 use App\Infrastructure\Helpers\ExclusiveCopy;
 use PHPUnit\Framework\TestCase;

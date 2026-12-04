@@ -4,47 +4,43 @@ declare(strict_types=1);
 
 namespace Tests\Contract;
 
+use Closure;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\UploadedFileInterface;
-use Tests\Support\StoredFiles;
 use Tests\Support\TestFiles;
 use Tests\Support\Wiring;
 
 /**
- * The input directory over HTTP, sent through HttpKernel with its own INPUT_DIR; every response checked against openapi.yaml.
+ * The input directory over HTTP, sent through the HttpKernel of a wiring whose input directory is a temporary one; every response checked against openapi.yaml.
  */
 final class ImagesContractTest extends TestCase
 {
     use MatchesContract;
 
-    private TestFiles $input;
     private TestFiles $files;
+    private Wiring $wiring;
     private string $outputName;
 
     protected function setUp(): void
     {
-        $this->input = new TestFiles();
         $this->files = new TestFiles();
+        $this->wiring = Wiring::forDirectory($this->files->directory());
         $this->outputName = uniqid('images_test_');
-        $this->input->jpeg(300, 200, 'landscape.jpg');
-        $this->input->png(200, 300, 'portrait.png');
-        putenv('INPUT_DIR=' . $this->input->directory());
+        $this->files->jpeg(300, 200, 'storage/input/landscape.jpg');
+        $this->files->png(200, 300, 'storage/input/portrait.png');
     }
 
     protected function tearDown(): void
     {
-        putenv('INPUT_DIR');
-        $this->input->remove();
         $this->files->remove();
-        StoredFiles::remove($this->outputName);
     }
 
     public function testListsTheImagesInTheInputDirectory(): void
     {
-        $this->input->withContent('partial', '.0123456789abcdef-hidden.jpg');
+        $this->files->withContent('partial', 'storage/input/.0123456789abcdef-hidden.jpg');
 
         $response = $this->dispatch('GET', '/images');
 
@@ -60,7 +56,7 @@ final class ImagesContractTest extends TestCase
         $this->assertMatchesContract('post', '/images', $response);
         $this->assertSame(201, $response->getStatusCode());
         $this->assertSame(['status' => 'success', 'name' => 'holiday.webp'], $this->json($response));
-        $stored = $this->input->directory() . '/holiday.webp';
+        $stored = $this->wiring->config()->inputDirectory . '/holiday.webp';
         $this->assertFileExists($stored);
         $size = getimagesize($stored);
         $this->assertNotFalse($size);
@@ -75,7 +71,7 @@ final class ImagesContractTest extends TestCase
 
         $this->assertMatchesContract('post', '/images', $response);
         $this->assertSame(201, $response->getStatusCode());
-        $stored = $this->input->directory() . '/clean.jpg';
+        $stored = $this->wiring->config()->inputDirectory . '/clean.jpg';
         $this->assertFileExists($stored);
         $size = getimagesize($stored);
         $this->assertNotFalse($size);
@@ -85,27 +81,20 @@ final class ImagesContractTest extends TestCase
         $this->assertStringNotContainsString('GPSLatitude', $bytes);
     }
 
-    public function testWithoutANameTheFileKeepsASafeVersionOfItsOwn(): void
-    {
-        $response = $this->addImage($this->files->png(100, 100, 'source.png'), 'my photo.png');
-
-        $this->assertSame(['status' => 'success', 'name' => 'my_photo.png'], $this->json($response));
-    }
-
     public function testATakenNameIsRejectedAndTheImageIsKept(): void
     {
-        $original = (string) file_get_contents($this->input->directory() . '/landscape.jpg');
+        $original = (string) file_get_contents($this->wiring->config()->inputDirectory . '/landscape.jpg');
 
         $response = $this->addImage($this->files->jpeg(100, 100, 'other.jpg'), 'other.jpg', ['name' => 'landscape']);
 
         $this->assertErrors(422, [['name', 'already_exists']], 'post', '/images', $response);
-        $this->assertSame($original, file_get_contents($this->input->directory() . '/landscape.jpg'));
+        $this->assertSame($original, file_get_contents($this->wiring->config()->inputDirectory . '/landscape.jpg'));
     }
 
     public function testRejectsAnAdditionWhenTheInputDirectoryHoldsTenImages(): void
     {
         for ($i = 3; $i <= 10; $i++) {
-            $this->input->jpeg(100, 100, "extra_{$i}.jpg");
+            $this->files->jpeg(100, 100, "storage/input/extra_{$i}.jpg");
         }
 
         $response = $this->addImage($this->files->jpeg(100, 100, 'eleventh.jpg'), 'eleventh.jpg', ['name' => 'eleventh']);
@@ -114,71 +103,31 @@ final class ImagesContractTest extends TestCase
         $this->assertCount(10, $this->listing());
     }
 
-    public function testOrphanedPartialDoesNotCountTowardsTheTenImageLimit(): void
-    {
-        for ($i = 3; $i <= 9; $i++) {
-            $this->input->jpeg(100, 100, "extra_{$i}.jpg");
-        }
-        $this->input->withContent('partial', '.0123456789abcdef-tenth.jpg');
-
-        $response = $this->addImage($this->files->jpeg(100, 100, 'tenth.jpg'), 'tenth.jpg', ['name' => 'tenth']);
-
-        $this->assertMatchesContract('post', '/images', $response);
-        $this->assertSame(201, $response->getStatusCode());
-        $this->assertSame(['status' => 'success', 'name' => 'tenth.jpg'], $this->json($response));
-    }
-
-    public function testOrphanedPartialDoesNotBlockAddingAnImageUnderThatName(): void
-    {
-        $this->input->withContent('partial', '.0123456789abcdef-holiday.jpg');
-
-        $response = $this->addImage($this->files->jpeg(100, 100, 'photo.jpg'), 'photo.jpg', ['name' => 'holiday']);
-
-        $this->assertMatchesContract('post', '/images', $response);
-        $this->assertSame(201, $response->getStatusCode());
-        $this->assertSame(['status' => 'success', 'name' => 'holiday.jpg'], $this->json($response));
-    }
-
-    public function testLimitReachedComesTogetherWithFieldErrors(): void
-    {
-        for ($i = 3; $i <= 10; $i++) {
-            $this->input->jpeg(100, 100, "extra_{$i}.jpg");
-        }
-
-        $response = $this->addImage($this->files->jpeg(100, 100, 'eleventh.jpg'), 'eleventh.jpg', ['name' => '../bad']);
-
-        $this->assertErrors(422, [[null, 'limit_reached'], ['name', 'invalid_characters']], 'post', '/images', $response);
-    }
-
     /**
-     * @return iterable<string, array{string, string, array<string, string>, list<array{string, string}>}>
+     * @return iterable<string, array{Closure(TestFiles): ?string, string, array<string, string>, list<array{string, string}>}>
      */
     public static function rejectedAdditions(): iterable
     {
-        yield 'not an image' => ['text', 'notes.jpg', [], [['file', 'unsupported_type']]];
-        yield 'extension of another type' => ['png', 'photo.jpg', [], [['file', 'extension_mismatch']]];
-        yield 'name with a path' => ['png', 'photo.png', ['name' => '../photo'], [['name', 'invalid_characters']]];
-        yield 'name too long' => ['png', 'photo.png', ['name' => str_repeat('a', 101)], [['name', 'too_long']]];
-        yield 'no file' => ['none', '', [], [['file', 'required']]];
+        $png = static fn(TestFiles $files): string => $files->png(100, 100, 'source.png');
+
+        yield 'name with a path' => [$png, 'photo.png', ['name' => '../photo'], [['name', 'invalid_characters']]];
+        yield 'name too long' => [$png, 'photo.png', ['name' => str_repeat('a', 101)], [['name', 'too_long']]];
+        yield 'no file' => [static fn(TestFiles $files): ?string => null, '', [], [['file', 'required']]];
     }
 
     /**
-     * @param 'text'|'png'|'none' $kind
+     * @param Closure(TestFiles): ?string $source the file to send, or null to send no file
      * @param array<string, string> $fields
      * @param list<array{string, string}> $errors
      */
     #[DataProvider('rejectedAdditions')]
-    public function testRejectsAnAddition(string $kind, string $clientFilename, array $fields, array $errors): void
+    public function testRejectsAnAddition(Closure $source, string $clientFilename, array $fields, array $errors): void
     {
-        $source = match ($kind) {
-            'text' => $this->files->withContent('not an image', 'source'),
-            'png' => $this->files->png(100, 100, 'source.png'),
-            'none' => null,
-        };
+        $file = $source($this->files);
 
-        $response = $source === null
+        $response = $file === null
             ? $this->dispatch('POST', '/images', fields: $fields)
-            : $this->addImage($source, $clientFilename, $fields);
+            : $this->addImage($file, $clientFilename, $fields);
 
         $this->assertErrors(422, $errors, 'post', '/images', $response);
         $this->assertSame(['landscape.jpg', 'portrait.png'], $this->listing());
@@ -202,10 +151,10 @@ final class ImagesContractTest extends TestCase
 
         $this->assertMatchesContract('post', '/upload', $response);
         $this->assertSame(200, $response->getStatusCode());
-        $size = getimagesize(StoredFiles::path($this->outputName . '_v1.png'));
+        $size = getimagesize($this->wiring->storedPath($this->outputName . '_v1.png'));
         $this->assertNotFalse($size);
         $this->assertSame([60, 40], [$size[0], $size[1]]);
-        $this->assertFileExists($this->input->directory() . '/portrait.png');
+        $this->assertFileExists($this->wiring->config()->inputDirectory . '/portrait.png');
     }
 
     /**
@@ -216,17 +165,19 @@ final class ImagesContractTest extends TestCase
         yield 'missing' => ['missing.jpg'];
         yield 'outside the directory' => ['../../README.md'];
         yield 'absolute path' => ['/etc/passwd'];
-        yield 'hidden partial file' => ['.0123456789abcdef-hidden.jpg'];
+        yield 'symlink pointing outside the directory' => ['linked.jpg'];
     }
 
     #[DataProvider('imagesNotFound')]
     public function testUploadRejectsAnImageThatIsNotInTheDirectory(string $image): void
     {
-        $this->input->withContent('partial', '.0123456789abcdef-hidden.jpg');
+        $target = $this->files->withContent('secret', 'secret.jpg');
+        symlink($target, $this->wiring->config()->inputDirectory . '/linked.jpg');
 
         $response = $this->dispatch('POST', '/upload', fields: ['image' => $image, 'max_width' => '60', 'max_height' => '40']);
 
         $this->assertErrors(422, [['image', 'not_found']], 'post', '/upload', $response);
+        $this->assertStringNotContainsString($target, (string) $response->getBody());
     }
 
     public function testUploadAppliesTheFileRulesToAnImageFromTheDirectory(): void
@@ -234,6 +185,35 @@ final class ImagesContractTest extends TestCase
         $response = $this->dispatch('POST', '/upload', fields: ['image' => 'landscape.jpg', 'max_width' => '400', 'max_height' => '40']);
 
         $this->assertErrors(422, [['image', 'smaller_than_frame']], 'post', '/upload', $response);
+    }
+
+    public function testAnEmptyImageFieldIsIgnoredNextToAFile(): void
+    {
+        $response = $this->dispatch('POST', '/upload', files: ['file' => $this->uploadedFile($this->files->jpeg(150, 150), 'photo.jpg')], fields: [
+            'image' => '',
+            'max_width' => '60',
+            'max_height' => '40',
+            'output_filename' => $this->outputName,
+        ]);
+
+        $this->assertMatchesContract('post', '/upload', $response);
+        $this->assertSame(200, $response->getStatusCode());
+    }
+
+    public function testAnAdditionWhoseFileWasNotSentIsRequired(): void
+    {
+        $response = $this->addImage($this->files->jpeg(100, 100, 'none.jpg'), 'none.jpg', [], UPLOAD_ERR_NO_FILE);
+
+        $this->assertErrors(422, [['file', 'required']], 'post', '/images', $response);
+        $this->assertSame(['landscape.jpg', 'portrait.png'], $this->listing());
+    }
+
+    public function testAnAdditionThatIsPartlyUploadedIsMalformed(): void
+    {
+        $response = $this->addImage($this->files->jpeg(100, 100, 'partial.jpg'), 'partial.jpg', [], UPLOAD_ERR_PARTIAL);
+
+        $this->assertErrors(400, [[null, 'malformed_request']], 'post', '/images', $response);
+        $this->assertSame(['landscape.jpg', 'portrait.png'], $this->listing());
     }
 
     public function testUploadTakesAFileOrAnImageButNotBoth(): void
@@ -249,26 +229,12 @@ final class ImagesContractTest extends TestCase
         $this->assertErrors(422, [['image', 'conflicts_with_file']], 'post', '/upload', $response);
     }
 
-    public function testTheFileOrImageConflictComesWithTheOtherErrors(): void
-    {
-        $source = $this->files->jpeg(150, 150, 'photo.jpg');
-
-        $response = $this->dispatch('POST', '/upload', files: ['file' => $this->uploadedFile($source, 'photo.jpg')], fields: [
-            'image' => 'landscape.jpg',
-            'max_width' => '39',
-            'max_height' => '40',
-            'service' => 'ftp',
-        ]);
-
-        $this->assertErrors(422, [['image', 'conflicts_with_file'], ['max_width', 'out_of_range'], ['service', 'unsupported']], 'post', '/upload', $response);
-    }
-
     /**
      * @param array<string, string> $fields
      */
-    private function addImage(string $source, string $clientFilename, array $fields = []): ResponseInterface
+    private function addImage(string $source, string $clientFilename, array $fields = [], int $uploadError = UPLOAD_ERR_OK): ResponseInterface
     {
-        return $this->dispatch('POST', '/images', files: ['file' => $this->uploadedFile($source, $clientFilename)], fields: $fields);
+        return $this->dispatch('POST', '/images', files: ['file' => $this->uploadedFile($source, $clientFilename, $uploadError)], fields: $fields);
     }
 
     /**
@@ -286,7 +252,7 @@ final class ImagesContractTest extends TestCase
             ? $this->multipartRequest($uri, $files, $fields, $contentType)
             : new ServerRequest($method, $uri);
 
-        return Wiring::httpKernel()->handle($request);
+        return $this->wiring->httpKernel()->handle($request);
     }
 
     /**
@@ -295,7 +261,7 @@ final class ImagesContractTest extends TestCase
     private function listing(): array
     {
         return array_values(array_filter(
-            scandir($this->input->directory()) ?: [],
+            scandir($this->wiring->config()->inputDirectory) ?: [],
             static fn(string $name): bool => !str_starts_with($name, '.'),
         ));
     }

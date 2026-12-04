@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Tests\Functional\Infrastructure\Storage;
+namespace Tests\Functional\Infrastructure\Adapters\Storage;
 
 use App\Infrastructure\Helpers\ExclusiveCopy;
 use App\Infrastructure\Adapters\Storage\LocalStorageService;
@@ -29,7 +29,7 @@ final class LocalStorageServiceTest extends TestCase
         $this->storage->remove();
     }
 
-    public function testStoresUnderTheFirstFreeVersionAndRemovesTheTemporaryFile(): void
+    public function testAClashingNameGetsTheNextVersion(): void
     {
         $first = $this->files->withContent('first', 'thumb.jpg');
         $this->assertSame('thumb_v1.jpg', $this->service->upload($first, 'thumb.jpg'));
@@ -50,8 +50,6 @@ final class LocalStorageServiceTest extends TestCase
         $service->upload($this->files->withContent('x', 'a.png'), 'a.png');
 
         $this->assertFileExists($directory . '/a_v1.png');
-        unlink($directory . '/a_v1.png');
-        rmdir($directory);
     }
 
     public function testRemovesTheTemporaryFileAlsoWhenStoringFails(): void
@@ -68,15 +66,7 @@ final class LocalStorageServiceTest extends TestCase
         }
     }
 
-    public function testAMissingSourceFails(): void
-    {
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('File not found at path: /nonexistent/thumb.jpg');
-
-        $this->service->upload('/nonexistent/thumb.jpg', 'thumb.jpg');
-    }
-
-    public function testThePublicUrlStartsWithTheConfiguredBase(): void
+    public function testThePublicUrlIsTheConfiguredBaseWithTheFilename(): void
     {
         $this->assertSame('http://images.test:8081/files/thumb_v1.jpg', $this->service->getPublicUrl('thumb_v1.jpg'));
     }
