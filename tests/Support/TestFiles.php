@@ -102,26 +102,22 @@ final class TestFiles
         self::removeTree($this->directory);
     }
 
-    private static function removeTree(string $directory): void
+    private static function removeTree(string $path): void
     {
-        if (!is_dir($directory)) {
+        if (is_link($path) || is_file($path)) {
+            unlink($path);
             return;
         }
 
-        foreach (scandir($directory) ?: [] as $entry) {
-            if ($entry === '.' || $entry === '..') {
-                continue;
-            }
-
-            $path = $directory . '/' . $entry;
-            if (is_link($path) || !is_dir($path)) {
-                unlink($path);
-            } else {
-                self::removeTree($path);
-            }
+        if (!is_dir($path)) {
+            return;
         }
 
-        rmdir($directory);
+        foreach (array_diff(scandir($path) ?: [], ['.', '..']) as $entry) {
+            self::removeTree($path . '/' . $entry);
+        }
+
+        rmdir($path);
     }
 
     private function path(string $name): string
