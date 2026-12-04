@@ -16,6 +16,7 @@ Both read `getenv()` once and pass it to `AppConfig::fromEnvironment()`; no clas
 | Area | Class | Role |
 |---|---|---|
 | root | `Container` | builds every service from `AppConfig`; controllers create only the per-request `MultipartRequest` |
+| | `LazyStorageRegistry` | `StorageRegistry` adapter; builds a storage only when it is asked for, so a missing S3 or Dropbox setting fails only the uploads that use it |
 | `Config/` | `AppConfig`, `AwsConfig` | all settings, read once at startup (`APP_HOST`, `APP_PORT`, `INPUT_DIR`, `AWS_*`, `DROPBOX_ACCESS_TOKEN`, `DROPBOX_DIRECTORY`) |
 | `Controllers/` | `HealthController` | `GET /health` |
 | | `ImageController` | `POST /upload` → `ResizeAndStoreImage` |
@@ -25,22 +26,21 @@ Both read `getenv()` once and pass it to `AppConfig::fromEnvironment()`; no clas
 | `Http/` | `HttpKernel` | PSR-7 dispatcher: method whitelist (`GET`, `POST`, `HEAD`), `HEAD` body stripping, 5 routes and the central `ValidationFailed` / `Throwable` boundary |
 | | `MultipartRequest` | reads a multipart form: fields, the file as a `SourceFile`, unreadable requests |
 | | `JsonResponses` | JSON responses in the shapes `openapi.yaml` defines (validation, malformed request, not found, method not allowed, server error) |
-| `Filesystem/` | `InputDirectory` | `ImageLibrary` adapter; accepts only plain image names (`NameRule::isInputImage()`) inside the input directory and removes the temporary file in `addWithinLimit()` |
-| | `ExclusiveCopy` | copies a file to a name only if it is free, never exposing a partial file; partial files left by a killed process are invisible to the API and removed on container start (`docker/remove-partials.sh`) |
-| `Image/` | `LocalImageInspector` | `ImageInspector` adapter: size, MIME type and dimensions from content |
+| `Adapters/Filesystem/` | `InputDirectory` | `ImageLibrary` adapter; accepts only plain image names (`NameRule::isInputImage()`) inside the input directory and removes the temporary file in `addWithinLimit()` |
+| `Helpers/` | `ExclusiveCopy` | copies a file to a name only if it is free, never exposing a partial file; partial files left by a killed process are invisible to the API and removed on container start (`docker/remove-partials.sh`) |
+| `Adapters/Image/` | `LocalImageInspector` | `ImageInspector` adapter: size, MIME type and dimensions from content |
 | | `InterventionImageProcessor` | `ImageProcessor` adapter (Intervention Image, GD driver); writes results to random temporary files, `reencode()` drops embedded metadata |
-| `Storage/` | `AbstractStorageService` | `StorageServiceInterface` base: stores under the first free `_v<n>` name |
+| `Adapters/Storage/` | `AbstractStorageService` | `StorageServiceInterface` base: stores under the first free `_v<n>` name |
 | | `LocalStorageService`, `S3StorageService`, `DropboxStorageService` | the three storages of `StorageType` |
-| | `LazyStorageRegistry` | `StorageRegistry` adapter; builds a storage only when it is asked for, so a missing S3 or Dropbox setting fails only the uploads that use it |
-| `Logging/` | `ErrorLogLogger` | PSR-3 logger writing to PHP's error log (`docker compose logs web`) |
+| `Adapters/Logging/` | `ErrorLogLogger` | PSR-3 logger writing to PHP's error log (`docker compose logs web`) |
 
 The HTTP contract (paths, fields, limits, error codes) is `openapi.yaml`.
 
 ## Dependencies
 
-- May depend on Domain, Application and vendor packages. No phpat rule restricts this layer.
+- May depend on Domain, Application and vendor packages. Its layout and boundaries are the rules in `tests/Architecture/LayerDependencyTest.php` (phpat, run by PHPStan).
 - Classes here use the AWS SDK, the Dropbox client, Intervention Image, `Psr17Factory` (nyholm/psr7) and PSR-3; `ServerRequestCreator` (nyholm/psr7-server) is used only in `routes.php`.
-- Adapters implementing a Domain port belong here, as do controllers and commands; the rules in `tests/Architecture/LayerDependencyTest.php` keep them out of Application.
+- Adapters implementing a Domain port live under `Adapters/`; controllers and commands live in their own directories.
 - `MultipartRequest` uses Application value types to build `SourceFile` and `ValidationError` with `ErrorCode` and `Field`.
 - Scripts without a class (`routes.php`, `bin/resize`) and calls to I/O functions are outside the phpat rules and stay with code review.
 
