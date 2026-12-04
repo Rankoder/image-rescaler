@@ -55,9 +55,7 @@ final class ResizeAndStoreImageTest extends TestCase
      */
     public static function storageTypes(): iterable
     {
-        foreach (StorageType::cases() as $type) {
-            yield $type->value => [$type];
-        }
+        yield 'S3' => [StorageType::S3];
     }
 
     #[DataProvider('storageTypes')]

@@ -29,7 +29,7 @@ final class LocalStorageServiceTest extends TestCase
         $this->storage->remove();
     }
 
-    public function testStoresUnderTheFirstFreeVersionAndRemovesTheTemporaryFile(): void
+    public function testAClashingNameGetsTheNextVersion(): void
     {
         $first = $this->files->withContent('first', 'thumb.jpg');
         $this->assertSame('thumb_v1.jpg', $this->service->upload($first, 'thumb.jpg'));
@@ -68,7 +68,7 @@ final class LocalStorageServiceTest extends TestCase
         }
     }
 
-    public function testThePublicUrlStartsWithTheConfiguredBase(): void
+    public function testThePublicUrlIsTheConfiguredBaseWithTheFilename(): void
     {
         $this->assertSame('http://images.test:8081/files/thumb_v1.jpg', $this->service->getPublicUrl('thumb_v1.jpg'));
     }

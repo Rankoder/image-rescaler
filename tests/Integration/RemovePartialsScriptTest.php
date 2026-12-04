@@ -69,7 +69,7 @@ final class RemovePartialsScriptTest extends TestCase
         $this->assertFileExists($symlinkTarget);
     }
 
-    public function testSucceedsWhenDirectoryDoesNotExist(): void
+    public function testExitsWithZeroWhenTheDirectoryDoesNotExist(): void
     {
         $this->runScript($this->storage->directory() . '/missing');
     }

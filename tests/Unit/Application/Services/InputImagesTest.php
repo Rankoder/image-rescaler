@@ -55,7 +55,7 @@ final class InputImagesTest extends TestCase
         $this->assertSame([], $this->library->images);
     }
 
-    public function testThereIsNoFrameToFill(): void
+    public function testAnImageAddedToTheDirectoryHasNoMinimumSize(): void
     {
         $name = $this->images(new ImageInfo('image/png', 40, 40))->add(SourceFile::at('/tmp/upload', 'tiny.png'), null);
 

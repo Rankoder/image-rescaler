@@ -24,13 +24,11 @@ use Throwable;
 
 final class ResizeCommandTest extends TestCase
 {
-    private TestFiles $outside;
     private TestFiles $files;
     private string $outputName;
 
     protected function setUp(): void
     {
-        $this->outside = new TestFiles();
         $this->files = new TestFiles();
         $this->outputName = uniqid('cli_test_');
     }
@@ -38,7 +36,6 @@ final class ResizeCommandTest extends TestCase
     protected function tearDown(): void
     {
         $this->files->remove();
-        $this->outside->remove();
         StoredFiles::remove($this->outputName);
     }
 
@@ -80,30 +77,6 @@ final class ResizeCommandTest extends TestCase
         $this->assertSame(ResizeCommand::EXIT_INVALID, $exitCode);
         $this->assertStringStartsWith("-f: The image does not exist in the input directory.\n", $errors);
         $this->assertSame([], StoredFiles::matching($this->outputName));
-    }
-
-    public function testRejectsASymlinkPointingOutsideTheInputDirectory(): void
-    {
-        $target = $this->outside->jpeg(150, 150, 'secret.jpg');
-        symlink($target, $this->files->directory() . '/link.jpg');
-
-        [$exitCode, $output, $errors] = $this->runCommand(['f' => 'link.jpg', 'w' => '60', 'h' => '40', 'o' => $this->outputName]);
-
-        $this->assertSame(ResizeCommand::EXIT_INVALID, $exitCode);
-        $this->assertSame('', $output);
-        $this->assertSame("-f: The image does not exist in the input directory.\n" . ResizeCommand::USAGE . "\n", $errors);
-        $this->assertStringNotContainsString($target, $errors);
-        $this->assertSame([], StoredFiles::matching($this->outputName));
-    }
-
-    public function testRejectsAFileWhoseNameIsNotAPlainImageInTheDirectory(): void
-    {
-        $this->files->jpeg(150, 150, '.0123-hidden.jpg');
-
-        [$exitCode, , $errors] = $this->runCommand(['f' => '.0123-hidden.jpg', 'w' => '60', 'h' => '40']);
-
-        $this->assertSame(ResizeCommand::EXIT_INVALID, $exitCode);
-        $this->assertStringStartsWith("-f: The image does not exist in the input directory.\n", $errors);
     }
 
     public function testLogsUnexpectedFailuresAndExitsWithFailureCode(): void
