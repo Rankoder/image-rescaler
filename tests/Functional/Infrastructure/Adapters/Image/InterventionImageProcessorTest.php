@@ -2,10 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Tests\Functional\Infrastructure\Image;
+namespace Tests\Functional\Infrastructure\Adapters\Image;
 
 use App\Domain\Enums\ImageFormat;
 use App\Infrastructure\Adapters\Image\InterventionImageProcessor;
+use Closure;
 use Intervention\Image\Drivers\Gd\Driver as GdDriver;
 use Intervention\Image\ImageManager;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -29,25 +30,22 @@ final class InterventionImageProcessorTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{ImageFormat, int}>
+     * @return iterable<string, array{ImageFormat, int, Closure(TestFiles): string}>
      */
     public static function formats(): iterable
     {
-        yield 'JPEG' => [ImageFormat::Jpeg, IMAGETYPE_JPEG];
-        yield 'PNG' => [ImageFormat::Png, IMAGETYPE_PNG];
-        yield 'WebP' => [ImageFormat::Webp, IMAGETYPE_WEBP];
+        yield 'JPEG' => [ImageFormat::Jpeg, IMAGETYPE_JPEG, static fn(TestFiles $files): string => $files->jpeg(150, 100)];
+        yield 'PNG' => [ImageFormat::Png, IMAGETYPE_PNG, static fn(TestFiles $files): string => $files->png(150, 100)];
+        yield 'WebP' => [ImageFormat::Webp, IMAGETYPE_WEBP, static fn(TestFiles $files): string => $files->webp(150, 100)];
     }
 
+    /**
+     * @param Closure(TestFiles): string $source
+     */
     #[DataProvider('formats')]
-    public function testCoverFillsTheFrameExactlyInTheRequestedFormat(ImageFormat $format, int $imageType): void
+    public function testCoverFillsTheFrameExactlyInTheRequestedFormat(ImageFormat $format, int $imageType, Closure $source): void
     {
-        $source = match ($format) {
-            ImageFormat::Jpeg => $this->files->jpeg(150, 100),
-            ImageFormat::Png => $this->files->png(150, 100),
-            ImageFormat::Webp => $this->files->webp(150, 100),
-        };
-
-        $size = getimagesize($this->processor->cover($source, 40, 60, $format));
+        $size = getimagesize($this->processor->cover($source($this->files), 40, 60, $format));
 
         $this->assertNotFalse($size);
         $this->assertSame([40, 60, $imageType], [$size[0], $size[1], $size[2]]);

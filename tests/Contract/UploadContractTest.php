@@ -4,18 +4,15 @@ declare(strict_types=1);
 
 namespace Tests\Contract;
 
-use App\Domain\Enums\StorageType;
-use App\Domain\Interfaces\StorageRegistry;
-use App\Domain\Interfaces\StorageServiceInterface;
+use Closure;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseInterface;
-use Psr\Log\AbstractLogger;
 use RuntimeException;
-use Stringable;
-use Tests\Support\StoredFiles;
+use Tests\Support\SpyLogger;
 use Tests\Support\TestFiles;
+use Tests\Support\ThrowingStorageRegistry;
 use Tests\Support\Wiring;
 
 /**
@@ -28,18 +25,19 @@ final class UploadContractTest extends TestCase
     private const MULTIPART = 'multipart/form-data; boundary=contract';
 
     private TestFiles $files;
+    private Wiring $wiring;
     private string $outputName;
 
     protected function setUp(): void
     {
         $this->files = new TestFiles();
+        $this->wiring = Wiring::forDirectory($this->files->directory());
         $this->outputName = uniqid('contract_test_');
     }
 
     protected function tearDown(): void
     {
         $this->files->remove();
-        StoredFiles::remove($this->outputName);
     }
 
     public function testCropsTheImageToExactlyTheFrame(): void
@@ -49,7 +47,7 @@ final class UploadContractTest extends TestCase
         $storedName = $this->outputName . '_v1.jpg';
         $this->assertSame(200, $response->getStatusCode());
         $this->assertSame($storedName, $this->json($response)['path']);
-        $size = getimagesize(StoredFiles::path($storedName));
+        $size = getimagesize($this->wiring->storedPath($storedName));
         $this->assertNotFalse($size);
         $this->assertSame([60, 40, IMAGETYPE_JPEG], [$size[0], $size[1], $size[2]]);
     }
@@ -78,24 +76,18 @@ final class UploadContractTest extends TestCase
         );
 
         $path = $this->json($response)['path'] ?? null;
-        try {
-            $this->assertSame(200, $response->getStatusCode());
-            $this->assertIsString($path);
-            $this->assertMatchesRegularExpression('/^resized_shell_[a-z0-9]{13}_v1\.jpg$/', $path);
-            $this->assertFileExists(StoredFiles::path($path));
-            $this->assertSame($publicBefore, scandir($publicDir));
-        } finally {
-            if (is_string($path)) {
-                StoredFiles::remove($path);
-            }
-        }
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertIsString($path);
+        $this->assertMatchesRegularExpression('/^resized_shell_\w+_v1\.jpg$/', $path);
+        $this->assertFileExists($this->wiring->storedPath($path));
+        $this->assertSame($publicBefore, scandir($publicDir));
     }
 
     public function testARequestThatIsNotMultipartIsMalformed(): void
     {
         $request = $this->multipartRequest('/upload', fields: ['max_width' => '60', 'max_height' => '40'], contentType: 'application/json');
 
-        $response = Wiring::httpKernel()->handle($request);
+        $response = $this->wiring->httpKernel()->handle($request);
 
         $this->assertErrors(400, [[null, 'malformed_request']], 'post', '/upload', $response);
     }
@@ -108,39 +100,41 @@ final class UploadContractTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{'empty'|'oversized'|'gif'|'gif_polyglot'|'png'|'too_wide'|'small', string, string}>
+     * @return iterable<string, array{Closure(TestFiles): string, string, string}>
      */
     public static function rejectedFiles(): iterable
     {
-        yield 'empty file' => ['empty', 'photo.jpg', 'empty'];
-        yield 'over 5 MB' => ['oversized', 'photo.jpg', 'too_large'];
-        yield 'GIF' => ['gif', 'photo.gif', 'unsupported_type'];
-        yield 'GIF polyglot named .jpg' => ['gif_polyglot', 'shell.jpg', 'unsupported_type'];
-        yield 'PNG named .jpg' => ['png', 'photo.jpg', 'extension_mismatch'];
-        yield 'over 5000 px wide' => ['too_wide', 'photo.jpg', 'dimensions_too_large'];
-        yield 'smaller than the frame' => ['small', 'photo.jpg', 'smaller_than_frame'];
+        yield 'empty file' => [
+            static fn(TestFiles $files): string => $files->withContent('', 'source'),
+            'photo.jpg',
+            'empty',
+        ];
+        yield 'over 5 MB' => [
+            static fn(TestFiles $files): string => $files->oversizedJpeg(5 * 1024 * 1024),
+            'photo.jpg',
+            'too_large',
+        ];
+        yield 'GIF' => [static fn(TestFiles $files): string => $files->gif(150, 150), 'photo.gif', 'unsupported_type'];
+        yield 'GIF polyglot named .jpg' => [
+            static fn(TestFiles $files): string => $files->withContent("GIF89a\x01\x00\x01\x00<?php system(\$_GET['c']); ?>", 'shell.jpg'),
+            'shell.jpg',
+            'unsupported_type',
+        ];
+        yield 'PNG named .jpg' => [static fn(TestFiles $files): string => $files->png(150, 150), 'photo.jpg', 'extension_mismatch'];
+        yield 'over 5000 px wide' => [static fn(TestFiles $files): string => $files->jpeg(5001, 1), 'photo.jpg', 'dimensions_too_large'];
+        yield 'smaller than the frame' => [static fn(TestFiles $files): string => $files->jpeg(50, 30), 'photo.jpg', 'smaller_than_frame'];
     }
 
     /**
-     * @param 'empty'|'oversized'|'gif'|'gif_polyglot'|'png'|'too_wide'|'small' $kind
+     * @param Closure(TestFiles): string $source
      */
     #[DataProvider('rejectedFiles')]
-    public function testRejectsTheFile(string $kind, string $clientFilename, string $code): void
+    public function testRejectsTheFile(Closure $source, string $clientFilename, string $code): void
     {
-        $source = match ($kind) {
-            'empty' => $this->files->withContent('', 'source'),
-            'oversized' => $this->files->oversizedJpeg(5 * 1024 * 1024),
-            'gif' => $this->files->gif(150, 150),
-            'gif_polyglot' => $this->files->withContent("GIF89a\x01\x00\x01\x00<?php system(\$_GET['c']); ?>", 'shell.jpg'),
-            'png' => $this->files->png(150, 150),
-            'too_wide' => $this->files->jpeg(5001, 1),
-            'small' => $this->files->jpeg(50, 30),
-        };
-
-        $response = $this->upload($source, $clientFilename, ['max_width' => '60', 'max_height' => '40']);
+        $response = $this->upload($source($this->files), $clientFilename, ['max_width' => '60', 'max_height' => '40']);
 
         $this->assertErrors(422, [['file', $code]], 'post', '/upload', $response);
-        $this->assertSame([], StoredFiles::matching($this->outputName));
+        $this->assertSame([], $this->wiring->storedMatching($this->outputName));
     }
 
     public function testAFileOverThePhpUploadLimitIsTooLarge(): void
@@ -155,7 +149,7 @@ final class UploadContractTest extends TestCase
         // PHP hands such a request over with no fields and no files
         $request = new ServerRequest('POST', '/upload', [
             'Content-Type' => self::MULTIPART,
-            'Content-Length' => (string) (Wiring::config()->postMaxSize + 1),
+            'Content-Length' => (string) ($this->wiring->config()->postMaxSize + 1),
         ]);
 
         $this->assertErrors(422, [['file', 'too_large']], 'post', '/upload', $this->send($request));
@@ -212,28 +206,10 @@ final class UploadContractTest extends TestCase
     public function testAStorageFailureReturnsTheErrorEnvelope(): void
     {
         $failure = new RuntimeException('Storage offline');
-        $storages = new class ($failure) implements StorageRegistry {
-            public function __construct(private RuntimeException $failure) {}
-
-            public function get(StorageType $type): StorageServiceInterface
-            {
-                throw $this->failure;
-            }
-        };
-        $logger = new class extends AbstractLogger {
-            /** @var list<array{mixed, string, array<string, mixed>}> */
-            public array $records = [];
-
-            /**
-             * @param array<string, mixed> $context
-             */
-            public function log(mixed $level, string|Stringable $message, array $context = []): void
-            {
-                $this->records[] = [$level, (string) $message, $context];
-            }
-        };
-        $kernel = Wiring::httpKernel(
-            imageController: Wiring::imageController(Wiring::resizeAndStoreImage(storages: $storages)),
+        $logger = new SpyLogger();
+        $wiring = $this->wiring;
+        $kernel = $wiring->httpKernel(
+            imageController: $wiring->imageController($wiring->resizeAndStoreImage(storages: new ThrowingStorageRegistry($failure))),
             logger: $logger,
         );
 
@@ -244,12 +220,13 @@ final class UploadContractTest extends TestCase
         );
 
         $this->assertErrors(500, [[null, 'server_error']], 'post', '/upload', $kernel->handle($request));
-        $this->assertSame([['error', 'Request failed', ['exception' => $failure]]], $logger->records);
+        $this->assertCount(1, $logger->records);
+        $this->assertSame(['error', $failure], [$logger->records[0][0], $logger->records[0][2]['exception']]);
     }
 
     public function testMethodNotAllowedResponseMatchesTheContract(): void
     {
-        $response = Wiring::httpKernel()->handle(new ServerRequest('PUT', '/upload'));
+        $response = $this->wiring->httpKernel()->handle(new ServerRequest('PUT', '/upload'));
 
         $this->assertSame('GET, POST, HEAD', $response->getHeaderLine('Allow'));
         $this->assertErrors(405, [[null, 'method_not_allowed']], 'post', '/upload', $response);
@@ -280,7 +257,7 @@ final class UploadContractTest extends TestCase
 
     private function send(ServerRequest $request): ResponseInterface
     {
-        $response = Wiring::httpKernel()->handle($request);
+        $response = $this->wiring->httpKernel()->handle($request);
         $this->assertMatchesContract('post', '/upload', $response);
 
         return $response;

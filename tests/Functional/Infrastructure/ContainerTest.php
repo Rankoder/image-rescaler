@@ -15,7 +15,6 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Throwable;
-use Tests\Support\Wiring;
 
 final class ContainerTest extends TestCase
 {
@@ -39,7 +38,7 @@ final class ContainerTest extends TestCase
     #[DataProvider('storages')]
     public function testRegistersAnAdapterForEveryStorageType(StorageType $type, string $adapter): void
     {
-        $this->assertInstanceOf($adapter, Wiring::container()->storageRegistry()->get($type));
+        $this->assertInstanceOf($adapter, (new Container(AppConfig::fromEnvironment(getenv(), '/app')))->storageRegistry()->get($type));
     }
 
     /**

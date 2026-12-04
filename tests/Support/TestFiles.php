@@ -9,6 +9,7 @@ use RuntimeException;
 
 /**
  * Creates test files in a temporary directory of its own and removes them with it.
+ * Names may contain subdirectories that already exist, such as 'storage/input/photo.jpg'.
  */
 final class TestFiles
 {
@@ -92,16 +93,31 @@ final class TestFiles
         return $path;
     }
 
+    /**
+     * Removes the directory with everything in it. Symlinks are removed as links, never followed,
+     * so nothing outside the directory is touched.
+     */
     public function remove(): void
     {
-        foreach (glob($this->directory . '/{,.}*', GLOB_BRACE) ?: [] as $path) {
-            if (is_file($path)) {
-                unlink($path);
-            }
+        self::removeTree($this->directory);
+    }
+
+    private static function removeTree(string $path): void
+    {
+        if (is_link($path) || is_file($path)) {
+            unlink($path);
+            return;
         }
-        if (is_dir($this->directory)) {
-            rmdir($this->directory);
+
+        if (!is_dir($path)) {
+            return;
         }
+
+        foreach (array_diff(scandir($path) ?: [], ['.', '..']) as $entry) {
+            self::removeTree($path . '/' . $entry);
+        }
+
+        rmdir($path);
     }
 
     private function path(string $name): string

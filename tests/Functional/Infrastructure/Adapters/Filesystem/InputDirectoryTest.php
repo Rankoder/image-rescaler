@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Tests\Functional\Infrastructure\Filesystem;
+namespace Tests\Functional\Infrastructure\Adapters\Filesystem;
 
 use App\Application\Validation\NameRule;
 use App\Domain\Enums\ImageAddOutcome;
@@ -52,10 +52,6 @@ final class InputDirectoryTest extends TestCase
 
         $this->assertNull($inputs->path('link.jpg'));
         $this->assertNull($inputs->path('inner-link.jpg'));
-
-        unlink($directory . '/inner-link.jpg');
-        unlink($directory . '/inner/photo.jpg');
-        rmdir($directory . '/inner');
     }
 
     /**
@@ -80,7 +76,6 @@ final class InputDirectoryTest extends TestCase
         mkdir($this->input->directory() . '/sub.jpg');
 
         $found = (new InputDirectory($this->input->directory(), new ExclusiveCopy(), new NameRule()))->path('sub.jpg');
-        rmdir($this->input->directory() . '/sub.jpg');
 
         $this->assertNull($found);
     }
@@ -112,7 +107,6 @@ final class InputDirectoryTest extends TestCase
         mkdir($this->input->directory() . '/sub.jpg');
 
         $names = (new InputDirectory($this->input->directory(), new ExclusiveCopy(), new NameRule()))->names();
-        rmdir($this->input->directory() . '/sub.jpg');
 
         $this->assertSame(['a.jpg', 'b.png'], $names);
     }

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Tests\Functional\Infrastructure\Storage;
+namespace Tests\Functional\Infrastructure\Adapters\Storage;
 
 use App\Infrastructure\Helpers\ExclusiveCopy;
 use App\Infrastructure\Adapters\Storage\LocalStorageService;
@@ -50,8 +50,6 @@ final class LocalStorageServiceTest extends TestCase
         $service->upload($this->files->withContent('x', 'a.png'), 'a.png');
 
         $this->assertFileExists($directory . '/a_v1.png');
-        unlink($directory . '/a_v1.png');
-        rmdir($directory);
     }
 
     public function testRemovesTheTemporaryFileAlsoWhenStoringFails(): void

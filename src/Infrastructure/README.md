@@ -49,7 +49,7 @@ The HTTP contract (paths, fields, limits, error codes) is `openapi.yaml`.
 | Suite | Location | Command |
 |---|---|---|
 | Unit | `tests/Unit/Infrastructure` (`Config`) | `docker compose exec web composer test:unit` |
-| Functional | `tests/Functional/Infrastructure` (`Container`, filesystem, image, storage with mocked S3 and Dropbox clients), `tests/Functional/RoutesTest.php` (`HttpKernel` and `routes.php` smoke test) | `docker compose exec web composer test:functional` |
+| Functional | `tests/Functional/Infrastructure` mirrors this module: `Adapters/` (filesystem, image, storage with mocked S3 and Dropbox clients), `Helpers/` (`ExclusiveCopy`), `ContainerTest`; `tests/Functional/RoutesTest.php` (`HttpKernel` and `routes.php` smoke test) | `docker compose exec web composer test:functional` |
 | Integration | `tests/Integration`: parallel uploads, `ResizeCommand`, `RemovePartialsScriptTest` | `docker compose exec web composer test:integration` |
 | Contract | `tests/Contract`: responses of `/health`, `/upload`, `/images`, `/files` against `openapi.yaml` | `docker compose exec web composer test:contract` |
 

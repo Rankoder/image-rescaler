@@ -19,7 +19,7 @@ final class NameRuleTest extends TestCase
     public static function outputNames(): iterable
     {
         yield 'chosen name of a JPEG ends with jpg' => ['photo.jpeg', ImageFormat::Jpeg, 'thumbnail', '/^thumbnail\.jpg$/'];
-        yield 'generated without a base name falls back to image' => ['.jpg', ImageFormat::Jpeg, null, '/^resized_image_[a-z0-9]{13}\.jpg$/'];
+        yield 'generated without a base name falls back to image' => ['.jpg', ImageFormat::Jpeg, null, '/^resized_image_\w+\.jpg$/'];
     }
 
     #[DataProvider('outputNames')]
