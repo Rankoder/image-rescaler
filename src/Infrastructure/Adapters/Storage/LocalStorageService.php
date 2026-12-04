@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace App\Infrastructure\Storage;
+namespace App\Infrastructure\Adapters\Storage;
 
-use App\Infrastructure\Filesystem\ExclusiveCopy;
+use App\Infrastructure\Helpers\ExclusiveCopy;
 
 final class LocalStorageService extends AbstractStorageService
 {

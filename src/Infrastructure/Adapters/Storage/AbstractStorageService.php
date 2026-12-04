@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Infrastructure\Storage;
+namespace App\Infrastructure\Adapters\Storage;
 
 use App\Domain\Interfaces\StorageServiceInterface;
 use RuntimeException;

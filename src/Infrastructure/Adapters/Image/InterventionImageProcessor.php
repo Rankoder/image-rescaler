@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Infrastructure\Image;
+namespace App\Infrastructure\Adapters\Image;
 
 use App\Domain\Enums\ImageFormat;
 use App\Domain\Interfaces\ImageProcessor;

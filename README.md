@@ -223,7 +223,7 @@ docker compose exec web composer check               # cs, phpstan and test in o
 
 `docker compose exec web composer list` shows them with descriptions. PHPStan runs at level max without a baseline: the code has no recorded errors left.
 
-The architecture rules are PHPStan rules from phpat, written as classes in `tests/Architecture`: Domain depends only on itself and PHP's own classes, Application never on Infrastructure or on packages that do I/O, and Application holds no adapter (no class implementing a Domain interface) and no controller or command. Calls to I/O functions (`file_put_contents`, `getenv`) and scripts without a class (`bin/resize`, `routes.php`) are out of their reach and stay with code review.
+The architecture rules are PHPStan rules from phpat, written as methods of one class in `tests/Architecture`, one rule per method, each stating its reason in `because()`. Calls to I/O functions (`file_put_contents`, `getenv`) and scripts without a class (`bin/resize`, `routes.php`) are out of their reach and stay with code review.
 
 The tests are in four suites, each run by its own Composer script: unit (`test:unit`) covers single classes; functional (`test:functional`) covers HTTP routing (`HttpKernel`) or a service with its external client mocked; integration (`test:integration`) covers parallel uploads and the CLI into `storage/`, without mocks; contract (`test:contract`) sends one request per rule of `openapi.yaml` and checks every response against it. `tests/Architecture` holds the phpat rules above, which run inside PHPStan, not PHPUnit. `tests/Support` holds shared helpers, not tests. S3 and Dropbox have no integration tests, since they need real accounts.
 
@@ -231,16 +231,7 @@ Tests take their environment variables from `phpunit.xml`, not from `.env`, and 
 
 To run and debug tests from PhpStorm (Docker interpreter, Xdebug), follow [docs/phpstorm-xdebug.md](docs/phpstorm-xdebug.md).
 
-### Checking a branch from scratch
-
-`bin/fresh-check` runs on the host and checks a pushed branch the way a new clone would see it: it clones the branch into a temporary directory, copies `.env-example` to `.env`, builds the dev image without cache, waits for `GET /health` and runs `composer check`. With `--prod` it then builds the production image and waits until it is healthy. Containers, images and the clone are removed at the end, also after a failure.
-
-```sh
-bin/fresh-check <branch>                # port 8090 by default
-bin/fresh-check --prod <branch> 8091    # also the production image, on port 8091
-```
-
-Besides Docker it needs `git` and `curl` on the host. It runs next to the development container; the port only has to be free. CI runs `composer check` and the production image health check on every push.
+CI runs `composer check` and the production image health check on every push.
 
 ## Project structure
 
@@ -248,7 +239,7 @@ Besides Docker it needs `git` and `curl` on the host. It runs next to the develo
 src/
 ├── Domain/                enums, value objects and interfaces (ports)
 ├── Application/           the resize use case and its validation
-└── Infrastructure/        Container and AppConfig, HTTP controllers, CLI, storage adapters, image processing
+└── Infrastructure/        container, config, HTTP controllers, CLI, adapters and helpers (see its README)
 public/index.php           HTTP entry point → routes.php → HttpKernel → controllers
 bin/resize                 CLI entry point
 openapi.yaml               API contract
@@ -258,7 +249,6 @@ docker/entrypoint-prod.sh  prod container start: partial cleanup, Apache
 docker/remove-partials.sh  removes orphaned partial files from storage on start
 docker/php.ini             PHP settings: errors to the log, not to responses
 docker/xdebug.ini          Xdebug settings, dev image only
-bin/fresh-check            check of a pushed branch from a fresh clone
 docs/                      step-by-step guides, linked from this README
 http/                      PhpStorm HTTP client requests (api.http) and environments
 tests/                     Unit, Functional, Integration and Contract (PHPUnit), Architecture (phpat); Support/ holds helpers

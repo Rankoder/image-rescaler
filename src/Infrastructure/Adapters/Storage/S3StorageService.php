@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Infrastructure\Storage;
+namespace App\Infrastructure\Adapters\Storage;
 
 use Aws\Exception\AwsException;
 use Aws\S3\S3Client;

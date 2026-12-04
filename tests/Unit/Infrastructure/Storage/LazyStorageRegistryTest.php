@@ -6,9 +6,9 @@ namespace Tests\Unit\Infrastructure\Storage;
 
 use App\Domain\Enums\StorageType;
 use App\Domain\Interfaces\StorageServiceInterface;
-use App\Infrastructure\Storage\LazyStorageRegistry;
-use App\Infrastructure\Filesystem\ExclusiveCopy;
-use App\Infrastructure\Storage\LocalStorageService;
+use App\Infrastructure\LazyStorageRegistry;
+use App\Infrastructure\Helpers\ExclusiveCopy;
+use App\Infrastructure\Adapters\Storage\LocalStorageService;
 use LogicException;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;

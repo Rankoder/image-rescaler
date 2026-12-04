@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Functional\Infrastructure\Storage;
 
-use App\Infrastructure\Filesystem\ExclusiveCopy;
-use App\Infrastructure\Storage\LocalStorageService;
+use App\Infrastructure\Helpers\ExclusiveCopy;
+use App\Infrastructure\Adapters\Storage\LocalStorageService;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Tests\Support\TestFiles;

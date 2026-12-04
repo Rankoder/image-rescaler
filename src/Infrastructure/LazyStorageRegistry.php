@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Infrastructure\Storage;
+namespace App\Infrastructure;
 
 use App\Domain\Enums\StorageType;
 use App\Domain\Interfaces\StorageRegistry;

@@ -7,7 +7,8 @@
          stopOnFailure="false"
          stopOnError="false"
          stopOnIncomplete="false"
-         stopOnSkipped="false">
+         stopOnSkipped="false"
+         failOnSkipped="true">
     <testsuites>
         <testsuite name="Unit Tests">
             <directory>tests/Unit</directory>

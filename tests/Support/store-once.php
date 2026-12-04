@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 // One upload in its own process, for the test of parallel uploads: waits until the given moment, so all start together.
 
-use App\Infrastructure\Filesystem\ExclusiveCopy;
-use App\Infrastructure\Storage\LocalStorageService;
+use App\Infrastructure\Helpers\ExclusiveCopy;
+use App\Infrastructure\Adapters\Storage\LocalStorageService;
 
 require __DIR__ . '/../../vendor/autoload.php';
 
