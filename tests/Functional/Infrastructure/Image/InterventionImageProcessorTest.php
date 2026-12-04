@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Tests\Functional\Infrastructure\Image;
 
 use App\Domain\Enums\ImageFormat;
-use App\Infrastructure\Image\InterventionImageProcessor;
+use App\Infrastructure\Adapters\Image\InterventionImageProcessor;
 use Intervention\Image\Drivers\Gd\Driver as GdDriver;
 use Intervention\Image\ImageManager;
 use PHPUnit\Framework\Attributes\DataProvider;

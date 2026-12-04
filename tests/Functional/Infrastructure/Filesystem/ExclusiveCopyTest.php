@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Functional\Infrastructure\Filesystem;
 
-use App\Infrastructure\Filesystem\ExclusiveCopy;
+use App\Infrastructure\Helpers\ExclusiveCopy;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Tests\Support\TestFiles;

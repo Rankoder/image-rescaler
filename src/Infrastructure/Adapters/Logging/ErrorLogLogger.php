@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Infrastructure\Logging;
+namespace App\Infrastructure\Adapters\Logging;
 
 use Psr\Log\AbstractLogger;
 use Stringable;

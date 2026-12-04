@@ -2,11 +2,12 @@
 
 declare(strict_types=1);
 
-namespace App\Infrastructure\Filesystem;
+namespace App\Infrastructure\Adapters\Filesystem;
 
 use App\Application\Validation\NameRule;
 use App\Domain\Enums\ImageAddOutcome;
 use App\Domain\Interfaces\ImageLibrary;
+use App\Infrastructure\Helpers\ExclusiveCopy;
 use RuntimeException;
 
 /**

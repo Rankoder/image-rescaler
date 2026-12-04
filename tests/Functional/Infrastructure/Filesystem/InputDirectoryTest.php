@@ -6,8 +6,8 @@ namespace Tests\Functional\Infrastructure\Filesystem;
 
 use App\Application\Validation\NameRule;
 use App\Domain\Enums\ImageAddOutcome;
-use App\Infrastructure\Filesystem\ExclusiveCopy;
-use App\Infrastructure\Filesystem\InputDirectory;
+use App\Infrastructure\Helpers\ExclusiveCopy;
+use App\Infrastructure\Adapters\Filesystem\InputDirectory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;

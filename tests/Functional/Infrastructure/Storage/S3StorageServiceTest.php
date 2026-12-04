@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Functional\Infrastructure\Storage;
 
-use App\Infrastructure\Storage\S3StorageService;
+use App\Infrastructure\Adapters\Storage\S3StorageService;
 use Aws\Command;
 use Aws\Exception\AwsException;
 use Aws\S3\S3Client;

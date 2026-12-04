@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Functional\Infrastructure\Storage;
 
-use App\Infrastructure\Storage\DropboxStorageService;
+use App\Infrastructure\Adapters\Storage\DropboxStorageService;
 use Kunnu\Dropbox\Dropbox;
 use Kunnu\Dropbox\DropboxFile;
 use Kunnu\Dropbox\DropboxResponse;

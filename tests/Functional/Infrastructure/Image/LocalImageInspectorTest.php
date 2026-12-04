@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Tests\Functional\Infrastructure\Image;
 
 use App\Domain\ValueObjects\ImageInfo;
-use App\Infrastructure\Image\LocalImageInspector;
+use App\Infrastructure\Adapters\Image\LocalImageInspector;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Tests\Support\AsUnprivilegedUser;
