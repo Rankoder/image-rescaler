@@ -14,7 +14,6 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Log\AbstractLogger;
 use RuntimeException;
 use Stringable;
-use Tests\Support\StoredFiles;
 use Tests\Support\TestFiles;
 use Tests\Support\Wiring;
 
@@ -28,18 +27,19 @@ final class UploadContractTest extends TestCase
     private const MULTIPART = 'multipart/form-data; boundary=contract';
 
     private TestFiles $files;
+    private Wiring $wiring;
     private string $outputName;
 
     protected function setUp(): void
     {
         $this->files = new TestFiles();
+        $this->wiring = Wiring::forDirectory($this->files->directory());
         $this->outputName = uniqid('contract_test_');
     }
 
     protected function tearDown(): void
     {
         $this->files->remove();
-        StoredFiles::remove($this->outputName);
     }
 
     public function testCropsTheImageToExactlyTheFrame(): void
@@ -49,7 +49,7 @@ final class UploadContractTest extends TestCase
         $storedName = $this->outputName . '_v1.jpg';
         $this->assertSame(200, $response->getStatusCode());
         $this->assertSame($storedName, $this->json($response)['path']);
-        $size = getimagesize(StoredFiles::path($storedName));
+        $size = getimagesize($this->wiring->storedPath($storedName));
         $this->assertNotFalse($size);
         $this->assertSame([60, 40, IMAGETYPE_JPEG], [$size[0], $size[1], $size[2]]);
     }
@@ -78,24 +78,18 @@ final class UploadContractTest extends TestCase
         );
 
         $path = $this->json($response)['path'] ?? null;
-        try {
-            $this->assertSame(200, $response->getStatusCode());
-            $this->assertIsString($path);
-            $this->assertMatchesRegularExpression('/^resized_shell_[a-z0-9]{13}_v1\.jpg$/', $path);
-            $this->assertFileExists(StoredFiles::path($path));
-            $this->assertSame($publicBefore, scandir($publicDir));
-        } finally {
-            if (is_string($path)) {
-                StoredFiles::remove($path);
-            }
-        }
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertIsString($path);
+        $this->assertMatchesRegularExpression('/^resized_shell_[a-z0-9]{13}_v1\.jpg$/', $path);
+        $this->assertFileExists($this->wiring->storedPath($path));
+        $this->assertSame($publicBefore, scandir($publicDir));
     }
 
     public function testARequestThatIsNotMultipartIsMalformed(): void
     {
         $request = $this->multipartRequest('/upload', fields: ['max_width' => '60', 'max_height' => '40'], contentType: 'application/json');
 
-        $response = Wiring::httpKernel()->handle($request);
+        $response = $this->wiring->httpKernel()->handle($request);
 
         $this->assertErrors(400, [[null, 'malformed_request']], 'post', '/upload', $response);
     }
@@ -140,7 +134,7 @@ final class UploadContractTest extends TestCase
         $response = $this->upload($source, $clientFilename, ['max_width' => '60', 'max_height' => '40']);
 
         $this->assertErrors(422, [['file', $code]], 'post', '/upload', $response);
-        $this->assertSame([], StoredFiles::matching($this->outputName));
+        $this->assertSame([], $this->wiring->storedMatching($this->outputName));
     }
 
     public function testAFileOverThePhpUploadLimitIsTooLarge(): void
@@ -155,7 +149,7 @@ final class UploadContractTest extends TestCase
         // PHP hands such a request over with no fields and no files
         $request = new ServerRequest('POST', '/upload', [
             'Content-Type' => self::MULTIPART,
-            'Content-Length' => (string) (Wiring::config()->postMaxSize + 1),
+            'Content-Length' => (string) ($this->wiring->config()->postMaxSize + 1),
         ]);
 
         $this->assertErrors(422, [['file', 'too_large']], 'post', '/upload', $this->send($request));
@@ -232,8 +226,8 @@ final class UploadContractTest extends TestCase
                 $this->records[] = [$level, (string) $message, $context];
             }
         };
-        $kernel = Wiring::httpKernel(
-            imageController: Wiring::imageController(Wiring::resizeAndStoreImage(storages: $storages)),
+        $kernel = $this->wiring->httpKernel(
+            imageController: $this->wiring->imageController($this->wiring->resizeAndStoreImage(storages: $storages)),
             logger: $logger,
         );
 
@@ -249,7 +243,7 @@ final class UploadContractTest extends TestCase
 
     public function testMethodNotAllowedResponseMatchesTheContract(): void
     {
-        $response = Wiring::httpKernel()->handle(new ServerRequest('PUT', '/upload'));
+        $response = $this->wiring->httpKernel()->handle(new ServerRequest('PUT', '/upload'));
 
         $this->assertSame('GET, POST, HEAD', $response->getHeaderLine('Allow'));
         $this->assertErrors(405, [[null, 'method_not_allowed']], 'post', '/upload', $response);
@@ -280,7 +274,7 @@ final class UploadContractTest extends TestCase
 
     private function send(ServerRequest $request): ResponseInterface
     {
-        $response = Wiring::httpKernel()->handle($request);
+        $response = $this->wiring->httpKernel()->handle($request);
         $this->assertMatchesContract('post', '/upload', $response);
 
         return $response;

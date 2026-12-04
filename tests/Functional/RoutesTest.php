@@ -33,10 +33,12 @@ final class RoutesTest extends TestCase
     use HttpTestHelpers;
 
     private TestFiles $files;
+    private Wiring $wiring;
 
     protected function setUp(): void
     {
         $this->files = new TestFiles();
+        $this->wiring = Wiring::forDirectory($this->files->directory());
     }
 
     protected function tearDown(): void
@@ -76,15 +78,15 @@ final class RoutesTest extends TestCase
     #[DataProvider('notFoundRoutes')]
     public function testUnmatchedRoutesReturnNotFound(string $method, string $uri): void
     {
-        $response = Wiring::httpKernel()->handle(new ServerRequest($method, $uri));
+        $response = $this->wiring->httpKernel()->handle(new ServerRequest($method, $uri));
 
         $this->assertErrorEnvelope(404, [[null, 'not_found']], $response);
     }
 
     public function testQueryStringIsIgnoredDuringRouting(): void
     {
-        $this->files->jpeg(60, 40, 'thumb_v1.jpg');
-        $kernel = $this->kernelWithDirectories($this->files->directory(), $this->files->directory());
+        $this->files->jpeg(60, 40, 'storage/thumb_v1.jpg');
+        $kernel = $this->wiring->httpKernel();
 
         $file = $kernel->handle(new ServerRequest('GET', '/files/thumb_v1.jpg?v=1'));
 
@@ -111,8 +113,8 @@ final class RoutesTest extends TestCase
     #[DataProvider('headSuccessRoutes')]
     public function testHeadOnSuccessRoutesPreservesHeadersAndReturnsEmptyBody(string $uri, array $headers): void
     {
-        $this->files->jpeg(60, 40, 'thumb_v1.jpg');
-        $kernel = $this->kernelWithDirectories($this->files->directory(), $this->files->directory());
+        $this->files->jpeg(60, 40, 'storage/thumb_v1.jpg');
+        $kernel = $this->wiring->httpKernel();
 
         $response = $kernel->handle(new ServerRequest('HEAD', $uri));
 
@@ -135,7 +137,7 @@ final class RoutesTest extends TestCase
     #[DataProvider('headNotFoundUris')]
     public function testHeadOnNotFoundRoutesReturns404WithEmptyBody(string $uri): void
     {
-        $response = Wiring::httpKernel()->handle(new ServerRequest('HEAD', $uri));
+        $response = $this->wiring->httpKernel()->handle(new ServerRequest('HEAD', $uri));
 
         $this->assertSame(404, $response->getStatusCode());
         $this->assertSame('application/json', $response->getHeaderLine('Content-Type'));
@@ -157,7 +159,7 @@ final class RoutesTest extends TestCase
     public function testUnsupportedMethodReturnsMethodNotAllowedWithAllowHeader(string $method, string $uri): void
     {
         $logger = $this->spyLogger();
-        $response = Wiring::httpKernel(logger: $logger)->handle(new ServerRequest($method, $uri));
+        $response = $this->wiring->httpKernel(logger: $logger)->handle(new ServerRequest($method, $uri));
 
         $this->assertSame('GET, POST, HEAD', $response->getHeaderLine('Allow'));
         $this->assertErrorEnvelope(405, [[null, 'method_not_allowed']], $response);
@@ -166,7 +168,7 @@ final class RoutesTest extends TestCase
 
     public function testPostWithMethodOverrideHeaderIsHandledAsPlainPost(): void
     {
-        $kernel = $this->kernelWithDirectories($this->files->directory(), $this->files->directory());
+        $kernel = $this->wiring->httpKernel();
         $request = $this->multipartRequest(
             '/images',
             ['file' => $this->uploadedFile($this->files->jpeg(150, 150, 'source.jpg'), 'photo.jpg')],
@@ -197,7 +199,7 @@ final class RoutesTest extends TestCase
     public function testFailureOnAnyRouteReturns500WithoutLeakingDetails(string $route, Throwable $failure): void
     {
         $logger = $this->spyLogger();
-        $this->files->jpeg(60, 40, 'thumb_v1.jpg');
+        $this->files->jpeg(60, 40, 'storage/thumb_v1.jpg');
         $kernel = $this->failingKernel($route, $failure, $logger);
 
         $request = match ($route) {
@@ -225,7 +227,7 @@ final class RoutesTest extends TestCase
     public function testClientErrorsDoNotLogErrors(): void
     {
         $logger = $this->spyLogger();
-        $kernel = Wiring::httpKernel(logger: $logger);
+        $kernel = $this->wiring->httpKernel(logger: $logger);
 
         $kernel->handle(new ServerRequest('GET', '/nope'));
         $kernel->handle($this->multipartRequest('/upload', contentType: 'application/json'));
@@ -236,33 +238,12 @@ final class RoutesTest extends TestCase
         $this->assertSame([], $logger->records);
     }
 
-    private function kernelWithDirectories(string $storageDirectory, string $inputDirectory): HttpKernel
-    {
-        putenv('INPUT_DIR=' . $inputDirectory);
-        try {
-            $container = Wiring::container();
-            $factory = $container->httpFactory();
-
-            return Wiring::httpKernel(
-                container: $container,
-                fileController: new FileController(
-                    $storageDirectory,
-                    $factory,
-                    $factory,
-                    $container->jsonResponses(),
-                ),
-            );
-        } finally {
-            putenv('INPUT_DIR');
-        }
-    }
-
     /**
      * @param 'GET /images'|'GET /files/{name}'|'HEAD /files/{name}' $route
      */
     private function failingKernel(string $route, Throwable $failure, AbstractLogger $logger): HttpKernel
     {
-        $container = Wiring::container();
+        $container = $this->wiring->container();
         $factory = $container->httpFactory();
         $throwingResponseFactory = new class ($failure) implements ResponseFactoryInterface {
             public function __construct(private Throwable $failure) {}
@@ -307,19 +288,17 @@ final class RoutesTest extends TestCase
         };
 
         return match ($route) {
-            'GET /images' => Wiring::httpKernel(
-                container: $container,
+            'GET /images' => $this->wiring->httpKernel(
                 imagesController: new ImagesController(
                     new InputImages($failingLibrary, $container->imageFileRules(), new NameRule(), $failingProcessor),
                     $container->jsonResponses(),
-                    Wiring::config()->postMaxSize,
+                    $this->wiring->config()->postMaxSize,
                 ),
                 logger: $logger,
             ),
-            'GET /files/{name}', 'HEAD /files/{name}' => Wiring::httpKernel(
-                container: $container,
+            'GET /files/{name}', 'HEAD /files/{name}' => $this->wiring->httpKernel(
                 fileController: new FileController(
-                    $this->files->directory(),
+                    $this->wiring->config()->storageDirectory,
                     $throwingResponseFactory,
                     $factory,
                     $container->jsonResponses(),

@@ -17,7 +17,6 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\LogLevel;
 use Psr\Log\NullLogger;
 use Stringable;
-use Tests\Support\StoredFiles;
 use Tests\Support\TestFiles;
 use Tests\Support\Wiring;
 use Throwable;
@@ -25,35 +24,36 @@ use Throwable;
 final class ResizeCommandTest extends TestCase
 {
     private TestFiles $files;
+    private Wiring $wiring;
     private string $outputName;
 
     protected function setUp(): void
     {
         $this->files = new TestFiles();
+        $this->wiring = Wiring::forDirectory($this->files->directory());
         $this->outputName = uniqid('cli_test_');
     }
 
     protected function tearDown(): void
     {
         $this->files->remove();
-        StoredFiles::remove($this->outputName);
     }
 
     public function testStoresTheImageCroppedToTheFrame(): void
     {
-        $this->files->png(150, 150, 'photo.png');
+        $this->files->png(150, 150, 'storage/input/photo.png');
 
         [$exitCode, $output, $errors] = $this->runCommand(['f' => 'photo.png', 'w' => '60', 'h' => '40', 'o' => $this->outputName]);
 
         $this->assertSame([ResizeCommand::EXIT_SUCCESS, "Stored {$this->outputName}_v1.png\n", ''], [$exitCode, $output, $errors]);
-        $size = getimagesize(StoredFiles::path($this->outputName . '_v1.png'));
+        $size = getimagesize($this->wiring->storedPath($this->outputName . '_v1.png'));
         $this->assertNotFalse($size);
         $this->assertSame([60, 40], [$size[0], $size[1]]);
     }
 
     public function testGoesThroughTheSameValidationAsTheApiAndReportsEveryError(): void
     {
-        $this->files->withContent('<?php echo 1;', 'photo.jpg');
+        $this->files->withContent('<?php echo 1;', 'storage/input/photo.jpg');
 
         [$exitCode, $output, $errors] = $this->runCommand(['f' => 'photo.jpg', 'w' => '39', 's' => 'ftp', 'o' => $this->outputName]);
 
@@ -67,7 +67,7 @@ final class ResizeCommandTest extends TestCase
             . ResizeCommand::USAGE . "\n",
             $errors,
         );
-        $this->assertSame([], StoredFiles::matching($this->outputName));
+        $this->assertSame([], $this->wiring->storedMatching($this->outputName));
     }
 
     public function testReadsOnlyFromTheInputDirectory(): void
@@ -76,12 +76,12 @@ final class ResizeCommandTest extends TestCase
 
         $this->assertSame(ResizeCommand::EXIT_INVALID, $exitCode);
         $this->assertStringStartsWith("-f: The image does not exist in the input directory.\n", $errors);
-        $this->assertSame([], StoredFiles::matching($this->outputName));
+        $this->assertSame([], $this->wiring->storedMatching($this->outputName));
     }
 
     public function testLogsUnexpectedFailuresAndExitsWithFailureCode(): void
     {
-        $this->files->png(150, 150, 'photo.png');
+        $this->files->png(150, 150, 'storage/input/photo.png');
         $thrown = new Error('GD crashed in /var/www/html/storage/secret');
         $processor = new readonly class ($thrown) implements ImageProcessor {
             public function __construct(private Throwable $failure) {}
@@ -108,7 +108,7 @@ final class ResizeCommandTest extends TestCase
         $this->assertSame('', $output);
         $this->assertSame("Error: The image could not be processed or stored.\n", $errors);
         $this->assertSame([[LogLevel::ERROR, 'Resize failed', ['exception' => $thrown]]], $logger->records);
-        $this->assertSame([], StoredFiles::matching($this->outputName));
+        $this->assertSame([], $this->wiring->storedMatching($this->outputName));
     }
 
     /**
@@ -125,9 +125,9 @@ final class ResizeCommandTest extends TestCase
         $this->assertNotFalse($output);
         $this->assertNotFalse($errors);
 
-        $resizeAndStoreImage = Wiring::resizeAndStoreImage(
+        $resizeAndStoreImage = $this->wiring->resizeAndStoreImage(
             processor: $processor,
-            library: new InputDirectory($this->files->directory(), new ExclusiveCopy(), new NameRule()),
+            library: new InputDirectory($this->wiring->config()->inputDirectory, new ExclusiveCopy(), new NameRule()),
         );
         $exitCode = (new ResizeCommand($resizeAndStoreImage, $logger))->run($options, $output, $errors);
 

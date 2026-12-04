@@ -19,65 +19,94 @@ use App\Infrastructure\Controllers\ImagesController;
 use App\Infrastructure\Http\HttpKernel;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
+use RuntimeException;
 
 /**
- * The application's own Container, configured from phpunit.xml, with a way to swap the outside world for mocks.
+ * The application's own Container for one test: its storage and input directories live inside the given directory,
+ * and a way to swap the outside world for mocks.
  */
 final class Wiring
 {
-    public static function config(): AppConfig
+    private readonly AppConfig $config;
+    private readonly Container $container;
+
+    private function __construct(string $root)
     {
-        return AppConfig::fromEnvironment(getenv(), dirname(__DIR__, 2));
+        $this->config = AppConfig::fromEnvironment(['INPUT_DIR' => $root . '/storage/input'] + getenv(), $root);
+        $this->container = new Container($this->config);
     }
 
-    public static function container(): Container
+    public static function forDirectory(string $root): self
     {
-        return new Container(self::config());
+        $input = $root . '/storage/input';
+        if (!mkdir($input, 0o777, true) && !is_dir($input)) {
+            throw new RuntimeException('Cannot create ' . $input);
+        }
+
+        return new self($root);
     }
 
-    public static function httpKernel(
-        ?Container $container = null,
+    public function config(): AppConfig
+    {
+        return $this->config;
+    }
+
+    public function container(): Container
+    {
+        return $this->container;
+    }
+
+    public function storedPath(string $name): string
+    {
+        return $this->config->storageDirectory . '/' . $name;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function storedMatching(string $prefix): array
+    {
+        return glob($this->config->storageDirectory . '/' . $prefix . '*') ?: [];
+    }
+
+    public function httpKernel(
         ?HealthController $healthController = null,
         ?ImageController $imageController = null,
         ?ImagesController $imagesController = null,
         ?FileController $fileController = null,
         LoggerInterface $logger = new NullLogger(),
     ): HttpKernel {
-        $container ??= self::container();
-
         return new HttpKernel(
-            $healthController ?? $container->healthController(),
-            $imageController ?? $container->imageController(),
-            $imagesController ?? $container->imagesController(),
-            $fileController ?? $container->fileController(),
-            $container->jsonResponses(),
-            $container->httpFactory(),
+            $healthController ?? $this->container->healthController(),
+            $imageController ?? $this->container->imageController(),
+            $imagesController ?? $this->container->imagesController(),
+            $fileController ?? $this->container->fileController(),
+            $this->container->jsonResponses(),
+            $this->container->httpFactory(),
             $logger,
         );
     }
 
-    public static function resizeAndStoreImage(
+    public function resizeAndStoreImage(
         ?ImageProcessor $processor = null,
         ?StorageRegistry $storages = null,
         ?ImageLibrary $library = null,
     ): ResizeAndStoreImage {
         return new ResizeAndStoreImage(
-            new ResizeRequestValidator(self::container()->imageFileRules(), new NameRule(), $library ?? self::container()->inputDirectory()),
+            new ResizeRequestValidator($this->container->imageFileRules(), new NameRule(), $library ?? $this->container->inputDirectory()),
             new NameRule(),
-            $processor ?? self::container()->imageProcessor(),
-            $storages ?? self::container()->storageRegistry(),
+            $processor ?? $this->container->imageProcessor(),
+            $storages ?? $this->container->storageRegistry(),
         );
     }
 
-    public static function imageController(
+    public function imageController(
         ?ResizeAndStoreImage $resizeAndStoreImage = null,
     ): ImageController {
-        $container = self::container();
-
         return new ImageController(
-            $resizeAndStoreImage ?? $container->resizeAndStoreImage(),
-            $container->jsonResponses(),
-            self::config()->postMaxSize,
+            $resizeAndStoreImage ?? $this->resizeAndStoreImage(),
+            $this->container->jsonResponses(),
+            $this->config->postMaxSize,
         );
     }
 }
