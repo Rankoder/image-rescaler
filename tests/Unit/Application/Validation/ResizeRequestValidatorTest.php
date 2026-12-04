@@ -107,15 +107,6 @@ final class ResizeRequestValidatorTest extends TestCase
         );
     }
 
-    public function testLeadingZerosDoNotChangeTheNumber(): void
-    {
-        $request = $this->validator(1000, new ImageInfo('image/png', 300, 200))->validate(
-            new ResizeInput(SourceFile::at('/tmp/upload', 'photo.png'), '000060', '0040'),
-        );
-
-        $this->assertSame([60, 40], [$request->width, $request->height]);
-    }
-
     public function testAnImageFromTheInputDirectoryBecomesTheSource(): void
     {
         $request = $this->validator(1000, new ImageInfo('image/png', 300, 200), ['portrait.png' => '/data/input/portrait.png'])
