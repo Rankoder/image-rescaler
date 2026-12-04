@@ -13,6 +13,9 @@ use RuntimeException;
  */
 final class TestFiles
 {
+    // An EXIF block with a GPS tag, the marker the metadata tests look for
+    private const string EXIF_PAYLOAD = "Exif\x00\x00II*\x00\x08\x00\x00\x00\x00\x00\x00\x00GPSLatitude";
+
     private readonly string $directory;
 
     public function __construct()
@@ -43,8 +46,7 @@ final class TestFiles
     {
         $path = $this->jpeg($width, $height, $name);
         $raw = (string) file_get_contents($path);
-        $payload = "Exif\x00\x00II*\x00\x08\x00\x00\x00\x00\x00\x00\x00GPSLatitude";
-        $app1 = "\xFF\xE1" . pack('n', strlen($payload) + 2) . $payload;
+        $app1 = "\xFF\xE1" . pack('n', strlen(self::EXIF_PAYLOAD) + 2) . self::EXIF_PAYLOAD;
         file_put_contents($path, substr($raw, 0, 2) . $app1 . substr($raw, 2));
 
         return $path;
@@ -58,10 +60,44 @@ final class TestFiles
         return $path;
     }
 
+    /**
+     * A valid PNG with a tEXt chunk holding GPS text, inserted right after the IHDR chunk.
+     */
+    public function pngWithText(int $width, int $height, string $name = 'text.png'): string
+    {
+        $path = $this->png($width, $height, $name);
+        $raw = (string) file_get_contents($path);
+        $data = "Comment\x00GPSLatitude 52.2297";
+        $chunk = pack('N', strlen($data)) . 'tEXt' . $data . pack('N', crc32('tEXt' . $data));
+        // the 8-byte signature and the 25-byte IHDR chunk come first
+        file_put_contents($path, substr($raw, 0, 33) . $chunk . substr($raw, 33));
+
+        return $path;
+    }
+
     public function webp(int $width, int $height, string $name = 'image.webp'): string
     {
         $path = $this->path($name);
         imagewebp($this->canvas($width, $height), $path);
+
+        return $path;
+    }
+
+    /**
+     * A valid WebP in the extended format with an EXIF/GPS chunk, the way cameras write it.
+     */
+    public function webpWithExif(int $width, int $height, string $name = 'exif.webp'): string
+    {
+        $path = $this->webp($width, $height, $name);
+        $raw = (string) file_get_contents($path);
+        // VP8X: flag 0x08 announces the EXIF chunk; canvas width and height minus one, 24 bits each
+        $header = 'VP8X' . pack('V', 10) . "\x08\x00\x00\x00"
+            . substr(pack('V', $width - 1), 0, 3) . substr(pack('V', $height - 1), 0, 3);
+        // the bytes after the 12-byte RIFF header are the image chunk GD wrote
+        $chunks = $header . substr($raw, 12)
+            . 'EXIF' . pack('V', strlen(self::EXIF_PAYLOAD)) . self::EXIF_PAYLOAD
+            . str_repeat("\x00", strlen(self::EXIF_PAYLOAD) % 2);
+        file_put_contents($path, 'RIFF' . pack('V', strlen($chunks) + 4) . 'WEBP' . $chunks);
 
         return $path;
     }

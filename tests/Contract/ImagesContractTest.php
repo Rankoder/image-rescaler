@@ -187,6 +187,35 @@ final class ImagesContractTest extends TestCase
         $this->assertErrors(422, [['image', 'smaller_than_frame']], 'post', '/upload', $response);
     }
 
+    public function testAnEmptyImageFieldIsIgnoredNextToAFile(): void
+    {
+        $response = $this->dispatch('POST', '/upload', files: ['file' => $this->uploadedFile($this->files->jpeg(150, 150), 'photo.jpg')], fields: [
+            'image' => '',
+            'max_width' => '60',
+            'max_height' => '40',
+            'output_filename' => $this->outputName,
+        ]);
+
+        $this->assertMatchesContract('post', '/upload', $response);
+        $this->assertSame(200, $response->getStatusCode());
+    }
+
+    public function testAnAdditionWhoseFileWasNotSentIsRequired(): void
+    {
+        $response = $this->addImage($this->files->jpeg(100, 100, 'none.jpg'), 'none.jpg', [], UPLOAD_ERR_NO_FILE);
+
+        $this->assertErrors(422, [['file', 'required']], 'post', '/images', $response);
+        $this->assertSame(['landscape.jpg', 'portrait.png'], $this->listing());
+    }
+
+    public function testAnAdditionThatIsPartlyUploadedIsMalformed(): void
+    {
+        $response = $this->addImage($this->files->jpeg(100, 100, 'partial.jpg'), 'partial.jpg', [], UPLOAD_ERR_PARTIAL);
+
+        $this->assertErrors(400, [[null, 'malformed_request']], 'post', '/images', $response);
+        $this->assertSame(['landscape.jpg', 'portrait.png'], $this->listing());
+    }
+
     public function testUploadTakesAFileOrAnImageButNotBoth(): void
     {
         $source = $this->files->jpeg(150, 150, 'photo.jpg');
@@ -203,9 +232,9 @@ final class ImagesContractTest extends TestCase
     /**
      * @param array<string, string> $fields
      */
-    private function addImage(string $source, string $clientFilename, array $fields = []): ResponseInterface
+    private function addImage(string $source, string $clientFilename, array $fields = [], int $uploadError = UPLOAD_ERR_OK): ResponseInterface
     {
-        return $this->dispatch('POST', '/images', files: ['file' => $this->uploadedFile($source, $clientFilename)], fields: $fields);
+        return $this->dispatch('POST', '/images', files: ['file' => $this->uploadedFile($source, $clientFilename, $uploadError)], fields: $fields);
     }
 
     /**

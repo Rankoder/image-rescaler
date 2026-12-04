@@ -141,7 +141,7 @@ Success (`200`):
 {"status": "success", "path": "thumbnail_v1.jpg", "url": "http://localhost:8080/files/thumbnail_v1.jpg"}
 ```
 
-Invalid fields return `422` with all errors at once; a request that is not `multipart/form-data` returns `400` in the same shape:
+Invalid fields return `422` with all errors at once; a request that is not `multipart/form-data`, or whose file was only partly uploaded, returns `400` in the same shape:
 
 ```json
 {"status": "error", "errors": [
@@ -225,7 +225,7 @@ docker compose exec web composer check               # cs, phpstan and test in o
 
 The architecture rules are PHPStan rules from phpat, written as methods of one class in `tests/Architecture`, one rule per method, each stating its reason in `because()`. Calls to I/O functions (`file_put_contents`, `getenv`) and scripts without a class (`bin/resize`, `routes.php`) are out of their reach and stay with code review.
 
-The tests are in four suites, each run by its own Composer script: unit (`test:unit`) covers single classes; functional (`test:functional`) covers HTTP routing (`HttpKernel`) or a service with its external client mocked; integration (`test:integration`) covers parallel uploads and the CLI in a temporary directory, without mocks; contract (`test:contract`) sends one request per rule of `openapi.yaml` and checks every response against it. `tests/Architecture` holds the phpat rules above, which run inside PHPStan, not PHPUnit. `tests/Support` holds shared helpers, not tests. S3 and Dropbox have no integration tests, since they need real accounts.
+The tests are in four suites, each run by its own Composer script: unit (`test:unit`) covers single classes; functional (`test:functional`) covers HTTP routing (`HttpKernel`) or a service with its external client mocked; integration (`test:integration`) covers parallel uploads, the image limit under a race, the largest PNG cropped in its own process, and the CLI, in a temporary directory without mocks (`bin/resize` is run with invalid options only, so the project's `storage/` stays untouched); contract (`test:contract`) sends one request per rule of `openapi.yaml` and checks every response against it. `tests/Architecture` holds the phpat rules above, which run inside PHPStan, not PHPUnit. `tests/Support` holds shared helpers, not tests. S3 and Dropbox have no integration tests, since they need real accounts.
 
 Tests take their environment variables from `phpunit.xml`, not from `.env`, and run in random order, so they cannot lean on each other. PHPUnit prints the seed; `docker compose exec web vendor/bin/phpunit --random-seed <seed>` repeats that order.
 

@@ -23,7 +23,7 @@ The core vocabulary of the application: enums, value objects and the interfaces 
 | Interface | Methods |
 |---|---|
 | `ImageInspector` | `sizeInBytes()`, `inspect()` (null when not an image) |
-| `ImageLibrary` | `names()`, `path()`, `addWithinLimit()` |
+| `ImageLibrary` | `names()`, `path()` (null also for a name that is not a plain image of the directory), `addWithinLimit()` |
 | `ImageProcessor` | `cover()`: scale to cover the frame, crop the overflow evenly; `reencode()` into a clean temporary file |
 | `StorageRegistry` | `get(StorageType)` |
 | `StorageServiceInterface` | `upload()`, `getPublicUrl()` |

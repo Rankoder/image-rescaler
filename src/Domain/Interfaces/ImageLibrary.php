@@ -17,7 +17,7 @@ interface ImageLibrary
     public function names(): array;
 
     /**
-     * The readable path of the image of that name, null when the directory has none.
+     * The readable path of the image of that name, null when the directory has none, or when the name is not a plain image name of it.
      */
     public function path(string $name): ?string;
 

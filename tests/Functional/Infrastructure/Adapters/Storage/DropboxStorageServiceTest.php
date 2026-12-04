@@ -122,6 +122,24 @@ final class DropboxStorageServiceTest extends TestCase
         }
     }
 
+    public function testAnExistingLinkThatCannotBeListedFails(): void
+    {
+        $dropbox = $this->createStub(Dropbox::class);
+        $dropbox->method('postToAPI')->willReturnCallback(
+            function (string $endpoint): DropboxResponse {
+                if ($endpoint === '/sharing/create_shared_link_with_settings') {
+                    throw new DropboxClientException('{"error_summary": "shared_link_already_exists/.."}', 409);
+                }
+
+                return $this->response(['links' => []]);
+            },
+        );
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Dropbox returned no link for /Apps/thumbnails/thumb_v1.jpg');
+        $this->service($dropbox)->getPublicUrl('thumb_v1.jpg');
+    }
+
     private function service(Dropbox $dropbox, string $directory = '/Apps/thumbnails'): DropboxStorageService
     {
         return new DropboxStorageService($dropbox, $directory);

@@ -54,16 +54,12 @@ final readonly class ResizeRequestValidator
             return new ValidationError(Field::Image, ErrorCode::ConflictsWithFile, 'Give either file or image, not both.');
         }
 
-        $path = $this->pathOfInputImage($image);
+        // The library answers null for a name that is not a plain image of its directory
+        $path = $this->library->path($image);
 
         return $path === null
             ? SourceFile::rejected(ErrorCode::NotFound, $image, Field::Image)
             : SourceFile::at($path, $image, Field::Image);
-    }
-
-    private function pathOfInputImage(string $image): ?string
-    {
-        return $this->names->isInputImage($image) ? $this->library->path($image) : null;
     }
 
     private function frameSide(Field $field, ?string $value): int|ValidationError
