@@ -74,66 +74,52 @@ final class InterventionImageProcessorTest extends TestCase
         $this->assertFileExists($second);
     }
 
-    public function testReencodeDropsExifAndGpsMetadataFromJpeg(): void
+    /**
+     * @return iterable<string, array{Closure(TestFiles): string, ImageFormat, string, list<string>}>
+     */
+    public static function metadataSources(): iterable
     {
-        $source = $this->files->jpegWithExif(120, 80);
-        $this->assertStringContainsString("Exif\x00\x00", (string) file_get_contents($source));
-        $this->assertStringContainsString('GPSLatitude', (string) file_get_contents($source));
+        yield 'JPEG with EXIF and GPS' => [
+            static fn(TestFiles $files): string => $files->jpegWithExif(120, 80),
+            ImageFormat::Jpeg,
+            'image/jpeg',
+            ["Exif\x00\x00", 'GPSLatitude'],
+        ];
+        yield 'PNG with a text chunk' => [
+            static fn(TestFiles $files): string => $files->pngWithText(120, 80),
+            ImageFormat::Png,
+            'image/png',
+            ['tEXt', 'GPSLatitude'],
+        ];
+        yield 'WebP with EXIF' => [
+            static fn(TestFiles $files): string => $files->webpWithExif(120, 80),
+            ImageFormat::Webp,
+            'image/webp',
+            ['EXIF', 'GPSLatitude'],
+        ];
+    }
 
-        $result = $this->processor->reencode($source, ImageFormat::Jpeg);
+    /**
+     * @param Closure(TestFiles): string $source
+     * @param list<string> $markers metadata the source carries and the re-encoded file must not
+     */
+    #[DataProvider('metadataSources')]
+    public function testReencodeDropsTheMetadataOfEachFormat(Closure $source, ImageFormat $format, string $mimeType, array $markers): void
+    {
+        $path = $source($this->files);
+        foreach ($markers as $marker) {
+            $this->assertStringContainsString($marker, (string) file_get_contents($path));
+        }
+
+        $result = $this->processor->reencode($path, $format);
 
         $size = getimagesize($result);
         $this->assertNotFalse($size);
-        $this->assertSame(120, $size[0]);
-        $this->assertSame(80, $size[1]);
-        $this->assertSame('image/jpeg', $size['mime']);
+        $this->assertSame([120, 80, $mimeType], [$size[0], $size[1], $size['mime']]);
         $bytes = (string) file_get_contents($result);
-        $this->assertStringNotContainsString("Exif\x00\x00", $bytes);
-        $this->assertStringNotContainsString('GPSLatitude', $bytes);
-    }
-
-    public function testReencodeDropsTextAndGpsMetadataFromPng(): void
-    {
-        $source = $this->files->pngWithText(120, 80);
-        $this->assertStringContainsString('GPSLatitude', (string) file_get_contents($source));
-
-        $result = $this->processor->reencode($source, ImageFormat::Png);
-
-        $size = getimagesize($result);
-        $this->assertNotFalse($size);
-        $this->assertSame([120, 80, 'image/png'], [$size[0], $size[1], $size['mime']]);
-        $bytes = (string) file_get_contents($result);
-        $this->assertStringNotContainsString('tEXt', $bytes);
-        $this->assertStringNotContainsString('GPSLatitude', $bytes);
-    }
-
-    public function testReencodeDropsExifAndGpsMetadataFromWebp(): void
-    {
-        $source = $this->files->webpWithExif(120, 80);
-        $this->assertNotFalse(getimagesize($source));
-        $this->assertStringContainsString('GPSLatitude', (string) file_get_contents($source));
-
-        $result = $this->processor->reencode($source, ImageFormat::Webp);
-
-        $size = getimagesize($result);
-        $this->assertNotFalse($size);
-        $this->assertSame([120, 80, 'image/webp'], [$size[0], $size[1], $size['mime']]);
-        $bytes = (string) file_get_contents($result);
-        $this->assertStringNotContainsString('EXIF', $bytes);
-        $this->assertStringNotContainsString('GPSLatitude', $bytes);
-    }
-
-    public function testReencodePreservesPngAndWebpFormats(): void
-    {
-        $png = $this->processor->reencode($this->files->png(60, 40), ImageFormat::Png);
-        $webp = $this->processor->reencode($this->files->webp(60, 40), ImageFormat::Webp);
-
-        $pngInfo = getimagesize($png);
-        $webpInfo = getimagesize($webp);
-        $this->assertNotFalse($pngInfo);
-        $this->assertNotFalse($webpInfo);
-        $this->assertSame('image/png', $pngInfo['mime']);
-        $this->assertSame('image/webp', $webpInfo['mime']);
+        foreach ($markers as $marker) {
+            $this->assertStringNotContainsString($marker, $bytes);
+        }
     }
 
     /**
