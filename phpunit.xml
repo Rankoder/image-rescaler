@@ -8,7 +8,8 @@
          stopOnError="false"
          stopOnIncomplete="false"
          stopOnSkipped="false"
-         failOnSkipped="true">
+         failOnAllIssues="true"
+         displayDetailsOnAllIssues="true">
     <testsuites>
         <testsuite name="Unit Tests">
             <directory>tests/Unit</directory>
@@ -23,6 +24,13 @@
             <directory>tests/Contract</directory>
         </testsuite>
     </testsuites>
+
+    <!-- Four deprecations of implicit nullable parameters come from kunalvarma05/dropbox-php-sdk 0.4.2 (0.5.0 has the same signatures); they are accepted until the SDK is updated. Deprecations raised by src/ and tests/ still fail. -->
+    <source ignoreIndirectDeprecations="true">
+        <include>
+            <directory>src</directory>
+        </include>
+    </source>
 
     <!-- The whole environment the tests see; force="true" overrides the container's .env, so no test sets variables itself -->
     <php>

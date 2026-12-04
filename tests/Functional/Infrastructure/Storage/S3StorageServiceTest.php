@@ -6,29 +6,37 @@ namespace Tests\Functional\Infrastructure\Storage;
 
 use App\Infrastructure\Adapters\Storage\S3StorageService;
 use Aws\Command;
+use Aws\CommandInterface;
 use Aws\Exception\AwsException;
+use Aws\MockHandler;
+use Aws\Result;
 use Aws\S3\S3Client;
 use GuzzleHttp\Psr7\Response;
-use Mockery;
-use Mockery\Adapter\Phpunit\MockeryPHPUnitIntegration;
-use Mockery\MockInterface;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Tests\Support\TestFiles;
 
 final class S3StorageServiceTest extends TestCase
 {
-    use MockeryPHPUnitIntegration;
-
     private TestFiles $files;
-    private S3Client&MockInterface $client;
+    private MockHandler $responses;
     private S3StorageService $service;
+
+    /** @var list<mixed> */
+    private array $puts = [];
 
     protected function setUp(): void
     {
         $this->files = new TestFiles();
-        $this->client = Mockery::mock(S3Client::class);
-        $this->service = new S3StorageService($this->client, 'images', 'eu-central-1');
+        $this->responses = new MockHandler();
+        $client = new S3Client([
+            'version' => 'latest',
+            'region' => 'eu-central-1',
+            'credentials' => ['key' => 'test-access-key-id', 'secret' => 'test-secret-access-key'],
+            'retries' => 0,
+            'handler' => $this->responses,
+        ]);
+        $this->service = new S3StorageService($client, 'images', 'eu-central-1');
     }
 
     protected function tearDown(): void
@@ -39,15 +47,13 @@ final class S3StorageServiceTest extends TestCase
     public function testPutsOnlyIfTheKeyIsFreeAndMovesOnToTheNextVersionWhenItIsTaken(): void
     {
         $source = $this->files->withContent('image', 'thumb.jpg');
-        $this->client->shouldReceive('putObject')
-            ->once()
-            ->with(['Bucket' => 'images', 'Key' => 'thumb_v1.jpg', 'SourceFile' => $source, 'IfNoneMatch' => '*'])
-            ->andThrow($this->failure(412));
-        $this->client->shouldReceive('putObject')
-            ->once()
-            ->with(['Bucket' => 'images', 'Key' => 'thumb_v2.jpg', 'SourceFile' => $source, 'IfNoneMatch' => '*']);
+        $this->responses->append($this->put(412), $this->put(200));
 
         $this->assertSame('thumb_v2.jpg', $this->service->upload($source, 'thumb.jpg'));
+        $this->assertSame([
+            ['Bucket' => 'images', 'Key' => 'thumb_v1.jpg', 'IfNoneMatch' => '*'],
+            ['Bucket' => 'images', 'Key' => 'thumb_v2.jpg', 'IfNoneMatch' => '*'],
+        ], $this->puts);
         $this->assertFileDoesNotExist($source);
     }
 
@@ -55,7 +61,7 @@ final class S3StorageServiceTest extends TestCase
     {
         $source = $this->files->withContent('image', 'thumb.jpg');
         $failure = $this->failure(403);
-        $this->client->shouldReceive('putObject')->once()->andThrow($failure);
+        $this->responses->append($failure);
 
         try {
             $this->service->upload($source, 'thumb.jpg');
@@ -71,8 +77,20 @@ final class S3StorageServiceTest extends TestCase
         $this->assertSame('https://images.s3.eu-central-1.amazonaws.com/thumb_v1.jpg', $this->service->getPublicUrl('thumb_v1.jpg'));
     }
 
-    private function failure(int $status): AwsException
+    /**
+     * Records the put the service sends and answers it with the given status: 200 stores, anything else fails.
+     */
+    private function put(int $status): callable
     {
-        return new AwsException("HTTP {$status}", new Command('PutObject'), ['response' => new Response($status)]);
+        return function (CommandInterface $command) use ($status): Result|AwsException {
+            $this->puts[] = ['Bucket' => $command['Bucket'], 'Key' => $command['Key'], 'IfNoneMatch' => $command['IfNoneMatch']];
+
+            return $status === 200 ? new Result() : $this->failure($status, $command);
+        };
+    }
+
+    private function failure(int $status, ?CommandInterface $command = null): AwsException
+    {
+        return new AwsException("HTTP {$status}", $command ?? new Command('PutObject'), ['response' => new Response($status)]);
     }
 }
