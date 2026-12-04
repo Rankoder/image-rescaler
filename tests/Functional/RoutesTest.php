@@ -19,10 +19,9 @@ use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
-use Psr\Log\AbstractLogger;
 use RuntimeException;
-use Stringable;
 use Tests\Support\HttpTestHelpers;
+use Tests\Support\SpyLogger;
 use Tests\Support\TestFiles;
 use Tests\Support\Wiring;
 use Throwable;
@@ -158,7 +157,7 @@ final class RoutesTest extends TestCase
     #[DataProvider('unsupportedMethods')]
     public function testUnsupportedMethodReturnsMethodNotAllowedWithAllowHeader(string $method, string $uri): void
     {
-        $logger = $this->spyLogger();
+        $logger = new SpyLogger();
         $response = $this->wiring->httpKernel(logger: $logger)->handle(new ServerRequest($method, $uri));
 
         $this->assertSame('GET, POST, HEAD', $response->getHeaderLine('Allow'));
@@ -181,32 +180,26 @@ final class RoutesTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{'GET /images'|'GET /files/{name}'|'HEAD /files/{name}', Throwable}>
+     * @return iterable<string, array{'GET /images'|'GET /files/{name}'|'HEAD /files/{name}', ServerRequest, Throwable}>
      */
     public static function serverFailures(): iterable
     {
         $secret = '/var/www/storage/secret AKIAIOSFODNN7EXAMPLE';
 
-        yield 'GET /images RuntimeException' => ['GET /images', new RuntimeException($secret)];
-        yield 'GET /files/{name} TypeError' => ['GET /files/{name}', new TypeError($secret)];
-        yield 'HEAD /files/{name} TypeError' => ['HEAD /files/{name}', new TypeError($secret)];
+        yield 'GET /images RuntimeException' => ['GET /images', new ServerRequest('GET', '/images'), new RuntimeException($secret)];
+        yield 'GET /files/{name} TypeError' => ['GET /files/{name}', new ServerRequest('GET', '/files/thumb_v1.jpg'), new TypeError($secret)];
+        yield 'HEAD /files/{name} TypeError' => ['HEAD /files/{name}', new ServerRequest('HEAD', '/files/thumb_v1.jpg'), new TypeError($secret)];
     }
 
     /**
      * @param 'GET /images'|'GET /files/{name}'|'HEAD /files/{name}' $route
      */
     #[DataProvider('serverFailures')]
-    public function testFailureOnAnyRouteReturns500WithoutLeakingDetails(string $route, Throwable $failure): void
+    public function testFailureOnAnyRouteReturns500WithoutLeakingDetails(string $route, ServerRequest $request, Throwable $failure): void
     {
-        $logger = $this->spyLogger();
+        $logger = new SpyLogger();
         $this->files->jpeg(60, 40, 'storage/thumb_v1.jpg');
         $kernel = $this->failingKernel($route, $failure, $logger);
-
-        $request = match ($route) {
-            'GET /images' => new ServerRequest('GET', '/images'),
-            'GET /files/{name}' => new ServerRequest('GET', '/files/thumb_v1.jpg'),
-            'HEAD /files/{name}' => new ServerRequest('HEAD', '/files/thumb_v1.jpg'),
-        };
 
         $response = $kernel->handle($request);
         $body = (string) $response->getBody();
@@ -226,7 +219,7 @@ final class RoutesTest extends TestCase
 
     public function testClientErrorsDoNotLogErrors(): void
     {
-        $logger = $this->spyLogger();
+        $logger = new SpyLogger();
         $kernel = $this->wiring->httpKernel(logger: $logger);
 
         $kernel->handle(new ServerRequest('GET', '/nope'));
@@ -241,7 +234,7 @@ final class RoutesTest extends TestCase
     /**
      * @param 'GET /images'|'GET /files/{name}'|'HEAD /files/{name}' $route
      */
-    private function failingKernel(string $route, Throwable $failure, AbstractLogger $logger): HttpKernel
+    private function failingKernel(string $route, Throwable $failure, SpyLogger $logger): HttpKernel
     {
         $container = $this->wiring->container();
         $factory = $container->httpFactory();
@@ -305,25 +298,6 @@ final class RoutesTest extends TestCase
                 ),
                 logger: $logger,
             ),
-        };
-    }
-
-    /**
-     * @return AbstractLogger&object{records: list<array{mixed, string, array<string, mixed>}>}
-     */
-    private function spyLogger(): AbstractLogger
-    {
-        return new class extends AbstractLogger {
-            /** @var list<array{mixed, string, array<string, mixed>}> */
-            public array $records = [];
-
-            /**
-             * @param array<string, mixed> $context
-             */
-            public function log(mixed $level, string|Stringable $message, array $context = []): void
-            {
-                $this->records[] = [$level, (string) $message, $context];
-            }
         };
     }
 }

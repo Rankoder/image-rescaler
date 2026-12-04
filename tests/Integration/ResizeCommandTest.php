@@ -12,11 +12,10 @@ use App\Infrastructure\Helpers\ExclusiveCopy;
 use App\Infrastructure\Adapters\Filesystem\InputDirectory;
 use Error;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\AbstractLogger;
 use Psr\Log\LoggerInterface;
 use Psr\Log\LogLevel;
 use Psr\Log\NullLogger;
-use Stringable;
+use Tests\Support\SpyLogger;
 use Tests\Support\TestFiles;
 use Tests\Support\Wiring;
 use Throwable;
@@ -96,7 +95,7 @@ final class ResizeCommandTest extends TestCase
                 throw $this->failure;
             }
         };
-        $logger = $this->spyLogger();
+        $logger = new SpyLogger();
 
         [$exitCode, $output, $errors] = $this->runCommand(
             ['f' => 'photo.png', 'w' => '60', 'h' => '40', 'o' => $this->outputName],
@@ -135,24 +134,5 @@ final class ResizeCommandTest extends TestCase
         rewind($errors);
 
         return [$exitCode, (string) stream_get_contents($output), (string) stream_get_contents($errors)];
-    }
-
-    /**
-     * @return AbstractLogger&object{records: list<array{mixed, string, array<string, mixed>}>}
-     */
-    private function spyLogger(): AbstractLogger
-    {
-        return new class extends AbstractLogger {
-            /** @var list<array{mixed, string, array<string, mixed>}> */
-            public array $records = [];
-
-            /**
-             * @param array<string, mixed> $context
-             */
-            public function log(mixed $level, string|Stringable $message, array $context = []): void
-            {
-                $this->records[] = [$level, (string) $message, $context];
-            }
-        };
     }
 }

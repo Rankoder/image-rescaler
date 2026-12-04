@@ -13,7 +13,7 @@ use Tests\Support\TestFiles;
 use Tests\Support\Wiring;
 
 /**
- * The input directory over HTTP, sent through HttpKernel with its own INPUT_DIR; every response checked against openapi.yaml.
+ * The input directory over HTTP, sent through the HttpKernel of a wiring whose input directory is a temporary one; every response checked against openapi.yaml.
  */
 final class ImagesContractTest extends TestCase
 {

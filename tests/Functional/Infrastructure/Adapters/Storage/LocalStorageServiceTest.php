@@ -50,8 +50,6 @@ final class LocalStorageServiceTest extends TestCase
         $service->upload($this->files->withContent('x', 'a.png'), 'a.png');
 
         $this->assertFileExists($directory . '/a_v1.png');
-        unlink($directory . '/a_v1.png');
-        rmdir($directory);
     }
 
     public function testRemovesTheTemporaryFileAlsoWhenStoringFails(): void

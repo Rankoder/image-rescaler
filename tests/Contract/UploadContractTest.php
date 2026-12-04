@@ -4,17 +4,15 @@ declare(strict_types=1);
 
 namespace Tests\Contract;
 
-use App\Domain\Enums\StorageType;
-use App\Domain\Interfaces\StorageRegistry;
-use App\Domain\Interfaces\StorageServiceInterface;
+use Closure;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseInterface;
-use Psr\Log\AbstractLogger;
 use RuntimeException;
-use Stringable;
+use Tests\Support\SpyLogger;
 use Tests\Support\TestFiles;
+use Tests\Support\ThrowingStorageRegistry;
 use Tests\Support\Wiring;
 
 /**
@@ -102,36 +100,38 @@ final class UploadContractTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{'empty'|'oversized'|'gif'|'gif_polyglot'|'png'|'too_wide'|'small', string, string}>
+     * @return iterable<string, array{Closure(TestFiles): string, string, string}>
      */
     public static function rejectedFiles(): iterable
     {
-        yield 'empty file' => ['empty', 'photo.jpg', 'empty'];
-        yield 'over 5 MB' => ['oversized', 'photo.jpg', 'too_large'];
-        yield 'GIF' => ['gif', 'photo.gif', 'unsupported_type'];
-        yield 'GIF polyglot named .jpg' => ['gif_polyglot', 'shell.jpg', 'unsupported_type'];
-        yield 'PNG named .jpg' => ['png', 'photo.jpg', 'extension_mismatch'];
-        yield 'over 5000 px wide' => ['too_wide', 'photo.jpg', 'dimensions_too_large'];
-        yield 'smaller than the frame' => ['small', 'photo.jpg', 'smaller_than_frame'];
+        yield 'empty file' => [
+            static fn(TestFiles $files): string => $files->withContent('', 'source'),
+            'photo.jpg',
+            'empty',
+        ];
+        yield 'over 5 MB' => [
+            static fn(TestFiles $files): string => $files->oversizedJpeg(5 * 1024 * 1024),
+            'photo.jpg',
+            'too_large',
+        ];
+        yield 'GIF' => [static fn(TestFiles $files): string => $files->gif(150, 150), 'photo.gif', 'unsupported_type'];
+        yield 'GIF polyglot named .jpg' => [
+            static fn(TestFiles $files): string => $files->withContent("GIF89a\x01\x00\x01\x00<?php system(\$_GET['c']); ?>", 'shell.jpg'),
+            'shell.jpg',
+            'unsupported_type',
+        ];
+        yield 'PNG named .jpg' => [static fn(TestFiles $files): string => $files->png(150, 150), 'photo.jpg', 'extension_mismatch'];
+        yield 'over 5000 px wide' => [static fn(TestFiles $files): string => $files->jpeg(5001, 1), 'photo.jpg', 'dimensions_too_large'];
+        yield 'smaller than the frame' => [static fn(TestFiles $files): string => $files->jpeg(50, 30), 'photo.jpg', 'smaller_than_frame'];
     }
 
     /**
-     * @param 'empty'|'oversized'|'gif'|'gif_polyglot'|'png'|'too_wide'|'small' $kind
+     * @param Closure(TestFiles): string $source
      */
     #[DataProvider('rejectedFiles')]
-    public function testRejectsTheFile(string $kind, string $clientFilename, string $code): void
+    public function testRejectsTheFile(Closure $source, string $clientFilename, string $code): void
     {
-        $source = match ($kind) {
-            'empty' => $this->files->withContent('', 'source'),
-            'oversized' => $this->files->oversizedJpeg(5 * 1024 * 1024),
-            'gif' => $this->files->gif(150, 150),
-            'gif_polyglot' => $this->files->withContent("GIF89a\x01\x00\x01\x00<?php system(\$_GET['c']); ?>", 'shell.jpg'),
-            'png' => $this->files->png(150, 150),
-            'too_wide' => $this->files->jpeg(5001, 1),
-            'small' => $this->files->jpeg(50, 30),
-        };
-
-        $response = $this->upload($source, $clientFilename, ['max_width' => '60', 'max_height' => '40']);
+        $response = $this->upload($source($this->files), $clientFilename, ['max_width' => '60', 'max_height' => '40']);
 
         $this->assertErrors(422, [['file', $code]], 'post', '/upload', $response);
         $this->assertSame([], $this->wiring->storedMatching($this->outputName));
@@ -206,28 +206,10 @@ final class UploadContractTest extends TestCase
     public function testAStorageFailureReturnsTheErrorEnvelope(): void
     {
         $failure = new RuntimeException('Storage offline');
-        $storages = new class ($failure) implements StorageRegistry {
-            public function __construct(private RuntimeException $failure) {}
-
-            public function get(StorageType $type): StorageServiceInterface
-            {
-                throw $this->failure;
-            }
-        };
-        $logger = new class extends AbstractLogger {
-            /** @var list<array{mixed, string, array<string, mixed>}> */
-            public array $records = [];
-
-            /**
-             * @param array<string, mixed> $context
-             */
-            public function log(mixed $level, string|Stringable $message, array $context = []): void
-            {
-                $this->records[] = [$level, (string) $message, $context];
-            }
-        };
-        $kernel = $this->wiring->httpKernel(
-            imageController: $this->wiring->imageController($this->wiring->resizeAndStoreImage(storages: $storages)),
+        $logger = new SpyLogger();
+        $wiring = $this->wiring;
+        $kernel = $wiring->httpKernel(
+            imageController: $wiring->imageController($wiring->resizeAndStoreImage(storages: new ThrowingStorageRegistry($failure))),
             logger: $logger,
         );
 

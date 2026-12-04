@@ -20,22 +20,6 @@ final class RemovePartialsScriptTest extends TestCase
 
     protected function tearDown(): void
     {
-        $inputDir = $this->storage->directory() . '/input';
-        foreach (glob($inputDir . '/{,.}*', GLOB_BRACE) ?: [] as $path) {
-            if (is_link($path) || is_file($path)) {
-                unlink($path);
-            }
-        }
-        if (is_dir($inputDir)) {
-            rmdir($inputDir);
-        }
-
-        foreach (glob($this->storage->directory() . '/{,.}*', GLOB_BRACE) ?: [] as $path) {
-            if (is_link($path)) {
-                unlink($path);
-            }
-        }
-
         $this->sources->remove();
         $this->storage->remove();
     }
