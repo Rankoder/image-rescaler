@@ -60,6 +60,31 @@ final class RoutesTest extends TestCase
         $this->assertSame('{"status":"ok"}', $output);
     }
 
+    #[RunInSeparateProcess]
+    public function testRoutesScriptReturnsJsonServerErrorWhenKernelBootFails(): void
+    {
+        $logFile = $this->files->directory() . '/php-error.log';
+        ini_set('error_log', $logFile);
+
+        $_ENV['APP_ENV'] = $_SERVER['APP_ENV'] = 'invalid-env';
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $_SERVER['REQUEST_URI'] = '/health';
+        $_SERVER['SCRIPT_NAME'] = '/index.php';
+
+        ob_start();
+        try {
+            require __DIR__ . '/../../routes.php';
+        } finally {
+            $output = (string) ob_get_clean();
+        }
+
+        $this->assertSame(500, http_response_code());
+        $this->assertSame('{"status":"error","errors":[{"field":null,"code":"server_error","message":"The image could not be processed or stored."}]}', $output);
+        $this->assertStringNotContainsString('<', $output);
+        $this->assertStringNotContainsString('invalid-env', $output);
+        $this->assertStringContainsString('invalid-env', (string) file_get_contents($logFile));
+    }
+
     /**
      * @return iterable<string, array{string, string}>
      */
