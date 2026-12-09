@@ -17,6 +17,7 @@ use App\Infrastructure\Adapters\Image\InterventionImageProcessor;
 use App\Infrastructure\Adapters\Image\LocalImageInspector;
 use App\Infrastructure\Adapters\Logging\ErrorLogLogger;
 use App\Infrastructure\Adapters\Storage\DropboxStorageService;
+use App\Infrastructure\Adapters\Storage\LazyStorageRegistry;
 use App\Infrastructure\Adapters\Storage\LocalStorageService;
 use App\Infrastructure\Adapters\Storage\S3StorageService;
 use App\Infrastructure\Cli\ResizeCommand;
@@ -31,11 +32,9 @@ use App\Infrastructure\Http\JsonResponses;
 use Aws\S3\S3Client;
 use Intervention\Image\Drivers\Gd\Driver as GdDriver;
 use Intervention\Image\ImageManager;
-use Kunnu\Dropbox\Dropbox;
-use Kunnu\Dropbox\DropboxApp;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Log\LoggerInterface;
-use RuntimeException;
+use Symfony\Component\DependencyInjection\ServiceLocator;
 
 /**
  * The one place where the application is wired together, for HTTP, the CLI and the tests.
@@ -151,7 +150,7 @@ final readonly class Container
     {
         $config = $this->config;
 
-        return new LazyStorageRegistry([
+        return new LazyStorageRegistry(new ServiceLocator([
             StorageType::Local->value => static fn(): LocalStorageService => new LocalStorageService(
                 $config->storageDirectory,
                 $config->publicBaseUrl,
@@ -166,23 +165,10 @@ final readonly class Container
                 $config->aws->bucket,
                 $config->aws->region,
             ),
-            StorageType::Dropbox->value => static fn(): DropboxStorageService => self::dropboxStorage($config),
-        ]);
-    }
-
-    private static function dropboxStorage(AppConfig $config): DropboxStorageService
-    {
-        if ($config->dropboxAccessToken === '') {
-            throw new RuntimeException('Dropbox access token is not set.');
-        }
-
-        if (!str_starts_with($config->dropboxDirectory, '/')) {
-            throw new RuntimeException(sprintf('DROPBOX_DIRECTORY must start with "/", got "%s".', $config->dropboxDirectory));
-        }
-
-        return new DropboxStorageService(
-            new Dropbox(new DropboxApp('', '', $config->dropboxAccessToken)),
-            $config->dropboxDirectory,
-        );
+            StorageType::Dropbox->value => static fn(): DropboxStorageService => DropboxStorageService::fromCredentials(
+                $config->dropboxAccessToken,
+                $config->dropboxDirectory,
+            ),
+        ]));
     }
 }

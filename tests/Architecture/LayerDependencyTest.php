@@ -6,7 +6,6 @@ namespace Tests\Architecture;
 
 use App\Infrastructure\Container;
 use App\Infrastructure\Http\HttpKernel;
-use App\Infrastructure\LazyStorageRegistry;
 use PHPat\Selector\Selector;
 use PHPat\Test\Builder\Rule;
 use PHPat\Test\PHPat;
@@ -46,7 +45,6 @@ final class LayerDependencyTest
                 Selector::inNamespace('App'),
                 Selector::implements('/^App\\\\Domain\\\\Interfaces\\\\/', true),
                 Selector::Not(Selector::inNamespace('App\Infrastructure\Adapters')),
-                Selector::Not(Selector::classname(LazyStorageRegistry::class)),
             ))
             ->shouldNotExist()
             ->because('L4: a class implementing a Domain interface lives only under Adapters/');
@@ -90,7 +88,6 @@ final class LayerDependencyTest
                 Selector::inNamespace('App\Infrastructure\Helpers'),
                 Selector::inNamespace('App\Infrastructure\Config'),
                 Selector::classname(Container::class),
-                Selector::classname(LazyStorageRegistry::class),
             )
             ->because('L4: entry points use Application services, not adapters, config or wiring');
     }
@@ -176,6 +173,7 @@ final class LayerDependencyTest
             ->canOnlyDependOn()
             ->classes(
                 Selector::inNamespace('App\Infrastructure\Config'),
+                Selector::inNamespace('Symfony\Component\DependencyInjection'),
                 Selector::isStandardClass(),
             )
             ->because('L4: Config is read once at startup and injected');
