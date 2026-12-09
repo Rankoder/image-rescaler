@@ -7,5 +7,9 @@ vendor
 **/*.local.md
 http/http-client.private.env.json
 storage
+var
+.phpunit.cache
 .phpunit.result.cache
 .php-cs-fixer.cache
+config/reference.php
+config/schema.json

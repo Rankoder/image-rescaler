@@ -1,7 +1,7 @@
 # Shared by every target: PHP with GD, Apache serving public/
 FROM php:8.5-apache AS base
 
-# Install GD, fileinfo and exif, keeping only the runtime libraries gd.so links against
+# Install GD and exif, keeping only the runtime libraries gd.so links against
 RUN set -eux; \
     savedAptMark="$(apt-mark showmanual)"; \
     apt-get update; \
@@ -12,7 +12,7 @@ RUN set -eux; \
         libwebp-dev \
     ; \
     docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp; \
-    docker-php-ext-install exif fileinfo gd; \
+    docker-php-ext-install exif gd; \
     apt-mark auto '.*' > /dev/null; \
     apt-mark manual $savedAptMark; \
     ldd "$(php -r 'echo ini_get("extension_dir");')/gd.so" \
@@ -96,13 +96,16 @@ RUN composer dump-autoload --no-dev --optimize
 # Production: application code and production dependencies only, running as www-data
 FROM base AS prod
 
+ENV APP_ENV=prod APP_DEBUG=0
+
 COPY --from=vendor /var/www/html/vendor ./vendor
+COPY config ./config
 COPY public ./public
 COPY src ./src
 COPY routes.php ./
 COPY bin/resize ./bin/
 
-RUN install -d -o www-data -g www-data storage storage/input
+RUN install -d -o www-data -g www-data storage storage/input var var/cache var/log
 # A new storage volume starts with the sample images; an existing one keeps its own content
 COPY --chown=www-data:www-data resources/images/ storage/input/
 

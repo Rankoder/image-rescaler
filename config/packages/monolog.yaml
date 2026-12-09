@@ -1,0 +1,20 @@
+monolog:
+    handlers:
+        stderr:
+            type: stream
+            path: 'php://stderr'
+            level: debug
+
+when@prod:
+    monolog:
+        handlers:
+            stderr:
+                type: stream
+                path: 'php://stderr'
+                level: info
+
+when@test:
+    monolog:
+        handlers:
+            stderr:
+                type: 'null'
