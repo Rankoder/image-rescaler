@@ -3,14 +3,17 @@
 
 declare(strict_types=1);
 
-use App\Infrastructure\Config\AppConfig;
-use App\Infrastructure\Container;
+use App\Infrastructure\Cli\ResizeCommand;
+use App\Infrastructure\Kernel;
 
 require __DIR__ . '/../vendor/autoload.php';
 
-$container = new Container(AppConfig::fromEnvironment(getenv(), dirname(__DIR__)));
+$kernel = Kernel::fromEnvironment();
+$kernel->boot();
+$command = $kernel->getContainer()->get(ResizeCommand::class);
+assert($command instanceof ResizeCommand);
 
 /** @var list<string> $arguments */
 $arguments = $_SERVER['argv'] ?? [];
 
-exit($container->resizeCommand()->run(getopt('f:w:h:s:o:') ?: [], STDOUT, STDERR, $arguments));
+exit($command->run(getopt('f:w:h:s:o:') ?: [], STDOUT, STDERR, $arguments));

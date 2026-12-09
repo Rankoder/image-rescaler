@@ -1,0 +1,155 @@
+parameters:
+    app.public_base_url: '%env(app_base_url:APP_PORT)%'
+    app.storage_dir: '%env(app_storage_dir:STORAGE_DIR)%'
+    app.input_dir: '%env(app_input_dir:INPUT_DIR)%'
+    app.dropbox_dir: '%env(app_dropbox_dir:DROPBOX_DIRECTORY)%'
+
+services:
+    _defaults:
+        autowire: true
+        autoconfigure: true
+
+    App\:
+        resource: '../src/'
+        exclude:
+            - '../src/Domain/'
+            - '../src/Application/Services/StoredImage.php'
+            - '../src/Application/Validation/ErrorCode.php'
+            - '../src/Application/Validation/Field.php'
+            - '../src/Application/Validation/ResizeInput.php'
+            - '../src/Application/Validation/ResizeRequest.php'
+            - '../src/Application/Validation/SourceFile.php'
+            - '../src/Application/Validation/ValidationError.php'
+            - '../src/Application/Validation/ValidationFailed.php'
+            - '../src/Infrastructure/Kernel.php'
+            - '../src/Infrastructure/Http/MultipartRequest.php'
+
+    Nyholm\Psr7\Factory\Psr17Factory: ~
+    Psr\Http\Message\ResponseFactoryInterface: '@Nyholm\Psr7\Factory\Psr17Factory'
+    Psr\Http\Message\StreamFactoryInterface: '@Nyholm\Psr7\Factory\Psr17Factory'
+
+    Intervention\Image\Drivers\Gd\Driver: ~
+    Intervention\Image\ImageManager:
+        arguments:
+            $driver: '@Intervention\Image\Drivers\Gd\Driver'
+
+    App\Infrastructure\Config\RuntimeEnvironment:
+        arguments:
+            $projectDir: '%kernel.project_dir%'
+
+    App\Infrastructure\Adapters\Filesystem\InputDirectory:
+        arguments:
+            $path: '%app.input_dir%'
+
+    App\Infrastructure\Adapters\Image\InterventionImageProcessor:
+        arguments:
+            $temporaryDirectory: '%app.temporary_directory%'
+
+    App\Infrastructure\Adapters\Storage\LocalStorageService:
+        arguments:
+            $directory: '%app.storage_dir%'
+            $publicBaseUrl: '%app.public_base_url%'
+
+    Aws\S3\S3Client:
+        arguments:
+            $args:
+                credentials:
+                    key: '%env(app_secret:AWS_ACCESS_KEY_ID)%'
+                    secret: '%env(app_secret:AWS_SECRET_ACCESS_KEY)%'
+                region: '%env(app_optional:AWS_REGION)%'
+                version: latest
+
+    App\Infrastructure\Adapters\Storage\S3StorageService:
+        arguments:
+            $bucket: '%env(app_optional:AWS_BUCKET_NAME)%'
+            $region: '%env(app_optional:AWS_REGION)%'
+
+    App\Infrastructure\Adapters\Storage\DropboxStorageService:
+        factory: [App\Infrastructure\Adapters\Storage\DropboxStorageService, fromCredentials]
+        arguments:
+            $accessToken: '%env(app_secret:DROPBOX_ACCESS_TOKEN)%'
+            $directory: '%app.dropbox_dir%'
+
+    App\Infrastructure\Adapters\Storage\LazyStorageRegistry:
+        arguments:
+            $storages: !service_locator
+                local: '@App\Infrastructure\Adapters\Storage\LocalStorageService'
+                s3: '@App\Infrastructure\Adapters\Storage\S3StorageService'
+                dropbox: '@App\Infrastructure\Adapters\Storage\DropboxStorageService'
+
+    App\Domain\Interfaces\ImageInspector: '@App\Infrastructure\Adapters\Image\LocalImageInspector'
+    App\Domain\Interfaces\ImageLibrary: '@App\Infrastructure\Adapters\Filesystem\InputDirectory'
+    App\Domain\Interfaces\ImageProcessor: '@App\Infrastructure\Adapters\Image\InterventionImageProcessor'
+    App\Domain\Interfaces\StorageRegistry: '@App\Infrastructure\Adapters\Storage\LazyStorageRegistry'
+
+    App\Infrastructure\Controllers\FileController:
+        arguments:
+            $storageDirectory: '%app.storage_dir%'
+
+    App\Infrastructure\Controllers\ImageController:
+        arguments:
+            $postMaxSize: '%app.post_max_size%'
+
+    App\Infrastructure\Controllers\ImagesController:
+        arguments:
+            $postMaxSize: '%app.post_max_size%'
+
+    App\Infrastructure\Http\HttpKernel:
+        public: true
+
+    App\Infrastructure\Cli\ResizeCommand:
+        public: true
+
+when@test:
+    services:
+        _defaults:
+            autowire: true
+            autoconfigure: true
+
+        Psr\Log\LoggerInterface:
+            class: Psr\Log\NullLogger
+            public: true
+
+        Nyholm\Psr7\Factory\Psr17Factory:
+            public: true
+
+        App\Infrastructure\Http\JsonResponses:
+            public: true
+
+        App\Application\Services\ResizeAndStoreImage:
+            public: true
+
+        App\Infrastructure\Controllers\FileController:
+            arguments:
+                $storageDirectory: '%app.storage_dir%'
+            public: true
+
+        App\Infrastructure\Adapters\Filesystem\InputDirectory:
+            arguments:
+                $path: '%app.input_dir%'
+            public: true
+
+        App\Domain\Interfaces\ImageLibrary:
+            alias: App\Infrastructure\Adapters\Filesystem\InputDirectory
+            public: true
+
+        App\Infrastructure\Adapters\Image\InterventionImageProcessor:
+            arguments:
+                $temporaryDirectory: '%app.temporary_directory%'
+            public: true
+
+        App\Domain\Interfaces\ImageProcessor:
+            alias: App\Infrastructure\Adapters\Image\InterventionImageProcessor
+            public: true
+
+        App\Infrastructure\Adapters\Storage\LazyStorageRegistry:
+            arguments:
+                $storages: !service_locator
+                    local: '@App\Infrastructure\Adapters\Storage\LocalStorageService'
+                    s3: '@App\Infrastructure\Adapters\Storage\S3StorageService'
+                    dropbox: '@App\Infrastructure\Adapters\Storage\DropboxStorageService'
+            public: true
+
+        App\Domain\Interfaces\StorageRegistry:
+            alias: App\Infrastructure\Adapters\Storage\LazyStorageRegistry
+            public: true
