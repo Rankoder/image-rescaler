@@ -36,6 +36,19 @@ final readonly class LocalImageInspector implements ImageInspector
             return null;
         }
 
-        return new ImageInfo($mimeType, $size[0], $size[1]);
+        [$width, $height] = $mimeType === 'image/jpeg' && $this->isRotatedQuarterTurn($path)
+            ? [$size[1], $size[0]]
+            : [$size[0], $size[1]];
+
+        return new ImageInfo($mimeType, $width, $height);
+    }
+
+    // Intervention Image auto-orients only JPEGs; PNG and WebP keep their stored pixel dimensions
+    private function isRotatedQuarterTurn(string $path): bool
+    {
+        $exif = @exif_read_data($path, 'IFD0');
+        $orientation = is_array($exif) ? ($exif['Orientation'] ?? null) : null;
+
+        return is_numeric($orientation) && in_array((int) $orientation, [5, 6, 7, 8], true);
     }
 }

@@ -93,7 +93,7 @@ All settings come from `.env`: Compose passes them to the container as environme
 | `AWS_BUCKET_NAME` | target bucket |
 | `DROPBOX_ACCESS_TOKEN` | Dropbox API token; the app needs the `files.content.write`, `files.metadata.read` and `sharing.write` scopes, the last one for the returned link |
 | `DROPBOX_DIRECTORY` | Dropbox folder the images go to, `/Aplikacje/image-rescaler` by default; must start with `/` |
-| `INPUT_DIR` | input directory inside the container (used by `GET /images`, `POST /images` and the CLI), `storage/input` when empty |
+| `INPUT_DIR` | input directory inside the container (used by `GET /images`, `POST /images` and the CLI); relative paths are resolved from the project root, `storage/input` when empty |
 
 The limits of the API (types, size, dimensions) are fixed by the contract, not by configuration. Only the variables of the storage you use need real values; missing or invalid Dropbox settings (`DROPBOX_ACCESS_TOKEN` or `DROPBOX_DIRECTORY`) fail only uploads to `dropbox` (`500` over HTTP, exit code `2` in the CLI, details in the log), not startup, `/health`, `local` or `s3`.
 
@@ -117,7 +117,7 @@ Tells whether the application is up; meant for container health checks and monit
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `file` | `file` or `image` | JPEG, PNG or WebP, at most 5 MB and 5000 × 5000 px; the type is read from the content and the extension must match it |
+| `file` | `file` or `image` | JPEG, PNG or WebP, at most 5 MB and 5000 × 5000 px (for JPEG, after EXIF orientation); the type is read from the content and the extension must match it |
 | `image` | `file` or `image` | name of an image in the input directory (see `GET /images`) instead of sending a file; the same rules apply |
 | `max_width` | yes | width of the frame, 40–5000 px |
 | `max_height` | yes | height of the frame, 40–5000 px |
@@ -171,7 +171,7 @@ curl -X POST http://localhost:8080/upload -F "image=landscape.jpg" -F "max_width
 
 ### `POST /images`
 
-Adds an image to the input directory. `file` follows the same rules as in `POST /upload`, without the frame; it is re-encoded in its own format to strip embedded metadata (EXIF/GPS). The optional `name` (letters, digits, `-` and `_`, up to 100 characters) sets its name, otherwise the file's own name reduced to those characters is used, and the extension comes from the type. The input directory holds at most 10 images (including the sample ones), returning `422` `limit_reached` when full. A name that is taken is `422` `already_exists`: nothing is replaced.
+Adds an image to the input directory. `file` follows the same rules as in `POST /upload`, without the frame; it is re-encoded in its own format (applying JPEG EXIF orientation) to strip embedded metadata (EXIF/GPS). The optional `name` (letters, digits, `-` and `_`, up to 100 characters) sets its name, otherwise the file's own name reduced to those characters is used, and the extension comes from the type. The input directory holds at most 10 images (including the sample ones), returning `422` `limit_reached` when full. A name that is taken is `422` `already_exists`: nothing is replaced.
 
 ```sh
 curl -X POST http://localhost:8080/images -F "file=@/path/to/photo.jpg" -F "name=holiday"
@@ -225,7 +225,7 @@ docker compose exec web composer check               # cs, phpstan and test in o
 
 The architecture rules are PHPStan rules from phpat, written as methods of one class in `tests/Architecture`, one rule per method, each stating its reason in `because()`. Calls to I/O functions (`file_put_contents`, `getenv`) and scripts without a class (`bin/resize`, `routes.php`) are out of their reach and stay with code review.
 
-The tests are in four suites, each run by its own Composer script: unit (`test:unit`) covers single classes; functional (`test:functional`) covers HTTP routing (`HttpKernel`) or a service with its external client mocked; integration (`test:integration`) covers parallel uploads, the image limit under a race, the largest PNG cropped in its own process, and the CLI, in a temporary directory without mocks (`bin/resize` is run with invalid options only, so the project's `storage/` stays untouched); contract (`test:contract`) sends one request per rule of `openapi.yaml` and checks every response against it. `tests/Architecture` holds the phpat rules above, which run inside PHPStan, not PHPUnit. `tests/Support` holds shared helpers, not tests. S3 and Dropbox have no integration tests, since they need real accounts.
+The tests are in four suites, each run by its own Composer script: unit (`test:unit`) covers single classes; functional (`test:functional`) covers HTTP routing (`HttpKernel`) or a service with its external client mocked; integration (`test:integration`) covers parallel uploads, the image limit under a race, the largest images processed in their own processes, and the CLI, in a temporary directory without mocks (`bin/resize` is run with invalid options only, so the project's `storage/` stays untouched); contract (`test:contract`) sends one request per rule of `openapi.yaml` and checks every response against it. `tests/Architecture` holds the phpat rules above, which run inside PHPStan, not PHPUnit. `tests/Support` holds shared helpers, not tests. S3 and Dropbox have no integration tests, since they need real accounts.
 
 Tests take their environment variables from `phpunit.xml`, not from `.env`, and run in random order, so they cannot lean on each other. PHPUnit prints the seed; `docker compose exec web vendor/bin/phpunit --random-seed <seed>` repeats that order.
 
@@ -243,7 +243,7 @@ src/
 public/index.php           HTTP entry point → routes.php → HttpKernel → controllers
 bin/resize                 CLI entry point
 openapi.yaml               API contract
-resources/images/          sample images, copied into storage/input on start
+resources/images/          sample images, copied into the input directory on start
 docker/entrypoint.sh       dev container start: dependencies, storage and input dirs, Apache
 docker/entrypoint-prod.sh  prod container start: partial cleanup, Apache
 docker/remove-partials.sh  removes orphaned partial files from storage on start

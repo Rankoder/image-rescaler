@@ -163,6 +163,22 @@ final class UploadContractTest extends TestCase
         $this->assertMatchesContract('post', '/upload', $response);
     }
 
+    public function testAppliesJpegExifOrientationBeforeFrameValidationAndOutput(): void
+    {
+        $response = $this->upload(
+            $this->files->jpegWithOrientation(300, 200, 6, 'rotated.jpg'),
+            'rotated.jpg',
+            ['max_width' => '200', 'max_height' => '300'],
+        );
+
+        $storedName = $this->outputName . '_v1.jpg';
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertMatchesContract('post', '/upload', $response);
+        $size = getimagesize($this->wiring->storedPath($storedName));
+        $this->assertNotFalse($size);
+        $this->assertSame([200, 300, IMAGETYPE_JPEG], [$size[0], $size[1], $size[2]]);
+    }
+
     /**
      * @return iterable<string, array{string, string}>
      */

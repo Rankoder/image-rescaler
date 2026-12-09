@@ -81,6 +81,21 @@ final class ImagesContractTest extends TestCase
         $this->assertStringNotContainsString('GPSLatitude', $bytes);
     }
 
+    public function testReencodesRotatedJpegToUprightDimensionsAndStripsExif(): void
+    {
+        $source = $this->files->jpegWithOrientation(300, 200, 6, 'rotated.jpg');
+        $response = $this->addImage($source, 'rotated.jpg', ['name' => 'upright']);
+
+        $this->assertMatchesContract('post', '/images', $response);
+        $this->assertSame(201, $response->getStatusCode());
+        $stored = $this->wiring->config()->inputDirectory . '/upright.jpg';
+        $this->assertFileExists($stored);
+        $size = getimagesize($stored);
+        $this->assertNotFalse($size);
+        $this->assertSame([200, 300, 'image/jpeg'], [$size[0], $size[1], $size['mime']]);
+        $this->assertStringNotContainsString("Exif\x00\x00", (string) file_get_contents($stored));
+    }
+
     public function testATakenNameIsRejectedAndTheImageIsKept(): void
     {
         $original = (string) file_get_contents($this->wiring->config()->inputDirectory . '/landscape.jpg');

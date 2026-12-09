@@ -26,11 +26,12 @@ final readonly class AppConfig
     public static function fromEnvironment(array $env, string $projectRoot): self
     {
         $value = static fn(string $name, string $default = ''): string => ($env[$name] ?? '') !== '' ? $env[$name] : $default;
+        $inputDir = $value('INPUT_DIR', 'storage/input');
 
         return new self(
             sprintf('http://%s:%s', $value('APP_HOST', 'localhost'), $value('APP_PORT', '8080')),
             $projectRoot . '/storage',
-            $value('INPUT_DIR', $projectRoot . '/storage/input'),
+            str_starts_with($inputDir, '/') ? $inputDir : $projectRoot . '/' . $inputDir,
             sys_get_temp_dir(),
             ini_parse_quantity((string) ini_get('post_max_size')),
             new AwsConfig(

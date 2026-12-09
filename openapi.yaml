@@ -2,7 +2,7 @@ openapi: 3.0.3
 
 info:
   title: Image Rescaler
-  version: 1.0.0
+  version: 0.2.0
   description: |
     Crops an image to fill the requested frame exactly, without enlarging it, and stores the
     result in local storage, Amazon S3 or Dropbox.
@@ -70,8 +70,9 @@ paths:
                   format: binary
                   description: |
                     JPEG, PNG or WebP, at most 5 MB (5 242 880 bytes) and 5000 × 5000 px, in no
-                    dimension smaller than the frame. The type is read from the content, and the
-                    file name's extension must match it (`.jpg` or `.jpeg` for JPEG).
+                    dimension smaller than the frame. For JPEG, dimensions apply after EXIF
+                    orientation. The type is read from the content, and the file name's extension
+                    must match it (`.jpg` or `.jpeg` for JPEG).
                     Give exactly one of `file` and `image`.
                 image:
                   type: string

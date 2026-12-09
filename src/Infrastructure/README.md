@@ -27,7 +27,7 @@ Both read `getenv()` once and pass it to `AppConfig::fromEnvironment()`; no clas
 | | `MultipartRequest` | reads a multipart form: fields, the file as a `SourceFile`, unreadable requests |
 | | `JsonResponses` | JSON responses in the shapes `openapi.yaml` defines (validation, malformed request, not found, method not allowed, server error) |
 | `Adapters/Filesystem/` | `InputDirectory` | `ImageLibrary` adapter; accepts only plain image names (`NameRule::isInputImage()`) inside the input directory and removes the temporary file in `addWithinLimit()` |
-| `Adapters/Image/` | `LocalImageInspector` | `ImageInspector` adapter: size, MIME type and dimensions from content |
+| `Adapters/Image/` | `LocalImageInspector` | `ImageInspector` adapter: size, MIME type and dimensions from content (after EXIF orientation for JPEG) |
 | | `InterventionImageProcessor` | `ImageProcessor` adapter (Intervention Image, GD driver); writes results to random temporary files, `reencode()` drops embedded metadata |
 | `Adapters/Storage/` | `AbstractStorageService` | `StorageServiceInterface` base: stores under the first free `_v<n>` name |
 | | `LocalStorageService`, `S3StorageService`, `DropboxStorageService` | the three storages of `StorageType` |
@@ -50,7 +50,7 @@ The HTTP contract (paths, fields, limits, error codes) is `openapi.yaml`.
 |---|---|---|
 | Unit | `tests/Unit/Infrastructure` (`Config`) | `docker compose exec web composer test:unit` |
 | Functional | `tests/Functional/Infrastructure` mirrors this module: `Adapters/` (filesystem, image, storage with mocked S3 and Dropbox clients), `Helpers/` (`ExclusiveCopy`), `ContainerTest`; `tests/Functional/RoutesTest.php` (`HttpKernel` and `routes.php` smoke test) | `docker compose exec web composer test:functional` |
-| Integration | `tests/Integration`: parallel uploads, the image limit under a race (`InputDirectory`), the largest PNG in its own process, `ResizeCommand`, `bin/resize` with invalid options, `RemovePartialsScriptTest` | `docker compose exec web composer test:integration` |
+| Integration | `tests/Integration`: parallel uploads, the image limit under a race (`InputDirectory`), the largest images in their own processes, `ResizeCommand`, `bin/resize` with invalid options, `RemovePartialsScriptTest` | `docker compose exec web composer test:integration` |
 | Contract | `tests/Contract`: responses of `/health`, `/upload`, `/images`, `/files` against `openapi.yaml` | `docker compose exec web composer test:contract` |
 
 - Helpers: `tests/Support`, shared by the suites (`TestFiles`, `Wiring`, and `AsUnprivilegedUser`, which runs an action as www-data when the tests run as root).

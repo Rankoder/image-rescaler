@@ -43,6 +43,13 @@ final class AppConfigTest extends TestCase
         $this->assertSame('/Aplikacje/image-rescaler', $config->dropboxDirectory);
     }
 
+    public function testResolvesRelativeInputDirectoryFromTheProjectRoot(): void
+    {
+        $config = AppConfig::fromEnvironment(['INPUT_DIR' => 'storage/input'], '/app');
+
+        $this->assertSame('/app/storage/input', $config->inputDirectory);
+    }
+
     /**
      * @return iterable<string, array{string, string}>
      */

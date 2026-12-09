@@ -10,4 +10,7 @@ require __DIR__ . '/../vendor/autoload.php';
 
 $container = new Container(AppConfig::fromEnvironment(getenv(), dirname(__DIR__)));
 
-exit($container->resizeCommand()->run(getopt('f:w:h:s:o:') ?: [], STDOUT, STDERR));
+/** @var list<string> $arguments */
+$arguments = $_SERVER['argv'] ?? [];
+
+exit($container->resizeCommand()->run(getopt('f:w:h:s:o:') ?: [], STDOUT, STDERR, $arguments));

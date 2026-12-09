@@ -1,7 +1,7 @@
 # Shared by every target: PHP with GD, Apache serving public/
 FROM php:8.5-apache AS base
 
-# Install GD and fileinfo, keeping only the runtime libraries gd.so links against
+# Install GD, fileinfo and exif, keeping only the runtime libraries gd.so links against
 RUN set -eux; \
     savedAptMark="$(apt-mark showmanual)"; \
     apt-get update; \
@@ -12,7 +12,7 @@ RUN set -eux; \
         libwebp-dev \
     ; \
     docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp; \
-    docker-php-ext-install gd fileinfo; \
+    docker-php-ext-install exif fileinfo gd; \
     apt-mark auto '.*' > /dev/null; \
     apt-mark manual $savedAptMark; \
     ldd "$(php -r 'echo ini_get("extension_dir");')/gd.so" \

@@ -1,8 +1,11 @@
 .git
 .idea
+.claude
+**/.DS_Store
 vendor
 .env
+**/*.local.md
+http/http-client.private.env.json
 storage
 .phpunit.result.cache
-*.pdf
 .php-cs-fixer.cache
