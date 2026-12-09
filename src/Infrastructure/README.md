@@ -27,7 +27,7 @@ Both read `getenv()` once and pass it to `AppConfig::fromEnvironment()`; no clas
 | | `MultipartRequest` | reads a multipart form: fields, the file as a `SourceFile`, unreadable requests |
 | | `JsonResponses` | JSON responses in the shapes `openapi.yaml` defines (validation, malformed request, not found, method not allowed, server error) |
 | `Adapters/Filesystem/` | `InputDirectory` | `ImageLibrary` adapter; accepts only plain image names (`NameRule::isInputImage()`) inside the input directory and removes the temporary file in `addWithinLimit()` |
-| `Adapters/Image/` | `LocalImageInspector` | `ImageInspector` adapter: size, MIME type and dimensions from content |
+| `Adapters/Image/` | `LocalImageInspector` | `ImageInspector` adapter: size, MIME type and dimensions from content (after EXIF orientation for JPEG) |
 | | `InterventionImageProcessor` | `ImageProcessor` adapter (Intervention Image, GD driver); writes results to random temporary files, `reencode()` drops embedded metadata |
 | `Adapters/Storage/` | `AbstractStorageService` | `StorageServiceInterface` base: stores under the first free `_v<n>` name |
 | | `LocalStorageService`, `S3StorageService`, `DropboxStorageService` | the three storages of `StorageType` |

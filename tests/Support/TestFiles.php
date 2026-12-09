@@ -44,12 +44,17 @@ final class TestFiles
      */
     public function jpegWithExif(int $width, int $height, string $name = 'exif.jpg'): string
     {
-        $path = $this->jpeg($width, $height, $name);
-        $raw = (string) file_get_contents($path);
-        $app1 = "\xFF\xE1" . pack('n', strlen(self::EXIF_PAYLOAD) + 2) . self::EXIF_PAYLOAD;
-        file_put_contents($path, substr($raw, 0, 2) . $app1 . substr($raw, 2));
+        return $this->injectJpegApp1($this->jpeg($width, $height, $name), self::EXIF_PAYLOAD);
+    }
 
-        return $path;
+    /**
+     * A valid JPEG with an EXIF IFD0 Orientation tag (0x0112) injected right after the SOI marker.
+     */
+    public function jpegWithOrientation(int $width, int $height, int $orientation, string $name = 'oriented.jpg'): string
+    {
+        $payload = "Exif\x00\x00II*\x00\x08\x00\x00\x00" . pack('vvvVvvV', 1, 0x0112, 3, 1, $orientation, 0, 0);
+
+        return $this->injectJpegApp1($this->jpeg($width, $height, $name), $payload);
     }
 
     public function png(int $width, int $height, string $name = 'image.png'): string
@@ -154,6 +159,15 @@ final class TestFiles
         }
 
         rmdir($path);
+    }
+
+    private function injectJpegApp1(string $path, string $payload): string
+    {
+        $raw = (string) file_get_contents($path);
+        $app1 = "\xFF\xE1" . pack('n', strlen($payload) + 2) . $payload;
+        file_put_contents($path, substr($raw, 0, 2) . $app1 . substr($raw, 2));
+
+        return $path;
     }
 
     private function path(string $name): string

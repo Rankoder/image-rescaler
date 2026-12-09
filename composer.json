@@ -34,6 +34,8 @@
     },
     "require": {
         "php": "^8.5",
+        "ext-exif": "*",
+        "ext-fileinfo": "*",
         "ext-gd": "*",
         "aws/aws-sdk-php": "^3.314",
         "intervention/image": "^4",

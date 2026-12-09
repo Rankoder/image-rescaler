@@ -117,7 +117,7 @@ Tells whether the application is up; meant for container health checks and monit
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `file` | `file` or `image` | JPEG, PNG or WebP, at most 5 MB and 5000 × 5000 px; the type is read from the content and the extension must match it |
+| `file` | `file` or `image` | JPEG, PNG or WebP, at most 5 MB and 5000 × 5000 px (for JPEG, after EXIF orientation); the type is read from the content and the extension must match it |
 | `image` | `file` or `image` | name of an image in the input directory (see `GET /images`) instead of sending a file; the same rules apply |
 | `max_width` | yes | width of the frame, 40–5000 px |
 | `max_height` | yes | height of the frame, 40–5000 px |
@@ -171,7 +171,7 @@ curl -X POST http://localhost:8080/upload -F "image=landscape.jpg" -F "max_width
 
 ### `POST /images`
 
-Adds an image to the input directory. `file` follows the same rules as in `POST /upload`, without the frame; it is re-encoded in its own format to strip embedded metadata (EXIF/GPS). The optional `name` (letters, digits, `-` and `_`, up to 100 characters) sets its name, otherwise the file's own name reduced to those characters is used, and the extension comes from the type. The input directory holds at most 10 images (including the sample ones), returning `422` `limit_reached` when full. A name that is taken is `422` `already_exists`: nothing is replaced.
+Adds an image to the input directory. `file` follows the same rules as in `POST /upload`, without the frame; it is re-encoded in its own format (applying JPEG EXIF orientation) to strip embedded metadata (EXIF/GPS). The optional `name` (letters, digits, `-` and `_`, up to 100 characters) sets its name, otherwise the file's own name reduced to those characters is used, and the extension comes from the type. The input directory holds at most 10 images (including the sample ones), returning `422` `limit_reached` when full. A name that is taken is `422` `already_exists`: nothing is replaced.
 
 ```sh
 curl -X POST http://localhost:8080/images -F "file=@/path/to/photo.jpg" -F "name=holiday"

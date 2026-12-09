@@ -34,6 +34,15 @@ final class LocalImageInspectorTest extends TestCase
         $this->assertEquals(new ImageInfo('image/webp', 30, 20), $this->inspector->inspect($this->files->webp(30, 20, 'image')));
     }
 
+    public function testSwapsDimensionsOnlyForQuarterTurnRotatedJpeg(): void
+    {
+        $this->assertEquals(new ImageInfo('image/jpeg', 20, 30), $this->inspector->inspect($this->files->jpegWithOrientation(30, 20, 6, 'rot6.jpg')));
+        $this->assertEquals(new ImageInfo('image/jpeg', 20, 30), $this->inspector->inspect($this->files->jpegWithOrientation(30, 20, 8, 'rot8.jpg')));
+        $this->assertEquals(new ImageInfo('image/jpeg', 30, 20), $this->inspector->inspect($this->files->jpegWithOrientation(30, 20, 1, 'rot1.jpg')));
+        $this->assertEquals(new ImageInfo('image/jpeg', 30, 20), $this->inspector->inspect($this->files->jpegWithExif(30, 20, 'gps.jpg')));
+        $this->assertEquals(new ImageInfo('image/webp', 30, 20), $this->inspector->inspect($this->files->webpWithExif(30, 20, 'exif.webp')));
+    }
+
     public function testAFileThatIsNotAnImageHasNoImageInfo(): void
     {
         $this->assertNull($this->inspector->inspect($this->files->withContent('<?php echo 1;', 'shell.jpg')));
