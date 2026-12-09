@@ -3,14 +3,22 @@
 
 declare(strict_types=1);
 
-use App\Infrastructure\Config\AppConfig;
-use App\Infrastructure\Container;
+use App\Infrastructure\Cli\ResizeCommand;
+use App\Infrastructure\Kernel;
 
 require __DIR__ . '/../vendor/autoload.php';
 
-$container = new Container(AppConfig::fromEnvironment(getenv(), dirname(__DIR__)));
+$rawEnv = $_ENV['APP_ENV'] ?? $_SERVER['APP_ENV'] ?? (getenv('APP_ENV') ?: null);
+$env = is_string($rawEnv) && $rawEnv !== '' ? $rawEnv : 'prod';
+$rawDebug = $_ENV['APP_DEBUG'] ?? $_SERVER['APP_DEBUG'] ?? (getenv('APP_DEBUG') !== false ? getenv('APP_DEBUG') : null);
+$debug = $rawDebug !== null ? filter_var($rawDebug, FILTER_VALIDATE_BOOL) : $env !== 'prod';
+
+$kernel = new Kernel($env, $debug);
+$kernel->boot();
+$command = $kernel->getContainer()->get(ResizeCommand::class);
+assert($command instanceof ResizeCommand);
 
 /** @var list<string> $arguments */
 $arguments = $_SERVER['argv'] ?? [];
 
-exit($container->resizeCommand()->run(getopt('f:w:h:s:o:') ?: [], STDOUT, STDERR, $arguments));
+exit($command->run(getopt('f:w:h:s:o:') ?: [], STDOUT, STDERR, $arguments));

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Architecture;
 
-use App\Infrastructure\Container;
 use App\Infrastructure\Http\HttpKernel;
+use App\Infrastructure\Kernel;
 use PHPat\Selector\Selector;
 use PHPat\Test\Builder\Rule;
 use PHPat\Test\PHPat;
@@ -87,7 +87,7 @@ final class LayerDependencyTest
                 Selector::inNamespace('App\Infrastructure\Adapters'),
                 Selector::inNamespace('App\Infrastructure\Helpers'),
                 Selector::inNamespace('App\Infrastructure\Config'),
-                Selector::classname(Container::class),
+                Selector::classname(Kernel::class),
             )
             ->because('L4: entry points use Application services, not adapters, config or wiring');
     }

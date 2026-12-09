@@ -4,14 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Functional;
 
-use App\Application\Services\InputImages;
-use App\Application\Validation\NameRule;
 use App\Domain\Enums\ImageAddOutcome;
 use App\Domain\Enums\ImageFormat;
 use App\Domain\Interfaces\ImageLibrary;
 use App\Domain\Interfaces\ImageProcessor;
 use App\Infrastructure\Controllers\FileController;
-use App\Infrastructure\Controllers\ImagesController;
 use App\Infrastructure\Http\HttpKernel;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -237,8 +234,8 @@ final class RoutesTest extends TestCase
      */
     private function failingKernel(string $route, Throwable $failure, SpyLogger $logger): HttpKernel
     {
-        $container = $this->wiring->container();
-        $factory = $container->httpFactory();
+        $factory = $this->wiring->httpFactory();
+        $responses = $this->wiring->jsonResponses();
         $throwingResponseFactory = new class ($failure) implements ResponseFactoryInterface {
             public function __construct(private Throwable $failure) {}
 
@@ -283,19 +280,16 @@ final class RoutesTest extends TestCase
 
         return match ($route) {
             'GET /images' => $this->wiring->httpKernel(
-                imagesController: new ImagesController(
-                    new InputImages($failingLibrary, $container->imageFileRules(), new NameRule(), $failingProcessor),
-                    $container->jsonResponses(),
-                    $this->wiring->config()->postMaxSize,
-                ),
+                imageLibrary: $failingLibrary,
+                imageProcessor: $failingProcessor,
                 logger: $logger,
             ),
             'GET /files/{name}', 'HEAD /files/{name}' => $this->wiring->httpKernel(
                 fileController: new FileController(
-                    $this->wiring->config()->storageDirectory,
+                    $this->wiring->storageDirectory(),
                     $throwingResponseFactory,
                     $factory,
-                    $container->jsonResponses(),
+                    $responses,
                 ),
                 logger: $logger,
             ),

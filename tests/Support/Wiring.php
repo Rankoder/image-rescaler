@@ -5,35 +5,30 @@ declare(strict_types=1);
 namespace Tests\Support;
 
 use App\Application\Services\ResizeAndStoreImage;
-use App\Application\Validation\NameRule;
-use App\Application\Validation\ResizeRequestValidator;
+use App\Domain\Interfaces\ImageLibrary;
 use App\Domain\Interfaces\ImageProcessor;
 use App\Domain\Interfaces\StorageRegistry;
-use App\Infrastructure\Config\AppConfig;
-use App\Infrastructure\Container;
+use App\Infrastructure\Adapters\Filesystem\InputDirectory;
+use App\Infrastructure\Adapters\Image\InterventionImageProcessor;
+use App\Infrastructure\Adapters\Storage\LazyStorageRegistry;
 use App\Infrastructure\Controllers\FileController;
-use App\Infrastructure\Controllers\HealthController;
-use App\Infrastructure\Controllers\ImageController;
-use App\Infrastructure\Controllers\ImagesController;
 use App\Infrastructure\Http\HttpKernel;
+use App\Infrastructure\Http\JsonResponses;
+use App\Infrastructure\Kernel;
+use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Log\LoggerInterface;
-use Psr\Log\NullLogger;
 use RuntimeException;
+use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /**
- * The application's own Container for one test: its storage and input directories live inside the given directory,
- * and a way to swap the outside world for mocks.
+ * Boots the Symfony Kernel in the test environment for one directory, with optional service overrides before retrieval.
  */
-final class Wiring
+final readonly class Wiring
 {
-    private readonly AppConfig $config;
-    private readonly Container $container;
-
-    private function __construct(string $root)
-    {
-        $this->config = AppConfig::fromEnvironment(['INPUT_DIR' => $root . '/storage/input'] + getenv(), $root);
-        $this->container = new Container($this->config);
-    }
+    private function __construct(
+        private string $storageDirectory,
+        private string $inputDirectory,
+    ) {}
 
     public static function forDirectory(string $root): self
     {
@@ -42,22 +37,22 @@ final class Wiring
             throw new RuntimeException('Cannot create ' . $input);
         }
 
-        return new self($root);
+        return new self($root . '/storage', $input);
     }
 
-    public function config(): AppConfig
+    public function storageDirectory(): string
     {
-        return $this->config;
+        return $this->storageDirectory;
     }
 
-    public function container(): Container
+    public function inputDirectory(): string
     {
-        return $this->container;
+        return $this->inputDirectory;
     }
 
     public function storedPath(string $name): string
     {
-        return $this->config->storageDirectory . '/' . $name;
+        return $this->storageDirectory . '/' . $name;
     }
 
     /**
@@ -65,46 +60,103 @@ final class Wiring
      */
     public function storedMatching(string $prefix): array
     {
-        return glob($this->config->storageDirectory . '/' . $prefix . '*') ?: [];
+        return glob($this->storageDirectory . '/' . $prefix . '*') ?: [];
+    }
+
+    public function postMaxSize(): int
+    {
+        $value = $this->bootContainer()->getParameter('app.post_max_size');
+        assert(is_int($value));
+
+        return $value;
+    }
+
+    public function httpFactory(): Psr17Factory
+    {
+        $factory = $this->bootContainer()->get(Psr17Factory::class);
+        assert($factory instanceof Psr17Factory);
+
+        return $factory;
+    }
+
+    public function jsonResponses(): JsonResponses
+    {
+        $responses = $this->bootContainer()->get(JsonResponses::class);
+        assert($responses instanceof JsonResponses);
+
+        return $responses;
+    }
+
+    public function imageLibrary(): ImageLibrary
+    {
+        $library = $this->bootContainer()->get(ImageLibrary::class);
+        assert($library instanceof ImageLibrary);
+
+        return $library;
     }
 
     public function httpKernel(
-        ?HealthController $healthController = null,
-        ?ImageController $imageController = null,
-        ?ImagesController $imagesController = null,
+        ?StorageRegistry $storages = null,
+        ?ImageLibrary $imageLibrary = null,
+        ?ImageProcessor $imageProcessor = null,
         ?FileController $fileController = null,
-        LoggerInterface $logger = new NullLogger(),
+        ?LoggerInterface $logger = null,
     ): HttpKernel {
-        return new HttpKernel(
-            $healthController ?? $this->container->healthController(),
-            $imageController ?? $this->container->imageController(),
-            $imagesController ?? $this->container->imagesController(),
-            $fileController ?? $this->container->fileController(),
-            $this->container->jsonResponses(),
-            $this->container->httpFactory(),
-            $logger,
-        );
+        $kernel = $this->bootContainer(
+            storages: $storages,
+            imageLibrary: $imageLibrary,
+            imageProcessor: $imageProcessor,
+            fileController: $fileController,
+            logger: $logger,
+        )->get(HttpKernel::class);
+        assert($kernel instanceof HttpKernel);
+
+        return $kernel;
     }
 
     public function resizeAndStoreImage(
         ?ImageProcessor $processor = null,
         ?StorageRegistry $storages = null,
     ): ResizeAndStoreImage {
-        return new ResizeAndStoreImage(
-            new ResizeRequestValidator($this->container->imageFileRules(), new NameRule(), $this->container->inputDirectory()),
-            new NameRule(),
-            $processor ?? $this->container->imageProcessor(),
-            $storages ?? $this->container->storageRegistry(),
-        );
+        $service = $this->bootContainer(
+            storages: $storages,
+            imageProcessor: $processor,
+        )->get(ResizeAndStoreImage::class);
+        assert($service instanceof ResizeAndStoreImage);
+
+        return $service;
     }
 
-    public function imageController(
-        ?ResizeAndStoreImage $resizeAndStoreImage = null,
-    ): ImageController {
-        return new ImageController(
-            $resizeAndStoreImage ?? $this->resizeAndStoreImage(),
-            $this->container->jsonResponses(),
-            $this->config->postMaxSize,
-        );
+    private function bootContainer(
+        ?StorageRegistry $storages = null,
+        ?ImageLibrary $imageLibrary = null,
+        ?ImageProcessor $imageProcessor = null,
+        ?FileController $fileController = null,
+        ?LoggerInterface $logger = null,
+    ): ContainerInterface {
+        $_ENV['STORAGE_DIR'] = $_SERVER['STORAGE_DIR'] = $this->storageDirectory;
+        $_ENV['INPUT_DIR'] = $_SERVER['INPUT_DIR'] = $this->inputDirectory;
+
+        $kernel = new Kernel('test', false);
+        $kernel->boot();
+        $container = $kernel->getContainer();
+
+        if ($storages !== null) {
+            $container->set(LazyStorageRegistry::class, $storages);
+        }
+        if ($imageLibrary !== null) {
+            $container->set(InputDirectory::class, $imageLibrary);
+        }
+        if ($imageProcessor !== null) {
+            $container->set(InterventionImageProcessor::class, $imageProcessor);
+        }
+        if ($fileController !== null) {
+            $container->set(FileController::class, $fileController);
+        }
+        if ($logger !== null) {
+            $container->set(LoggerInterface::class, $logger);
+        }
+
+        return $container;
     }
 }
