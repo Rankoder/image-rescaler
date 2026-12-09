@@ -2,7 +2,7 @@ openapi: 3.0.3
 
 info:
   title: Image Rescaler
-  version: 1.0.0
+  version: 0.2.0
   description: |
     Crops an image to fill the requested frame exactly, without enlarging it, and stores the
     result in local storage, Amazon S3 or Dropbox.
