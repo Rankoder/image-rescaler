@@ -17,6 +17,7 @@ final readonly class ResizeCommand
     public const int EXIT_INVALID = 1;
     public const int EXIT_FAILURE = 2;
     public const string USAGE = 'Usage: bin/resize -f <file in the input directory> -w <max_width> -h <max_height> [-s <service>] [-o <output_filename>]';
+    private const array OPTIONS = ['f', 'w', 'h', 's', 'o'];
 
     public function __construct(
         private ResizeAndStoreImage $resizeAndStoreImage,
@@ -27,9 +28,20 @@ final readonly class ResizeCommand
      * @param array<string, mixed> $options as returned by getopt('f:w:h:s:o:')
      * @param resource $output
      * @param resource $errorOutput
+     * @param list<string> $argv
      */
-    public function run(array $options, $output, $errorOutput): int
+    public function run(array $options, $output, $errorOutput, array $argv = []): int
     {
+        $argumentErrors = $this->argumentErrors($options, $argv);
+        if ($argumentErrors !== []) {
+            foreach ($argumentErrors as $error) {
+                fwrite($errorOutput, $error . "\n");
+            }
+            fwrite($errorOutput, self::USAGE . "\n");
+
+            return self::EXIT_INVALID;
+        }
+
         $option = static fn(string $name): ?string => is_string($options[$name] ?? null) ? $options[$name] : null;
 
         try {
@@ -59,6 +71,77 @@ final readonly class ResizeCommand
         fwrite($output, sprintf("Stored %s\n", $stored->path));
 
         return self::EXIT_SUCCESS;
+    }
+
+    /**
+     * getopt() silently drops unknown options, trailing flags without values and tokens after a positional argument,
+     * so raw $argv is scanned to surface them.
+     *
+     * @param array<string, mixed> $options
+     * @param list<string> $argv
+     * @return list<string>
+     */
+    private function argumentErrors(array $options, array $argv): array
+    {
+        if ($argv === []) {
+            return $this->parsedOptionErrors($options);
+        }
+
+        $errors = [];
+        $seen = [];
+        $count = count($argv);
+
+        for ($i = 1; $i < $count; $i++) {
+            $token = $argv[$i];
+            if (str_starts_with($token, '--')) {
+                $errors[] = sprintf('%s: Unknown option.', $token);
+                continue;
+            }
+            if (!str_starts_with($token, '-') || $token === '-') {
+                $errors[] = sprintf('%s: Unexpected argument.', $token);
+                continue;
+            }
+
+            $short = $token[1];
+            $flag = '-' . $short;
+            if (!in_array($short, self::OPTIONS, true)) {
+                $errors[] = sprintf('%s: Unknown option.', $flag);
+                continue;
+            }
+
+            $seen[$short] = ($seen[$short] ?? 0) + 1;
+            if ($seen[$short] === 2) {
+                $errors[] = sprintf('%s: Option cannot be given more than once.', $flag);
+            }
+            if (strlen($token) === 2) {
+                if ($i + 1 >= $count) {
+                    $errors[] = sprintf('%s: Option requires a value.', $flag);
+                } else {
+                    $i++;
+                }
+            }
+        }
+
+        return $errors;
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     * @return list<string>
+     */
+    private function parsedOptionErrors(array $options): array
+    {
+        $errors = [];
+        foreach ($options as $name => $value) {
+            $flag = '-' . (string) $name;
+            if (!in_array((string) $name, self::OPTIONS, true)) {
+                $errors[] = sprintf('%s: Unknown option.', $flag);
+            } elseif (!is_string($value)) {
+                $errors[] = sprintf('%s: Option cannot be given more than once.', $flag);
+            }
+        }
+
+        return $errors;
     }
 
     private function option(?Field $field): string
