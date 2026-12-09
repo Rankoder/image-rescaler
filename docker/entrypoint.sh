@@ -3,10 +3,11 @@ set -e
 
 composer install --no-interaction
 
-mkdir -p storage/input
+input_dir="${INPUT_DIR:-storage/input}"
+mkdir -p storage "$input_dir"
 remove-partials.sh storage
 # The sample images; -n keeps an image the user replaced or added under the same name
-cp -n resources/images/* storage/input/
-chown www-data:www-data storage storage/input storage/input/*
+cp -n resources/images/* "$input_dir"/
+chown www-data:www-data storage "$input_dir" "$input_dir"/*
 
 exec docker-php-entrypoint "$@"
