@@ -4,10 +4,6 @@
          bootstrap="vendor/autoload.php"
          colors="true"
          executionOrder="random"
-         stopOnFailure="false"
-         stopOnError="false"
-         stopOnIncomplete="false"
-         stopOnSkipped="false"
          failOnAllIssues="true"
          displayDetailsOnAllIssues="true">
     <testsuites>
@@ -34,13 +30,17 @@
 
     <!-- The whole environment the tests see; force="true" overrides the container's .env, so no test sets variables itself -->
     <php>
-        <env name="APP_ENV" value="testing" force="true"/>
+        <env name="APP_ENV" value="test" force="true"/>
+        <env name="APP_DEBUG" value="0" force="true"/>
         <env name="APP_HOST" value="localhost" force="true"/>
         <env name="APP_PORT" value="8080" force="true"/>
+        <env name="INPUT_DIR" value="" force="true"/>
+        <env name="STORAGE_DIR" value="" force="true"/>
         <env name="AWS_ACCESS_KEY_ID" value="test-access-key-id" force="true"/>
         <env name="AWS_SECRET_ACCESS_KEY" value="test-secret-access-key" force="true"/>
         <env name="AWS_REGION" value="eu-central-1" force="true"/>
         <env name="AWS_BUCKET_NAME" value="test-bucket" force="true"/>
         <env name="DROPBOX_ACCESS_TOKEN" value="test-dropbox-token" force="true"/>
+        <env name="DROPBOX_DIRECTORY" value="" force="true"/>
     </php>
 </phpunit>

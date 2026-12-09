@@ -42,10 +42,17 @@
         "kunalvarma05/dropbox-php-sdk": "^0.4.2",
         "nyholm/psr7": "^1.8",
         "nyholm/psr7-server": "^1.0",
-        "psr/log": "^3.0"
+        "psr/http-factory": "^1.1",
+        "psr/http-message": "^2.0",
+        "psr/log": "^3.0",
+        "symfony/framework-bundle": "^8.2",
+        "symfony/monolog-bundle": "^4.1",
+        "symfony/yaml": "^8.2"
     },
     "require-dev": {
+        "ext-posix": "*",
         "friendsofphp/php-cs-fixer": "^3.95",
+        "guzzlehttp/psr7": "^2.13",
         "league/openapi-psr7-validator": "^0.24.0",
         "phpat/phpat": "^0.12.5",
         "phpstan/phpstan": "^2.3",
