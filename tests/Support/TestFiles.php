@@ -50,9 +50,12 @@ final class TestFiles
     /**
      * A valid JPEG with an EXIF IFD0 Orientation tag (0x0112) injected right after the SOI marker.
      */
-    public function jpegWithOrientation(int $width, int $height, int $orientation, string $name = 'oriented.jpg'): string
+    public function jpegWithOrientation(int $width, int $height, int|string $orientation, string $name = 'oriented.jpg'): string
     {
-        $payload = "Exif\x00\x00II*\x00\x08\x00\x00\x00" . pack('vvvVvvV', 1, 0x0112, 3, 1, $orientation, 0, 0);
+        $entry = is_int($orientation)
+            ? pack('vvVvv', 0x0112, 3, 1, $orientation, 0)
+            : pack('vvV', 0x0112, 2, strlen($orientation) + 1) . str_pad($orientation . "\x00", 4, "\x00");
+        $payload = "Exif\x00\x00II*\x00\x08\x00\x00\x00" . pack('v', 1) . $entry . pack('V', 0);
 
         return $this->injectJpegApp1($this->jpeg($width, $height, $name), $payload);
     }

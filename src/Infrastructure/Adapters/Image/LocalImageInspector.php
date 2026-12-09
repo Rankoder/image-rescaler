@@ -49,6 +49,6 @@ final readonly class LocalImageInspector implements ImageInspector
         $exif = @exif_read_data($path, 'IFD0');
         $orientation = is_array($exif) ? ($exif['Orientation'] ?? null) : null;
 
-        return in_array($orientation, [5, 6, 7, 8], true);
+        return is_numeric($orientation) && in_array((int) $orientation, [5, 6, 7, 8], true);
     }
 }
