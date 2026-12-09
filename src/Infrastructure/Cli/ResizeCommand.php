@@ -7,6 +7,7 @@ namespace App\Infrastructure\Cli;
 use App\Application\Services\ResizeAndStoreImage;
 use App\Application\Validation\Field;
 use App\Application\Validation\ResizeInput;
+use App\Application\Validation\ValidationError;
 use App\Application\Validation\ValidationFailed;
 use Psr\Log\LoggerInterface;
 use Throwable;
@@ -32,7 +33,7 @@ final readonly class ResizeCommand
      */
     public function run(array $options, $output, $errorOutput, array $argv = []): int
     {
-        $argumentErrors = $this->argumentErrors($options, $argv);
+        $argumentErrors = $this->argumentErrors($argv);
         if ($argumentErrors !== []) {
             return $this->writeInvalid($errorOutput, $argumentErrors);
         }
@@ -52,7 +53,7 @@ final readonly class ResizeCommand
             return $this->writeInvalid(
                 $errorOutput,
                 array_map(
-                    fn($error): string => sprintf('%s: %s', $this->option($error->field), $error->message),
+                    fn(ValidationError $error): string => sprintf('%s: %s', $this->option($error->field), $error->message),
                     $failure->errors,
                 ),
             );
@@ -73,16 +74,11 @@ final readonly class ResizeCommand
      * getopt() silently drops unknown options, trailing flags without values and tokens after a positional argument,
      * so raw $argv is scanned to surface them.
      *
-     * @param array<string, mixed> $options
      * @param list<string> $argv
      * @return list<string>
      */
-    private function argumentErrors(array $options, array $argv): array
+    private function argumentErrors(array $argv): array
     {
-        if ($argv === []) {
-            return $this->parsedOptionErrors($options);
-        }
-
         $errors = [];
         $seen = [];
         $count = count($argv);
@@ -115,25 +111,6 @@ final readonly class ResizeCommand
                 } else {
                     $i++;
                 }
-            }
-        }
-
-        return $errors;
-    }
-
-    /**
-     * @param array<string, mixed> $options
-     * @return list<string>
-     */
-    private function parsedOptionErrors(array $options): array
-    {
-        $errors = [];
-        foreach ($options as $name => $value) {
-            $flag = '-' . (string) $name;
-            if (!in_array((string) $name, self::OPTIONS, true)) {
-                $errors[] = sprintf('%s: Unknown option.', $flag);
-            } elseif (!is_string($value)) {
-                $errors[] = sprintf('%s: Option cannot be given more than once.', $flag);
             }
         }
 
