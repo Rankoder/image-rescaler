@@ -64,9 +64,7 @@ APP_PORT=8090
 COMPOSE_PROJECT_NAME=image-rescaler-copy2
 ```
 
-Without the project name, two copies in directories with the same name would share containers and replace each other. With these two lines `docker compose up --build -d` in that copy serves `http://localhost:8090`, and `docker compose exec web …` there runs in its own container.
-
-`compose.prod.yaml` names its project `image-rescaler-prod`, but only when `.env` has no `COMPOSE_PROJECT_NAME`; with it, the production setup takes the name from `.env` like the development one. So every copy that runs the production image needs its own `COMPOSE_PROJECT_NAME` and its own `APP_PORT`; copies without the variable, or with the same value, collide even on different ports. For the same reason the production and development setups of one copy share a project name, and `docker compose -f compose.prod.yaml up` replaces that copy's development container.
+Without a project name in `.env`, the development setup uses the repository directory name as its Compose project and `compose.prod.yaml` uses `image-rescaler-prod`, so the production container can run alongside development on a separate `APP_PORT` without replacing it. When `# COMPOSE_PROJECT_NAME` is uncommented in a copy's `.env`, both `compose.yaml` and `compose.prod.yaml` use that name, isolating that copy from others while letting its `prod` container replace its own `dev` container. With both `APP_PORT` and `COMPOSE_PROJECT_NAME` set, `docker compose up --build -d` in that copy serves `http://localhost:8090`, and `docker compose exec web …` there runs in its own container.
 
 The `curl` examples in this README assume the default port `8080`; with another `APP_PORT`, replace the port in the URL.
 
@@ -83,19 +81,21 @@ It publishes the same host port as the development container, `APP_PORT` from `.
 
 ## Configuration
 
-All settings come from `.env`: Compose passes them to the container as environment variables, and the application reads them once at startup (`AppConfig`). Tests take theirs from `phpunit.xml`.
+All settings come from `.env`: Compose passes them to the container as environment variables, and the DI container resolves them at runtime (reading optional `*_FILE` secrets via `RuntimeEnvironment`). Tests take theirs from `phpunit.xml`.
 
 | Variable | Description |
 |----------|-------------|
-| `APP_PORT` | host port of the development container, `8080` by default |
-| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | S3 credentials |
+| `APP_PORT` | host port of the container, `8080` by default |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | S3 credentials (or point `AWS_ACCESS_KEY_ID_FILE`, `AWS_SECRET_ACCESS_KEY_FILE` at non-empty secret files) |
 | `AWS_REGION` | S3 region, e.g. `eu-central-1` |
 | `AWS_BUCKET_NAME` | target bucket |
-| `DROPBOX_ACCESS_TOKEN` | Dropbox API token; the app needs the `files.content.write`, `files.metadata.read` and `sharing.write` scopes, the last one for the returned link |
-| `DROPBOX_DIRECTORY` | Dropbox folder the images go to, `/Aplikacje/image-rescaler` by default; must start with `/` |
+| `DROPBOX_ACCESS_TOKEN` | Dropbox API token (or `DROPBOX_ACCESS_TOKEN_FILE`); the app needs the `files.content.write`, `files.metadata.read` and `sharing.write` scopes, the last one for the returned link |
+| `DROPBOX_DIRECTORY` | Dropbox folder the images go to, `/Apps/image-rescaler` by default; must start with `/` |
 | `INPUT_DIR` | input directory inside the container (used by `GET /images`, `POST /images` and the CLI); relative paths are resolved from the project root, `storage/input` when empty |
 
-The limits of the API (types, size, dimensions) are fixed by the contract, not by configuration. Only the variables of the storage you use need real values; missing or invalid Dropbox settings (`DROPBOX_ACCESS_TOKEN` or `DROPBOX_DIRECTORY`) fail only uploads to `dropbox` (`500` over HTTP, exit code `2` in the CLI, details in the log), not startup, `/health`, `local` or `s3`.
+For each secret (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `DROPBOX_ACCESS_TOKEN`), a non-empty `<NAME>_FILE` variable takes precedence over the plain variable, trims trailing `\r\n`, and fails if the file is unreadable or empty.
+
+The limits of the API (types, size, dimensions) are fixed by the contract, not by configuration. Only the variables of the storage you use need real values; S3 and Dropbox adapters are built lazily on demand, so missing or invalid S3 or Dropbox settings fail only uploads to that storage (`500` over HTTP, exit code `2` in the CLI, details in the log), not startup, `/health` or `local`.
 
 ## API
 
@@ -225,7 +225,7 @@ docker compose exec web composer check               # cs, phpstan and test in o
 
 The architecture rules are PHPStan rules from phpat, written as methods of one class in `tests/Architecture`, one rule per method, each stating its reason in `because()`. Calls to I/O functions (`file_put_contents`, `getenv`) and scripts without a class (`bin/resize`, `routes.php`) are out of their reach and stay with code review.
 
-The tests are in four suites, each run by its own Composer script: unit (`test:unit`) covers single classes; functional (`test:functional`) covers HTTP routing (`HttpKernel`) or a service with its external client mocked; integration (`test:integration`) covers parallel uploads, the image limit under a race, the largest images processed in their own processes, and the CLI, in a temporary directory without mocks (`bin/resize` is run with invalid options only, so the project's `storage/` stays untouched); contract (`test:contract`) sends one request per rule of `openapi.yaml` and checks every response against it. `tests/Architecture` holds the phpat rules above, which run inside PHPStan, not PHPUnit. `tests/Support` holds shared helpers, not tests. S3 and Dropbox have no integration tests, since they need real accounts.
+The tests are in four suites, each run by its own Composer script: unit (`test:unit`) covers single classes; functional (`test:functional`) covers HTTP routing (`HttpKernel`), container/env resolution (`ContainerTest`) or a service with its external client mocked; integration (`test:integration`) covers parallel uploads, the image limit under a race, the largest images processed in their own processes, the CLI (`bin/resize` with invalid options only, so the project's `storage/` stays untouched) and `docker/remove-partials.sh`, in a temporary directory without mocks; contract (`test:contract`) sends one request per rule of `openapi.yaml` and checks every response against it. `tests/Architecture` holds the phpat rules above, which run inside PHPStan, not PHPUnit. `tests/Support` holds shared helpers, not tests. S3 and Dropbox have no integration tests, since they need real accounts.
 
 Tests take their environment variables from `phpunit.xml`, not from `.env`, and run in random order, so they cannot lean on each other. PHPUnit prints the seed; `docker compose exec web vendor/bin/phpunit --random-seed <seed>` repeats that order.
 
@@ -238,8 +238,9 @@ CI runs `composer check` and the production image health check on every push.
 ```
 src/
 ├── Domain/                enums, value objects and interfaces (ports)
-├── Application/           the resize use case and its validation
-└── Infrastructure/        container, config, HTTP controllers, CLI, adapters and helpers (see its README)
+├── Application/           the resize and input-library (`InputImages`) use cases and validation
+└── Infrastructure/        Symfony kernel, config, HTTP controllers, CLI, adapters and helpers (see its README)
+config/                    Symfony bundles, Monolog and DI service definitions
 public/index.php           HTTP entry point → routes.php → HttpKernel → controllers
 bin/resize                 CLI entry point
 openapi.yaml               API contract

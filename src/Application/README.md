@@ -33,7 +33,7 @@ The limits these classes check and the error codes they return are part of the H
 - Uses Domain: the ports `ImageInspector`, `ImageLibrary`, `ImageProcessor`, `StorageRegistry`, the value objects and the enums.
 - Holds the use cases: it validates and processes, and reaches files, network and environment only through Domain ports. The rules are in `tests/Architecture/LayerDependencyTest.php` (phpat, run by PHPStan).
 - Calls to I/O functions are outside the rules' reach and stay with code review.
-- Used by: Infrastructure (controllers, `ResizeCommand`, `Container`, `InputDirectory`, and `MultipartRequest`, which builds `SourceFile` and `ValidationError`).
+- Used by: Infrastructure (controllers, `ResizeCommand`, `Kernel`, `HttpKernel`, `JsonResponses`, `InputDirectory`, and `MultipartRequest`, which builds `SourceFile` and `ValidationError`).
 
 ## How to test
 
