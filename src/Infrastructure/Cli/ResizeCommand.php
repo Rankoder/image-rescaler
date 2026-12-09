@@ -34,12 +34,7 @@ final readonly class ResizeCommand
     {
         $argumentErrors = $this->argumentErrors($options, $argv);
         if ($argumentErrors !== []) {
-            foreach ($argumentErrors as $error) {
-                fwrite($errorOutput, $error . "\n");
-            }
-            fwrite($errorOutput, self::USAGE . "\n");
-
-            return self::EXIT_INVALID;
+            return $this->writeInvalid($errorOutput, $argumentErrors);
         }
 
         $option = static fn(string $name): ?string => is_string($options[$name] ?? null) ? $options[$name] : null;
@@ -54,12 +49,13 @@ final readonly class ResizeCommand
                 $option('f'),
             ));
         } catch (ValidationFailed $failure) {
-            foreach ($failure->errors as $error) {
-                fwrite($errorOutput, sprintf("%s: %s\n", $this->option($error->field), $error->message));
-            }
-            fwrite($errorOutput, self::USAGE . "\n");
-
-            return self::EXIT_INVALID;
+            return $this->writeInvalid(
+                $errorOutput,
+                array_map(
+                    fn($error): string => sprintf('%s: %s', $this->option($error->field), $error->message),
+                    $failure->errors,
+                ),
+            );
         } catch (Throwable $failure) {
             // Write the error line before logging: in the CLI SAPI error_log() also writes to stderr
             fwrite($errorOutput, "Error: The image could not be processed or stored.\n");
@@ -142,6 +138,20 @@ final readonly class ResizeCommand
         }
 
         return $errors;
+    }
+
+    /**
+     * @param resource $errorOutput
+     * @param list<string> $lines
+     */
+    private function writeInvalid($errorOutput, array $lines): int
+    {
+        foreach ($lines as $line) {
+            fwrite($errorOutput, $line . "\n");
+        }
+        fwrite($errorOutput, self::USAGE . "\n");
+
+        return self::EXIT_INVALID;
     }
 
     private function option(?Field $field): string
