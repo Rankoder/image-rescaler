@@ -7,7 +7,9 @@
          stopOnFailure="false"
          stopOnError="false"
          stopOnIncomplete="false"
-         stopOnSkipped="false">
+         stopOnSkipped="false"
+         failOnAllIssues="true"
+         displayDetailsOnAllIssues="true">
     <testsuites>
         <testsuite name="Unit Tests">
             <directory>tests/Unit</directory>
@@ -18,7 +20,17 @@
         <testsuite name="Integration Tests">
             <directory>tests/Integration</directory>
         </testsuite>
+        <testsuite name="Contract Tests">
+            <directory>tests/Contract</directory>
+        </testsuite>
     </testsuites>
+
+    <!-- Four deprecations of implicit nullable parameters come from kunalvarma05/dropbox-php-sdk 0.4.2 (0.5.0 has the same signatures); they are accepted until the SDK is updated. Deprecations raised by src/ and tests/ still fail. -->
+    <source ignoreIndirectDeprecations="true">
+        <include>
+            <directory>src</directory>
+        </include>
+    </source>
 
     <!-- The whole environment the tests see; force="true" overrides the container's .env, so no test sets variables itself -->
     <php>
@@ -30,9 +42,5 @@
         <env name="AWS_REGION" value="eu-central-1" force="true"/>
         <env name="AWS_BUCKET_NAME" value="test-bucket" force="true"/>
         <env name="DROPBOX_ACCESS_TOKEN" value="test-dropbox-token" force="true"/>
-        <env name="ALLOWED_IMAGE_TYPES" value="image/jpeg,image/png,image/jpg" force="true"/>
-        <env name="MAX_FILE_SIZE" value="5242880" force="true"/>
-        <env name="MAX_IMAGE_WIDTH" value="5000" force="true"/>
-        <env name="MAX_IMAGE_HEIGHT" value="5000" force="true"/>
     </php>
 </phpunit>

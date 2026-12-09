@@ -6,17 +6,25 @@ Before you start: the container must be running (`docker compose up -d`).
 
 ## Environments
 
-`http/http-client.env.json` defines where the requests go:
+`http/http-client.env.json` defines the `dev` environment pointing at `http://localhost:8080`, the default `APP_PORT`.
 
-| Environment | `baseUrl` | Use for |
-|-------------|-----------|---------|
-| `dev` | `http://localhost:8080` | this copy of the project |
-| `review` | `http://localhost:8081` | a second copy next to it, see "A second copy next to this one" in the README |
+If your copy runs on another port (e.g. `8090`), override `baseUrl` in `http/http-client.private.env.json` (gitignored) instead of editing the shared file:
+
+```json
+{
+  "dev": {
+    "baseUrl": "http://localhost:8090"
+  }
+}
+```
+
+Values in `http/http-client.private.env.json` take precedence over `http/http-client.env.json`. See "A second copy next to this one" in the README for running multiple copies side by side.
 
 ## Running the requests
 
 1. Open `http/api.http`.
-2. In the toolbar at the top of the editor, open the environment selector (it shows **No Environment** at first) and choose `dev` or `review`.
+2. In the toolbar at the top of the editor, open the environment selector (it shows **No Environment** at first) and choose `dev`.
+   For a run configuration, set it in **Run → Edit Configurations → All in api → Environment** instead.
 3. Run one request: click the green arrow in the gutter next to its `###` line.
    Run all of them: click the double arrow (**Run All Requests in File**) in the same toolbar.
 4. The **Services** tool window opens with the response. Its **Tests** tab shows whether each check passed.
@@ -26,9 +34,13 @@ Before you start: the container must be running (`docker compose up -d`).
 | Request | Expected |
 |---------|----------|
 | Health check | `200`, `{"status":"ok"}` |
-| Upload the test image | `200`, the image from `tests/fixtures/` stored as `http_client_test_v<n>.jpg` in `storage/` |
-| Upload a file type that is not allowed | an error naming the type (`txt`); the status is not checked, since it is still `500` |
-| Upload without the required fields | `400` with an error |
-| Unknown route | `404` with `{"status":"error","message":"Not found"}` |
+| Upload a sample image to local storage | `200`, `landscape.jpg` from `resources/images/` cropped to 100 × 100 and stored as `http_client_test_v<n>.jpg` in `storage/` |
+| Upload a file type that is not allowed | `422`, error `unsupported_type` for `file` |
+| Upload without the required fields | `422`, error `required` for `file`, `max_width` and `max_height` at once |
+| Upload without multipart | `400`, error `malformed_request` |
+| List the images in the input directory | `200`, the sample images among them |
+| Crop a sample image from the input directory | `200`, `landscape.jpg` cropped to 200 × 150 and stored as `http_client_sample_v<n>.jpg` |
+| Add a sample image to the input directory | `201` with `http_client_added.jpg` on the first run, `422` `already_exists` after that |
+| Unknown route | `404`, error `not_found` |
 
-Each run of the upload request adds another file to `storage/`; remove them with `rm storage/http_client_test_v*.jpg`.
+Each run of the upload requests adds another file to `storage/`; remove them with `rm storage/http_client_*_v*.*`, and the added image with `rm storage/input/http_client_added.jpg`.

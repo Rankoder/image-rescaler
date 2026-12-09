@@ -1,0 +1,359 @@
+openapi: 3.0.3
+
+info:
+  title: Image Rescaler
+  version: 0.2.0
+  description: |
+    Crops an image to fill the requested frame exactly, without enlarging it, and stores the
+    result in local storage, Amazon S3 or Dropbox.
+
+    Any path or method not matched by the routes below returns `404` (`not_found`). Any HTTP
+    method other than `GET`, `POST` and `HEAD` returns `405` (`method_not_allowed`) with
+    `Allow: GET, POST, HEAD`.
+
+servers:
+  - url: http://localhost:8080
+
+paths:
+  /health:
+    get:
+      summary: Tells whether the application is up
+      responses:
+        '200':
+          description: The application is up
+          headers:
+            Cache-Control:
+              description: Health responses are never cached
+              required: true
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                additionalProperties: false
+                properties:
+                  status:
+                    type: string
+                    enum: [ok]
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          description: Unexpected server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+
+  /upload:
+    post:
+      summary: Crops an image to the frame and stores it
+      description: |
+        The image is scaled down until it covers the frame `max_width` × `max_height`, then the
+        overflow is cut off evenly on both sides, so the result has exactly the frame's size.
+        The source is never enlarged: an image smaller than the frame in either dimension is
+        rejected. The result keeps the source format.
+
+        All field errors are reported at once.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [max_width, max_height]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: |
+                    JPEG, PNG or WebP, at most 5 MB (5 242 880 bytes) and 5000 × 5000 px, in no
+                    dimension smaller than the frame. For JPEG, dimensions apply after EXIF
+                    orientation. The type is read from the content, and the file name's extension
+                    must match it (`.jpg` or `.jpeg` for JPEG).
+                    Give exactly one of `file` and `image`.
+                image:
+                  type: string
+                  pattern: '^[A-Za-z0-9_-]{1,100}\.(jpg|jpeg|png|webp)$'
+                  description: |
+                    Name of an image in the input directory, as `GET /images` lists it, instead of
+                    sending a file. The same rules apply as for `file`. A name that does not match
+                    the pattern or leads outside the input directory (`../`, an absolute path, a
+                    symlink pointing outside) is answered like a missing image: `422` with
+                    `not_found` for `image`.
+                max_width:
+                  type: integer
+                  minimum: 40
+                  maximum: 5000
+                  description: Width of the frame in px
+                max_height:
+                  type: integer
+                  minimum: 40
+                  maximum: 5000
+                  description: Height of the frame in px
+                service:
+                  type: string
+                  enum: [local, s3, dropbox]
+                  default: local
+                output_filename:
+                  type: string
+                  pattern: '^[A-Za-z0-9_-]{1,100}$'
+                  description: |
+                    Name of the stored file without extension. A `_v<n>` suffix keeps names
+                    unique (`_v1`, `_v2`, …), so nothing is overwritten.
+      responses:
+        '200':
+          description: The image is stored
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        '400':
+          description: The request is not `multipart/form-data`, or its file was only partly uploaded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '422':
+          description: One or more fields are missing or invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+        '500':
+          description: |
+            Processing or storage failed. The message is always the same; the details (exception,
+            bucket, paths) go to the server log only.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+
+  /images:
+    get:
+      summary: Lists the images in the input directory
+      description: The sample images shipped with the app and the ones added with `POST /images`.
+      responses:
+        '200':
+          description: Names, sorted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [images]
+                additionalProperties: false
+                properties:
+                  images:
+                    type: array
+                    items:
+                      type: string
+                    example: [landscape.jpg, portrait.png, square.webp]
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          description: Listing failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+    post:
+      summary: Adds an image to the input directory
+      description: |
+        The file follows the same rules as in `POST /upload`, except the frame. It is re-encoded in its own
+        format to strip embedded metadata and stored under `name` (or the file's own name, reduced to safe
+        characters) with the extension of its type; an existing image is never replaced. The input directory
+        holds at most 10 images (including the sample ones).
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                name:
+                  type: string
+                  pattern: '^[A-Za-z0-9_-]{1,100}$'
+                  description: Name without extension
+      responses:
+        '201':
+          description: The image is added
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, name]
+                additionalProperties: false
+                properties:
+                  status:
+                    type: string
+                    enum: [success]
+                  name:
+                    type: string
+                    example: holiday.jpg
+        '400':
+          description: The request is not `multipart/form-data`, or its file was only partly uploaded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '422':
+          description: The file or the name is invalid, or the name is taken
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+        '500':
+          description: Storing failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+
+  /files/{name}:
+    get:
+      summary: Serves an image stored with the local service
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9_-]{1,200}\.(jpg|png|webp)$'
+      responses:
+        '200':
+          description: The stored image
+          content:
+            image/jpeg:
+              schema: {type: string, format: binary}
+            image/png:
+              schema: {type: string, format: binary}
+            image/webp:
+              schema: {type: string, format: binary}
+        '404':
+          description: No such file, or a name that is not a plain stored file name
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          description: Serving failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+
+components:
+  responses:
+    MethodNotAllowed:
+      description: The HTTP method is not `GET`, `POST` or `HEAD`
+      headers:
+        Allow:
+          description: The HTTP methods the server accepts
+          required: true
+          schema:
+            type: string
+            enum: ['GET, POST, HEAD']
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ValidationError'
+
+  schemas:
+    Success:
+      type: object
+      required: [status, path, url]
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum: [success]
+        path:
+          type: string
+          example: thumbnail_v1.jpg
+        url:
+          type: string
+          example: http://localhost:8080/files/thumbnail_v1.jpg
+
+    ValidationError:
+      type: object
+      required: [status, errors]
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum: [error]
+        errors:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/Error'
+
+    Error:
+      type: object
+      required: [field, code, message]
+      additionalProperties: false
+      properties:
+        field:
+          type: string
+          nullable: true
+          enum: [file, image, name, max_width, max_height, service, output_filename, null]
+          description: The field the error is about; `null` for an error of the whole request
+        code:
+          type: string
+          enum:
+            - malformed_request
+            - required
+            - empty
+            - too_large
+            - unsupported_type
+            - extension_mismatch
+            - dimensions_too_large
+            - smaller_than_frame
+            - not_integer
+            - out_of_range
+            - invalid_characters
+            - too_long
+            - unsupported
+            - not_found
+            - method_not_allowed
+            - conflicts_with_file
+            - already_exists
+            - limit_reached
+            - server_error
+          description: |
+            - `malformed_request`: the request is not `multipart/form-data`, or its file was only partly uploaded (400, `field` is `null`)
+            - `required`: the field is missing
+            - `empty`: the file has no content
+            - `too_large`: the file is over 5 MB
+            - `unsupported_type`: the content is not JPEG, PNG or WebP
+            - `extension_mismatch`: the file name's extension does not match the content
+            - `dimensions_too_large`: the image is over 5000 px in a dimension
+            - `smaller_than_frame`: the image is smaller than the frame in a dimension
+            - `not_integer`: `max_width` or `max_height` is not a whole number
+            - `out_of_range`: `max_width` or `max_height` is outside 40–5000
+            - `invalid_characters`: `output_filename` or `name` holds other characters than letters, digits, `-` and `_`
+            - `too_long`: `output_filename` or `name` is over 100 characters
+            - `unsupported`: `service` is not `local`, `s3` or `dropbox`
+            - `not_found` for `image`: `image` names no image in the input directory (422, `field` is `image`)
+            - `not_found`: the requested route or file does not exist (404, `field` is `null`)
+            - `method_not_allowed`: the HTTP method is not `GET`, `POST` or `HEAD` (405, `field` is `null`)
+            - `conflicts_with_file`: both `file` and `image` are given
+            - `already_exists`: an image of that `name` is in the input directory already
+            - `limit_reached`: the input directory already holds 10 images (`field` is `null`)
+            - `server_error`: processing or storage failed (500, `field` is `null`)
+            - `required` for `file` in `POST /upload`: neither `file` nor `image` is given
+        message:
+          type: string
+          example: The image must be at least 200 × 150 px to fill the frame.

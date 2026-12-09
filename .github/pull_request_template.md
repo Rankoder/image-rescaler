@@ -1,16 +1,15 @@
 ## Summary
 
-<!-- What changes and why. Mention files only where it helps. Nothing outside this branch's scope. -->
+<!-- What changes and why. Mention files only where it helps. -->
 
 ## How to test
 
-<!-- Copy-paste commands from `git switch` to the expected output, so a reviewer can check without digging. Screenshots only for UI changes; for the API, curl with its response. -->
-
-```sh
-git switch <branch>
-docker compose up --build -d
-```
+<!-- Setup as in README.md (Quick start, A second copy next to this one), then only the commands specific to this change, with the expected output. Screenshots only for UI changes; for the API, curl with its response. -->
 
 ## Verified
 
-<!-- Fresh clone of the branch, `docker compose build --no-cache`, tests, anything else that was run, with results. -->
+<!-- `composer check` and CI with their results, plus anything else that was run, with results. -->
+
+## Not verified
+
+<!-- What this change should have checked and did not, and why. "Nothing" if everything was. -->

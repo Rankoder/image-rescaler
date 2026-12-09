@@ -17,9 +17,8 @@ services:
       - AWS_REGION=${AWS_REGION}
       - AWS_BUCKET_NAME=${AWS_BUCKET_NAME}
       - DROPBOX_ACCESS_TOKEN=${DROPBOX_ACCESS_TOKEN}
-      - ALLOWED_IMAGE_TYPES=${ALLOWED_IMAGE_TYPES}
-      - MAX_FILE_SIZE=${MAX_FILE_SIZE}
-      - MAX_IMAGE_WIDTH=${MAX_IMAGE_WIDTH}
-      - MAX_IMAGE_HEIGHT=${MAX_IMAGE_HEIGHT}
+      - DROPBOX_DIRECTORY=${DROPBOX_DIRECTORY:-}
+      # Input directory inside the container (API and CLI); relative paths are resolved from the project root, empty means storage/input
+      - INPUT_DIR=${INPUT_DIR:-}
       # LocalStorageService builds the returned url from it
       - APP_PORT=${APP_PORT:-8080}

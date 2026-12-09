@@ -19,13 +19,26 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.5'
-          extensions: gd
+          extensions: exif, fileinfo, gd
           tools: composer:v2
           coverage: none
 
       - run: composer install --no-interaction --no-progress
 
-      # The app loads .env on start; the example file is enough for tests
+      # Tests take their environment from phpunit.xml; no .env file is needed
+      - run: composer check
+
+  prod-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # compose.prod.yaml passes the settings from .env (env_file); the example file is enough to start
       - run: cp .env-example .env
 
-      - run: composer check
+      - run: docker compose -f compose.prod.yaml up --build -d --wait --wait-timeout 120
+
+      - run: curl --fail --silent http://localhost:8080/health
+
+      - if: failure()
+        run: docker compose -f compose.prod.yaml logs web

@@ -8,15 +8,15 @@ GET {{baseUrl}}/health
     });
 %}
 
-### Upload the test image to local storage
+### Upload a sample image to local storage
 POST {{baseUrl}}/upload
 Content-Type: multipart/form-data; boundary=boundary
 
 --boundary
-Content-Disposition: form-data; name="file"; filename="test_image.jpg"
+Content-Disposition: form-data; name="file"; filename="landscape.jpg"
 Content-Type: image/jpeg
 
-< ../tests/fixtures/test_image.jpg
+< ../resources/images/landscape.jpg
 --boundary
 Content-Disposition: form-data; name="max_width"
 
@@ -63,19 +63,103 @@ Content-Disposition: form-data; name="max_height"
 --boundary--
 
 > {%
-    client.test("error naming the file type", () => {
+    client.test("422 with unsupported_type for the file", () => {
+        client.assert(response.status === 422);
         client.assert(response.body.status === "error");
-        client.assert(response.body.message.startsWith("Invalid image file type: txt"));
+        client.assert(response.body.errors[0].field === "file");
+        client.assert(response.body.errors[0].code === "unsupported_type");
     });
 %}
 
 ### Upload without the required fields
 POST {{baseUrl}}/upload
+Content-Type: multipart/form-data; boundary=boundary
+
+--boundary
+Content-Disposition: form-data; name="service"
+
+local
+--boundary--
 
 > {%
-    client.test("400 with an error", () => {
+    client.test("422 with every missing field at once", () => {
+        client.assert(response.status === 422);
+        const codes = response.body.errors.map(error => error.field + ":" + error.code);
+        client.assert(codes.join(",") === "file:required,max_width:required,max_height:required");
+    });
+%}
+
+### Upload without multipart
+# The same 400 comes for an upload that was cut short; a client cannot send one on purpose, so only this case is sent.
+POST {{baseUrl}}/upload
+
+> {%
+    client.test("400 with malformed_request", () => {
         client.assert(response.status === 400);
-        client.assert(response.body.status === "error");
+        client.assert(response.body.errors[0].code === "malformed_request");
+    });
+%}
+
+### List the images in the input directory
+GET {{baseUrl}}/images
+
+> {%
+    client.test("200 with the sample images", () => {
+        client.assert(response.status === 200);
+        client.assert(response.body.images.includes("landscape.jpg"));
+    });
+%}
+
+### Crop a sample image from the input directory
+POST {{baseUrl}}/upload
+Content-Type: multipart/form-data; boundary=boundary
+
+--boundary
+Content-Disposition: form-data; name="image"
+
+landscape.jpg
+--boundary
+Content-Disposition: form-data; name="max_width"
+
+200
+--boundary
+Content-Disposition: form-data; name="max_height"
+
+150
+--boundary
+Content-Disposition: form-data; name="output_filename"
+
+http_client_sample
+--boundary--
+
+> {%
+    client.test("200 with the stored path", () => {
+        client.assert(response.status === 200);
+        client.assert(response.body.path.startsWith("http_client_sample_v"));
+    });
+%}
+
+### Add a sample image to the input directory
+POST {{baseUrl}}/images
+Content-Type: multipart/form-data; boundary=boundary
+
+--boundary
+Content-Disposition: form-data; name="file"; filename="landscape.jpg"
+Content-Type: image/jpeg
+
+< ../resources/images/landscape.jpg
+--boundary
+Content-Disposition: form-data; name="name"
+
+http_client_added
+--boundary--
+
+> {%
+    client.test("201 on the first run, 422 already_exists on the next ones", () => {
+        client.assert(response.status === 201 || response.status === 422);
+        if (response.status === 422) {
+            client.assert(response.body.errors[0].code === "already_exists");
+        }
     });
 %}
 
@@ -83,8 +167,10 @@ POST {{baseUrl}}/upload
 GET {{baseUrl}}/nope
 
 > {%
-    client.test("404 with a JSON error", () => {
+    client.test("404 with not_found", () => {
         client.assert(response.status === 404);
-        client.assert(response.body.message === "Not found");
+        client.assert(response.body.status === "error");
+        client.assert(response.body.errors[0].field === null);
+        client.assert(response.body.errors[0].code === "not_found");
     });
 %}

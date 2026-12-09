@@ -15,6 +15,7 @@
         "test:unit": "phpunit --testsuite 'Unit Tests'",
         "test:functional": "phpunit --testsuite 'Functional Tests'",
         "test:integration": "phpunit --testsuite 'Integration Tests'",
+        "test:contract": "phpunit --testsuite 'Contract Tests'",
         "phpstan": "phpstan analyse --no-progress",
         "cs": "php-cs-fixer check",
         "cs:fix": "php-cs-fixer fix",
@@ -25,6 +26,7 @@
         "test:unit": "Run unit tests",
         "test:functional": "Run functional tests",
         "test:integration": "Run integration tests",
+        "test:contract": "Run contract tests: responses against openapi.yaml",
         "phpstan": "Run static analysis",
         "cs": "Check code style without changing files",
         "cs:fix": "Fix code style",
@@ -32,20 +34,22 @@
     },
     "require": {
         "php": "^8.5",
+        "ext-exif": "*",
+        "ext-fileinfo": "*",
         "ext-gd": "*",
         "aws/aws-sdk-php": "^3.314",
-        "bramus/router": "^1.6",
         "intervention/image": "^4",
         "kunalvarma05/dropbox-php-sdk": "^0.4.2",
         "nyholm/psr7": "^1.8",
         "nyholm/psr7-server": "^1.0",
-        "vlucas/phpdotenv": "^5.6"
+        "psr/log": "^3.0"
     },
     "require-dev": {
         "friendsofphp/php-cs-fixer": "^3.95",
-        "mockery/mockery": "^1.6",
+        "league/openapi-psr7-validator": "^0.24.0",
+        "phpat/phpat": "^0.12.5",
         "phpstan/phpstan": "^2.3",
-        "phpunit/phpunit": "^12.0"
+        "phpunit/phpunit": "^13.5"
     },
     "config": {
         "sort-packages": true
