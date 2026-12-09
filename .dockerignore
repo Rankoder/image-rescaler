@@ -1,10 +1,10 @@
 .git
 .idea
 .claude
-.DS_Store
+**/.DS_Store
 vendor
 .env
-*.local.md
+**/*.local.md
 http/http-client.private.env.json
 storage
 .phpunit.result.cache
