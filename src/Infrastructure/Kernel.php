@@ -4,7 +4,17 @@ declare(strict_types=1);
 
 namespace App\Infrastructure;
 
+use App\Application\Services\ResizeAndStoreImage;
+use App\Domain\Interfaces\ImageLibrary;
+use App\Domain\Interfaces\ImageProcessor;
+use App\Domain\Interfaces\StorageRegistry;
+use App\Infrastructure\Controllers\FileController;
+use App\Infrastructure\Http\JsonResponses;
+use Aws\S3\S3Client;
+use Nyholm\Psr7\Factory\Psr17Factory;
+use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Kernel\MicroKernelTrait;
+use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\HttpKernel\Kernel as BaseKernel;
 
@@ -14,12 +24,14 @@ final class Kernel extends BaseKernel
 
     public static function fromEnvironment(): self
     {
-        $rawEnv = $_ENV['APP_ENV'] ?? $_SERVER['APP_ENV'] ?? (getenv('APP_ENV') ?: null);
-        $env = is_string($rawEnv) && $rawEnv !== '' ? $rawEnv : 'prod';
-        $rawDebug = $_ENV['APP_DEBUG'] ?? $_SERVER['APP_DEBUG'] ?? (getenv('APP_DEBUG') !== false ? getenv('APP_DEBUG') : null);
-        $debug = $rawDebug !== null ? filter_var($rawDebug, FILTER_VALIDATE_BOOL) : $env !== 'prod';
+        $env = self::env('APP_ENV');
+        $env = $env !== null && $env !== '' ? $env : 'prod';
+        $debug = self::env('APP_DEBUG');
 
-        return new self($env, $debug);
+        return new self(
+            $env,
+            $debug !== null ? filter_var($debug, FILTER_VALIDATE_BOOL) : $env !== 'prod',
+        );
     }
 
     public function getProjectDir(): string
@@ -31,5 +43,41 @@ final class Kernel extends BaseKernel
     {
         $container->setParameter('app.post_max_size', ini_parse_quantity((string) ini_get('post_max_size')));
         $container->setParameter('app.temporary_directory', sys_get_temp_dir());
+
+        if ($this->environment === 'test') {
+            $container->addCompilerPass(new class implements CompilerPassInterface {
+                public function process(ContainerBuilder $container): void
+                {
+                    foreach ([
+                        ResizeAndStoreImage::class,
+                        FileController::class,
+                        JsonResponses::class,
+                        Psr17Factory::class,
+                        S3Client::class,
+                        ImageLibrary::class,
+                        ImageProcessor::class,
+                        StorageRegistry::class,
+                        LoggerInterface::class,
+                    ] as $id) {
+                        while ($container->hasAlias($id)) {
+                            $alias = $container->getAlias($id);
+                            $alias->setPublic(true);
+                            $id = (string) $alias;
+                        }
+
+                        if ($container->hasDefinition($id)) {
+                            $container->getDefinition($id)->setPublic(true);
+                        }
+                    }
+                }
+            });
+        }
+    }
+
+    private static function env(string $name): ?string
+    {
+        $value = $_ENV[$name] ?? $_SERVER[$name] ?? getenv($name);
+
+        return is_string($value) ? $value : null;
     }
 }

@@ -8,13 +8,11 @@ use App\Application\Services\ResizeAndStoreImage;
 use App\Domain\Interfaces\ImageLibrary;
 use App\Domain\Interfaces\ImageProcessor;
 use App\Domain\Interfaces\StorageRegistry;
-use App\Infrastructure\Adapters\Filesystem\InputDirectory;
-use App\Infrastructure\Adapters\Image\InterventionImageProcessor;
-use App\Infrastructure\Adapters\Storage\LazyStorageRegistry;
 use App\Infrastructure\Controllers\FileController;
 use App\Infrastructure\Http\HttpKernel;
 use App\Infrastructure\Http\JsonResponses;
 use App\Infrastructure\Kernel;
+use Closure;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
@@ -65,34 +63,42 @@ final readonly class Wiring
 
     public function postMaxSize(): int
     {
-        $value = $this->bootContainer()->getParameter('app.post_max_size');
-        assert(is_int($value));
+        return $this->withContainer([], static function (ContainerInterface $container): int {
+            $value = $container->getParameter('app.post_max_size');
+            assert(is_int($value));
 
-        return $value;
+            return $value;
+        });
     }
 
     public function httpFactory(): Psr17Factory
     {
-        $factory = $this->bootContainer()->get(Psr17Factory::class);
-        assert($factory instanceof Psr17Factory);
+        return $this->withContainer([], static function (ContainerInterface $container): Psr17Factory {
+            $factory = $container->get(Psr17Factory::class);
+            assert($factory instanceof Psr17Factory);
 
-        return $factory;
+            return $factory;
+        });
     }
 
     public function jsonResponses(): JsonResponses
     {
-        $responses = $this->bootContainer()->get(JsonResponses::class);
-        assert($responses instanceof JsonResponses);
+        return $this->withContainer([], static function (ContainerInterface $container): JsonResponses {
+            $responses = $container->get(JsonResponses::class);
+            assert($responses instanceof JsonResponses);
 
-        return $responses;
+            return $responses;
+        });
     }
 
     public function imageLibrary(): ImageLibrary
     {
-        $library = $this->bootContainer()->get(ImageLibrary::class);
-        assert($library instanceof ImageLibrary);
+        return $this->withContainer([], static function (ContainerInterface $container): ImageLibrary {
+            $library = $container->get(ImageLibrary::class);
+            assert($library instanceof ImageLibrary);
 
-        return $library;
+            return $library;
+        });
     }
 
     public function httpKernel(
@@ -102,61 +108,73 @@ final readonly class Wiring
         ?FileController $fileController = null,
         ?LoggerInterface $logger = null,
     ): HttpKernel {
-        $kernel = $this->bootContainer(
-            storages: $storages,
-            imageLibrary: $imageLibrary,
-            imageProcessor: $imageProcessor,
-            fileController: $fileController,
-            logger: $logger,
-        )->get(HttpKernel::class);
-        assert($kernel instanceof HttpKernel);
+        $overrides = [
+            StorageRegistry::class => $storages,
+            ImageLibrary::class => $imageLibrary,
+            ImageProcessor::class => $imageProcessor,
+            FileController::class => $fileController,
+            LoggerInterface::class => $logger,
+        ];
 
-        return $kernel;
+        return $this->withContainer($overrides, static function (ContainerInterface $container): HttpKernel {
+            $kernel = $container->get(HttpKernel::class);
+            assert($kernel instanceof HttpKernel);
+
+            return $kernel;
+        });
     }
 
     public function resizeAndStoreImage(
         ?ImageProcessor $processor = null,
         ?StorageRegistry $storages = null,
     ): ResizeAndStoreImage {
-        $service = $this->bootContainer(
-            storages: $storages,
-            imageProcessor: $processor,
-        )->get(ResizeAndStoreImage::class);
-        assert($service instanceof ResizeAndStoreImage);
+        $overrides = [
+            StorageRegistry::class => $storages,
+            ImageProcessor::class => $processor,
+        ];
 
-        return $service;
+        return $this->withContainer($overrides, static function (ContainerInterface $container): ResizeAndStoreImage {
+            $service = $container->get(ResizeAndStoreImage::class);
+            assert($service instanceof ResizeAndStoreImage);
+
+            return $service;
+        });
     }
 
-    private function bootContainer(
-        ?StorageRegistry $storages = null,
-        ?ImageLibrary $imageLibrary = null,
-        ?ImageProcessor $imageProcessor = null,
-        ?FileController $fileController = null,
-        ?LoggerInterface $logger = null,
-    ): ContainerInterface {
+    /**
+     * @template T
+     * @param array<string, ?object> $overrides
+     * @param Closure(ContainerInterface): T $resolve
+     * @return T
+     */
+    private function withContainer(array $overrides, Closure $resolve): mixed
+    {
+        $previousEnv = $_ENV;
+        $previousServer = $_SERVER;
         $_ENV['STORAGE_DIR'] = $_SERVER['STORAGE_DIR'] = $this->storageDirectory;
         $_ENV['INPUT_DIR'] = $_SERVER['INPUT_DIR'] = $this->inputDirectory;
 
-        $kernel = new Kernel('test', false);
-        $kernel->boot();
-        $container = $kernel->getContainer();
+        try {
+            $kernel = new Kernel('test', true);
+            $kernel->boot();
+            $container = $kernel->getContainer()->get('test.service_container');
+            assert($container instanceof ContainerInterface);
 
-        if ($storages !== null) {
-            $container->set(LazyStorageRegistry::class, $storages);
-        }
-        if ($imageLibrary !== null) {
-            $container->set(InputDirectory::class, $imageLibrary);
-        }
-        if ($imageProcessor !== null) {
-            $container->set(InterventionImageProcessor::class, $imageProcessor);
-        }
-        if ($fileController !== null) {
-            $container->set(FileController::class, $fileController);
-        }
-        if ($logger !== null) {
-            $container->set(LoggerInterface::class, $logger);
-        }
+            // Warm envCache with this test's directories before finally restores global $_ENV/$_SERVER,
+            // because lazy storage/library services may be instantiated later during handle().
+            $container->getParameter('app.storage_dir');
+            $container->getParameter('app.input_dir');
 
-        return $container;
+            foreach ($overrides as $id => $service) {
+                if ($service !== null) {
+                    $container->set($id, $service);
+                }
+            }
+
+            return $resolve($container);
+        } finally {
+            $_ENV = $previousEnv;
+            $_SERVER = $previousServer;
+        }
     }
 }

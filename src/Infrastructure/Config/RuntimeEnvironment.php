@@ -51,11 +51,7 @@ final readonly class RuntimeEnvironment implements EnvVarProcessorInterface
             return $this->read($getEnv, $name);
         }
 
-        if (!is_file($filePath)) {
-            throw new RuntimeException(sprintf('Secret file for "%s" does not exist: "%s".', $name, $filePath));
-        }
-
-        $raw = @file_get_contents($filePath);
+        $raw = is_file($filePath) ? @file_get_contents($filePath) : false;
         if ($raw === false) {
             throw new RuntimeException(sprintf('Secret file for "%s" cannot be read: "%s".', $name, $filePath));
         }

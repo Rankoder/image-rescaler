@@ -9,15 +9,15 @@ use App\Domain\Interfaces\StorageRegistry;
 use App\Infrastructure\Adapters\Storage\DropboxStorageService;
 use App\Infrastructure\Adapters\Storage\LocalStorageService;
 use App\Infrastructure\Adapters\Storage\S3StorageService;
-use App\Infrastructure\Config\RuntimeEnvironment;
 use App\Infrastructure\Kernel;
+use Aws\Credentials\CredentialsInterface;
+use Aws\S3\S3Client;
 use Closure;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Symfony\Component\DependencyInjection\ContainerInterface;
-use Symfony\Component\DependencyInjection\Exception\EnvNotFoundException;
 use Tests\Support\AsUnprivilegedUser;
 use Tests\Support\TestFiles;
 use Throwable;
@@ -76,6 +76,11 @@ final class ContainerTest extends TestCase
         yield 'S3 with a missing key file' => [
             StorageType::S3,
             static fn(TestFiles $files): array => ['AWS_ACCESS_KEY_ID_FILE' => $files->directory() . '/missing-secret'],
+            RuntimeException::class,
+        ];
+        yield 'S3 with a directory as key file' => [
+            StorageType::S3,
+            static fn(TestFiles $files): array => ['AWS_ACCESS_KEY_ID_FILE' => $files->directory()],
             RuntimeException::class,
         ];
         yield 'S3 with an empty secret file' => [
@@ -161,23 +166,23 @@ final class ContainerTest extends TestCase
     {
         yield 'file with trailing LF overrides plain variable' => [
             static fn(TestFiles $files): array => [
-                'DROPBOX_ACCESS_TOKEN' => 'plain-token',
-                'DROPBOX_ACCESS_TOKEN_FILE' => $files->withContent("file-secret\n", 'token-lf'),
+                'AWS_ACCESS_KEY_ID' => 'plain-key',
+                'AWS_ACCESS_KEY_ID_FILE' => $files->withContent("file-secret\n", 'key-lf'),
             ],
             'file-secret',
         ];
         yield 'file with trailing CRLF trims both characters' => [
             static fn(TestFiles $files): array => [
-                'DROPBOX_ACCESS_TOKEN_FILE' => $files->withContent("crlf-secret\r\n", 'token-crlf'),
+                'AWS_ACCESS_KEY_ID_FILE' => $files->withContent("crlf-secret\r\n", 'key-crlf'),
             ],
             'crlf-secret',
         ];
         yield 'empty *_FILE variable is ignored in favour of plain variable' => [
             static fn(): array => [
-                'DROPBOX_ACCESS_TOKEN' => 'fallback-token',
-                'DROPBOX_ACCESS_TOKEN_FILE' => '',
+                'AWS_ACCESS_KEY_ID' => 'fallback-key',
+                'AWS_ACCESS_KEY_ID_FILE' => '',
             ],
-            'fallback-token',
+            'fallback-key',
         ];
     }
 
@@ -187,20 +192,25 @@ final class ContainerTest extends TestCase
     #[DataProvider('secretInputs')]
     public function testSecretFilesTakePrecedenceStripNewlinesAndIgnoreEmptyPaths(Closure $settingsFactory, string $expectedSecret): void
     {
-        $settings = $settingsFactory($this->files);
-        $processor = new RuntimeEnvironment('/app');
-        $resolved = $processor->getEnv('app_secret', 'DROPBOX_ACCESS_TOKEN', static function (string $name) use ($settings): string {
-            if (!array_key_exists($name, $settings)) {
-                throw new EnvNotFoundException($name);
-            }
-
-            return $settings[$name];
-        });
-
-        $this->assertSame($expectedSecret, $resolved);
-
         $this->withEnvironment(
-            $settings + ['DROPBOX_ACCESS_TOKEN' => ''],
+            $settingsFactory($this->files),
+            function (ContainerInterface $container) use ($expectedSecret): void {
+                $client = $container->get(S3Client::class);
+                $this->assertInstanceOf(S3Client::class, $client);
+                $credentials = $client->getCredentials()->wait();
+                $this->assertInstanceOf(CredentialsInterface::class, $credentials);
+                $this->assertSame($expectedSecret, $credentials->getAccessKeyId());
+            },
+        );
+    }
+
+    public function testDropboxReadsAccessTokenFromSecretFileWhenPlainTokenIsEmpty(): void
+    {
+        $this->withEnvironment(
+            [
+                'DROPBOX_ACCESS_TOKEN' => '',
+                'DROPBOX_ACCESS_TOKEN_FILE' => $this->files->withContent("dropbox-secret\r\n", 'dropbox-token'),
+            ],
             function (ContainerInterface $container): void {
                 $registry = $container->get(StorageRegistry::class);
                 $this->assertInstanceOf(StorageRegistry::class, $registry);
@@ -287,11 +297,6 @@ final class ContainerTest extends TestCase
         $previousEnv = $_ENV;
         $previousServer = $_SERVER;
 
-        foreach (['INPUT_DIR', 'STORAGE_DIR', 'DROPBOX_DIRECTORY'] as $reset) {
-            $_ENV[$reset] = $_SERVER[$reset] = '';
-        }
-        $_ENV['APP_HOST'] = $_SERVER['APP_HOST'] = 'localhost';
-        $_ENV['APP_PORT'] = $_SERVER['APP_PORT'] = '8080';
         foreach (['AWS_ACCESS_KEY_ID_FILE', 'AWS_SECRET_ACCESS_KEY_FILE', 'DROPBOX_ACCESS_TOKEN_FILE'] as $fileVar) {
             unset($_ENV[$fileVar], $_SERVER[$fileVar]);
         }
@@ -299,10 +304,12 @@ final class ContainerTest extends TestCase
             $_ENV[$key] = $_SERVER[$key] = $value;
         }
 
-        $kernel = new Kernel('test', false);
+        $kernel = new Kernel('test', true);
         try {
             $kernel->boot();
-            $assertion($kernel->getContainer());
+            $container = $kernel->getContainer()->get('test.service_container');
+            $this->assertInstanceOf(ContainerInterface::class, $container);
+            $assertion($container);
         } finally {
             $kernel->shutdown();
             $_ENV = $previousEnv;
