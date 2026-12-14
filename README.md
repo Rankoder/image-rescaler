@@ -64,7 +64,7 @@ APP_PORT=8090
 COMPOSE_PROJECT_NAME=image-rescaler-copy2
 ```
 
-Without a project name in `.env`, the development setup uses the repository directory name as its Compose project and `compose.prod.yaml` uses `image-rescaler-prod`, so the production container can run alongside development on a separate `APP_PORT` without replacing it. When `# COMPOSE_PROJECT_NAME` is uncommented in a copy's `.env`, both `compose.yaml` and `compose.prod.yaml` use that name, isolating that copy from others while letting its `prod` container replace its own `dev` container. With both `APP_PORT` and `COMPOSE_PROJECT_NAME` set, `docker compose up --build -d` in that copy serves `http://localhost:8090`, and `docker compose exec web …` there runs in its own container.
+Without a project name in `.env` (the default in `.env-example`, where `COMPOSE_PROJECT_NAME` is commented out), the development setup uses the directory name as its Compose project and `compose.prod.yaml` uses `image-rescaler-prod`. In each additional copy, uncomment `COMPOSE_PROJECT_NAME` and set a separate `APP_PORT` so its containers never collide with other copies (within a copy that sets `COMPOSE_PROJECT_NAME`, both `compose.yaml` and `compose.prod.yaml` share that project name). With those two lines in `.env`, `docker compose up --build -d` serves `http://localhost:8090`, and `docker compose exec web …` runs in that copy's container.
 
 The `curl` examples in this README assume the default port `8080`; with another `APP_PORT`, replace the port in the URL.
 
@@ -77,7 +77,7 @@ docker compose -f compose.prod.yaml up --build -d
 docker compose -f compose.prod.yaml ps      # STATUS shows (healthy)
 ```
 
-It publishes the same host port as the development container, `APP_PORT` from `.env`, so stop that one first (`docker compose stop`). Settings come from the same `.env`; files stored with the `local` service and the input directory live in the `storage` volume, which starts with the sample images when it is created.
+Both `compose.yaml` and `compose.prod.yaml` read the same `.env`: when `.env` keeps the same `APP_PORT`, stop the development container first (`docker compose stop`). With `# COMPOSE_PROJECT_NAME` commented out in `.env`, you can also run `prod` (`image-rescaler-prod`) alongside `dev` by changing `APP_PORT` in `.env` before running `docker compose -f compose.prod.yaml up --build -d` — Compose passes that port into the container via `env_file: .env`, so `local` URLs match the published port. Files stored with the `local` service and the input directory live in the `storage` volume, which starts with the sample images when it is created.
 
 ## Configuration
 
