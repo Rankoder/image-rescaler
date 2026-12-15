@@ -18,7 +18,7 @@ use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\HttpKernel\Kernel as BaseKernel;
 
-final class Kernel extends BaseKernel
+final class Kernel extends BaseKernel implements CompilerPassInterface
 {
     use MicroKernelTrait;
 
@@ -39,39 +39,31 @@ final class Kernel extends BaseKernel
         return dirname(__DIR__, 2);
     }
 
+    public function process(ContainerBuilder $container): void
+    {
+        if ($this->environment !== 'test') {
+            return;
+        }
+
+        foreach ([
+            ResizeAndStoreImage::class,
+            FileController::class,
+            JsonResponses::class,
+            Psr17Factory::class,
+            S3Client::class,
+            ImageLibrary::class,
+            ImageProcessor::class,
+            StorageRegistry::class,
+            LoggerInterface::class,
+        ] as $id) {
+            $container->findDefinition($id)->setPublic(true);
+        }
+    }
+
     protected function build(ContainerBuilder $container): void
     {
         $container->setParameter('app.post_max_size', ini_parse_quantity((string) ini_get('post_max_size')));
         $container->setParameter('app.temporary_directory', sys_get_temp_dir());
-
-        if ($this->environment === 'test') {
-            $container->addCompilerPass(new class implements CompilerPassInterface {
-                public function process(ContainerBuilder $container): void
-                {
-                    foreach ([
-                        ResizeAndStoreImage::class,
-                        FileController::class,
-                        JsonResponses::class,
-                        Psr17Factory::class,
-                        S3Client::class,
-                        ImageLibrary::class,
-                        ImageProcessor::class,
-                        StorageRegistry::class,
-                        LoggerInterface::class,
-                    ] as $id) {
-                        while ($container->hasAlias($id)) {
-                            $alias = $container->getAlias($id);
-                            $alias->setPublic(true);
-                            $id = (string) $alias;
-                        }
-
-                        if ($container->hasDefinition($id)) {
-                            $container->getDefinition($id)->setPublic(true);
-                        }
-                    }
-                }
-            });
-        }
     }
 
     private static function env(string $name): ?string
