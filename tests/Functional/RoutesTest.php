@@ -4,14 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Functional;
 
-use App\Application\Services\InputImages;
-use App\Application\Validation\NameRule;
 use App\Domain\Enums\ImageAddOutcome;
 use App\Domain\Enums\ImageFormat;
 use App\Domain\Interfaces\ImageLibrary;
 use App\Domain\Interfaces\ImageProcessor;
 use App\Infrastructure\Controllers\FileController;
-use App\Infrastructure\Controllers\ImagesController;
 use App\Infrastructure\Http\HttpKernel;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -61,6 +58,31 @@ final class RoutesTest extends TestCase
 
         $this->assertSame(200, http_response_code());
         $this->assertSame('{"status":"ok"}', $output);
+    }
+
+    #[RunInSeparateProcess]
+    public function testRoutesScriptReturnsJsonServerErrorWhenKernelBootFails(): void
+    {
+        $logFile = $this->files->directory() . '/php-error.log';
+        ini_set('error_log', $logFile);
+
+        $_ENV['APP_ENV'] = $_SERVER['APP_ENV'] = 'invalid-env';
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $_SERVER['REQUEST_URI'] = '/health';
+        $_SERVER['SCRIPT_NAME'] = '/index.php';
+
+        ob_start();
+        try {
+            require __DIR__ . '/../../routes.php';
+        } finally {
+            $output = (string) ob_get_clean();
+        }
+
+        $this->assertSame(500, http_response_code());
+        $this->assertSame('{"status":"error","errors":[{"field":null,"code":"server_error","message":"The image could not be processed or stored."}]}', $output);
+        $this->assertStringNotContainsString('<', $output);
+        $this->assertStringNotContainsString('invalid-env', $output);
+        $this->assertStringContainsString('invalid-env', (string) file_get_contents($logFile));
     }
 
     /**
@@ -237,8 +259,8 @@ final class RoutesTest extends TestCase
      */
     private function failingKernel(string $route, Throwable $failure, SpyLogger $logger): HttpKernel
     {
-        $container = $this->wiring->container();
-        $factory = $container->httpFactory();
+        $factory = $this->wiring->httpFactory();
+        $responses = $this->wiring->jsonResponses();
         $throwingResponseFactory = new class ($failure) implements ResponseFactoryInterface {
             public function __construct(private Throwable $failure) {}
 
@@ -283,19 +305,16 @@ final class RoutesTest extends TestCase
 
         return match ($route) {
             'GET /images' => $this->wiring->httpKernel(
-                imagesController: new ImagesController(
-                    new InputImages($failingLibrary, $container->imageFileRules(), new NameRule(), $failingProcessor),
-                    $container->jsonResponses(),
-                    $this->wiring->config()->postMaxSize,
-                ),
+                imageLibrary: $failingLibrary,
+                imageProcessor: $failingProcessor,
                 logger: $logger,
             ),
             'GET /files/{name}', 'HEAD /files/{name}' => $this->wiring->httpKernel(
                 fileController: new FileController(
-                    $this->wiring->config()->storageDirectory,
+                    $this->wiring->storageDirectory(),
                     $throwingResponseFactory,
                     $factory,
-                    $container->jsonResponses(),
+                    $responses,
                 ),
                 logger: $logger,
             ),

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Adapters\Storage;
 
 use Kunnu\Dropbox\Dropbox;
+use Kunnu\Dropbox\DropboxApp;
 use Kunnu\Dropbox\DropboxFile;
 use Kunnu\Dropbox\Exceptions\DropboxClientException;
 use RuntimeException;
@@ -15,6 +16,19 @@ final class DropboxStorageService extends AbstractStorageService
         private readonly Dropbox $dropbox,
         private readonly string $directory,
     ) {}
+
+    public static function fromCredentials(string $accessToken, string $directory): self
+    {
+        if ($accessToken === '') {
+            throw new RuntimeException('Dropbox access token is not set.');
+        }
+
+        if (!str_starts_with($directory, '/')) {
+            throw new RuntimeException(sprintf('DROPBOX_DIRECTORY must start with "/", got "%s".', $directory));
+        }
+
+        return new self(new Dropbox(new DropboxApp('', '', $accessToken)), $directory);
+    }
 
     public function getPublicUrl(string $filePath): string
     {

@@ -1,23 +1,22 @@
 # Infrastructure
 
-Everything that touches the outside world: configuration, wiring, HTTP and CLI entry points, the filesystem, image processing, storage services and logging. It implements the Domain ports and calls the Application use cases.
+Everything that touches the outside world: configuration, DI wiring, HTTP and CLI entry points, the filesystem, image processing, storage services and logging. It implements the Domain ports and calls the Application use cases.
 
 ## Entry points
 
 | Script | Flow |
 |---|---|
-| `public/index.php` | → `routes.php` → `Container::httpKernel()` → `HttpKernel` → controller |
-| `bin/resize` | → `Container::resizeCommand()` → `ResizeCommand::run()` |
+| `public/index.php` | → `routes.php` → `Kernel::boot()` → `HttpKernel` → controller |
+| `bin/resize` | → `Kernel::boot()` → `ResizeCommand::run()` |
 
-Both read `getenv()` once and pass it to `AppConfig::fromEnvironment()`; no class reads the environment itself.
+Configuration and secrets come from `RuntimeEnvironment` via Symfony `%env(...)%` processors in `config/services.yaml`; no class reads `.env` or `getenv()` directly.
 
 ## Public API
 
 | Area | Class | Role |
 |---|---|---|
-| root | `Container` | builds every service from `AppConfig`; controllers create only the per-request `MultipartRequest` |
-| | `LazyStorageRegistry` | `StorageRegistry` adapter; builds a storage only when it is asked for, so a missing S3 or Dropbox setting fails only the uploads that use it |
-| `Config/` | `AppConfig`, `AwsConfig` | all settings, read once at startup (`APP_HOST`, `APP_PORT`, `INPUT_DIR`, `AWS_*`, `DROPBOX_ACCESS_TOKEN`, `DROPBOX_DIRECTORY`) |
+| root | `Kernel` | Symfony `MicroKernelTrait` kernel loading `config/bundles.php`, `config/packages/*.yaml` and `config/services.yaml` |
+| `Config/` | `RuntimeEnvironment` | Symfony `EnvVarProcessorInterface` resolving `*_FILE` secrets, `INPUT_DIR`, `STORAGE_DIR`, `DROPBOX_DIRECTORY`, `APP_HOST`/`APP_PORT` and optional AWS settings |
 | `Controllers/` | `HealthController` | `GET /health` |
 | | `ImageController` | `POST /upload` → `ResizeAndStoreImage` |
 | | `ImagesController` | `GET /images`, `POST /images` → `InputImages` |
@@ -30,17 +29,19 @@ Both read `getenv()` once and pass it to `AppConfig::fromEnvironment()`; no clas
 | `Adapters/Image/` | `LocalImageInspector` | `ImageInspector` adapter: size, MIME type and dimensions from content (after EXIF orientation for JPEG) |
 | | `InterventionImageProcessor` | `ImageProcessor` adapter (Intervention Image, GD driver); writes results to random temporary files, `reencode()` drops embedded metadata |
 | `Adapters/Storage/` | `AbstractStorageService` | `StorageServiceInterface` base: stores under the first free `_v<n>` name |
+| | `LazyStorageRegistry` | `StorageRegistry` adapter backed by a Symfony `ServiceLocator`; builds a storage only when asked, so missing or invalid S3/Dropbox settings fail only that storage |
 | | `LocalStorageService`, `S3StorageService`, `DropboxStorageService` | the three storages of `StorageType` |
-| `Adapters/Logging/` | `ErrorLogLogger` | PSR-3 logger writing to PHP's error log (`docker compose logs web`) |
 | `Helpers/` | `ExclusiveCopy` | copies a file to a name only if it is free, never exposing a partial file; partial files left by a killed process are invisible to the API and removed on container start (`docker/remove-partials.sh`) |
+
+Logging is provided by `symfony/monolog-bundle` configured in `config/packages/monolog.yaml` (`php://stderr` in `dev` and `prod`, `null` in `test`).
 
 The HTTP contract (paths, fields, limits, error codes) is `openapi.yaml`.
 
 ## Dependencies
 
 - May depend on Domain, Application and vendor packages. Its layout and boundaries are the rules in `tests/Architecture/LayerDependencyTest.php` (phpat, run by PHPStan).
-- Classes here use the AWS SDK, the Dropbox client, Intervention Image, `Psr17Factory` (nyholm/psr7) and PSR-3; `ServerRequestCreator` (nyholm/psr7-server) is used only in `routes.php`.
-- Adapters implementing a Domain port live under `Adapters/`, except `LazyStorageRegistry`, which sits at the root next to `Container`; controllers and commands live in their own directories.
+- Classes here use Symfony (`framework-bundle`, `monolog-bundle`, `yaml`, `dependency-injection`), the AWS SDK, the Dropbox client, Intervention Image, `Psr17Factory` (nyholm/psr7) and PSR-3/PSR-11; `ServerRequestCreator` (nyholm/psr7-server) is used only in `routes.php`.
+- Adapters implementing a Domain port live under `Adapters/` (`L4`); controllers and commands live in their own directories.
 - `MultipartRequest` uses Application value types to build `SourceFile` and `ValidationError` with `ErrorCode` and `Field`.
 - Scripts without a class (`routes.php`, `bin/resize`) and calls to I/O functions are outside the phpat rules and stay with code review.
 
@@ -48,7 +49,6 @@ The HTTP contract (paths, fields, limits, error codes) is `openapi.yaml`.
 
 | Suite | Location | Command |
 |---|---|---|
-| Unit | `tests/Unit/Infrastructure` (`Config`) | `docker compose exec web composer test:unit` |
 | Functional | `tests/Functional/Infrastructure` mirrors this module: `Adapters/` (filesystem, image, storage with mocked S3 and Dropbox clients), `Helpers/` (`ExclusiveCopy`), `ContainerTest`; `tests/Functional/RoutesTest.php` (`HttpKernel` and `routes.php` smoke test) | `docker compose exec web composer test:functional` |
 | Integration | `tests/Integration`: parallel uploads, the image limit under a race (`InputDirectory`), the largest images in their own processes, `ResizeCommand`, `bin/resize` with invalid options, `RemovePartialsScriptTest` | `docker compose exec web composer test:integration` |
 | Contract | `tests/Contract`: responses of `/health`, `/upload`, `/images`, `/files` against `openapi.yaml` | `docker compose exec web composer test:contract` |

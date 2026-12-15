@@ -42,7 +42,7 @@ final class ImageLimitRaceTest extends TestCase
         $processes = [];
         for ($i = 1; $i <= self::PROCESSES; $i++) {
             $process = proc_open(
-                [PHP_BINARY, __DIR__ . '/../Support/add-image-once.php', $this->wiring->config()->inputDirectory, $source, "new_{$i}.jpg", $startAt, (string) self::LIMIT],
+                [PHP_BINARY, __DIR__ . '/../Support/add-image-once.php', $this->wiring->inputDirectory(), $source, "new_{$i}.jpg", $startAt, (string) self::LIMIT],
                 [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
                 $pipes,
             );
@@ -60,6 +60,6 @@ final class ImageLimitRaceTest extends TestCase
         $counts = array_count_values($outcomes);
         $this->assertSame(1, $counts['Added'] ?? 0, 'More than one add fitted the limit.');
         $this->assertSame(self::PROCESSES - 1, $counts['LimitReached'] ?? 0);
-        $this->assertCount(self::LIMIT, $this->wiring->container()->inputDirectory()->names());
+        $this->assertCount(self::LIMIT, $this->wiring->imageLibrary()->names());
     }
 }

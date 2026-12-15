@@ -56,7 +56,7 @@ final class ImagesContractTest extends TestCase
         $this->assertMatchesContract('post', '/images', $response);
         $this->assertSame(201, $response->getStatusCode());
         $this->assertSame(['status' => 'success', 'name' => 'holiday.webp'], $this->json($response));
-        $stored = $this->wiring->config()->inputDirectory . '/holiday.webp';
+        $stored = $this->wiring->inputDirectory() . '/holiday.webp';
         $this->assertFileExists($stored);
         $size = getimagesize($stored);
         $this->assertNotFalse($size);
@@ -71,7 +71,7 @@ final class ImagesContractTest extends TestCase
 
         $this->assertMatchesContract('post', '/images', $response);
         $this->assertSame(201, $response->getStatusCode());
-        $stored = $this->wiring->config()->inputDirectory . '/clean.jpg';
+        $stored = $this->wiring->inputDirectory() . '/clean.jpg';
         $this->assertFileExists($stored);
         $size = getimagesize($stored);
         $this->assertNotFalse($size);
@@ -88,7 +88,7 @@ final class ImagesContractTest extends TestCase
 
         $this->assertMatchesContract('post', '/images', $response);
         $this->assertSame(201, $response->getStatusCode());
-        $stored = $this->wiring->config()->inputDirectory . '/upright.jpg';
+        $stored = $this->wiring->inputDirectory() . '/upright.jpg';
         $this->assertFileExists($stored);
         $size = getimagesize($stored);
         $this->assertNotFalse($size);
@@ -98,12 +98,12 @@ final class ImagesContractTest extends TestCase
 
     public function testATakenNameIsRejectedAndTheImageIsKept(): void
     {
-        $original = (string) file_get_contents($this->wiring->config()->inputDirectory . '/landscape.jpg');
+        $original = (string) file_get_contents($this->wiring->inputDirectory() . '/landscape.jpg');
 
         $response = $this->addImage($this->files->jpeg(100, 100, 'other.jpg'), 'other.jpg', ['name' => 'landscape']);
 
         $this->assertErrors(422, [['name', 'already_exists']], 'post', '/images', $response);
-        $this->assertSame($original, file_get_contents($this->wiring->config()->inputDirectory . '/landscape.jpg'));
+        $this->assertSame($original, file_get_contents($this->wiring->inputDirectory() . '/landscape.jpg'));
     }
 
     public function testRejectsAnAdditionWhenTheInputDirectoryHoldsTenImages(): void
@@ -169,7 +169,7 @@ final class ImagesContractTest extends TestCase
         $size = getimagesize($this->wiring->storedPath($this->outputName . '_v1.png'));
         $this->assertNotFalse($size);
         $this->assertSame([60, 40], [$size[0], $size[1]]);
-        $this->assertFileExists($this->wiring->config()->inputDirectory . '/portrait.png');
+        $this->assertFileExists($this->wiring->inputDirectory() . '/portrait.png');
     }
 
     /**
@@ -187,7 +187,7 @@ final class ImagesContractTest extends TestCase
     public function testUploadRejectsAnImageThatIsNotInTheDirectory(string $image): void
     {
         $target = $this->files->withContent('secret', 'secret.jpg');
-        symlink($target, $this->wiring->config()->inputDirectory . '/linked.jpg');
+        symlink($target, $this->wiring->inputDirectory() . '/linked.jpg');
 
         $response = $this->dispatch('POST', '/upload', fields: ['image' => $image, 'max_width' => '60', 'max_height' => '40']);
 
@@ -276,7 +276,7 @@ final class ImagesContractTest extends TestCase
     private function listing(): array
     {
         return array_values(array_filter(
-            scandir($this->wiring->config()->inputDirectory) ?: [],
+            scandir($this->wiring->inputDirectory()) ?: [],
             static fn(string $name): bool => !str_starts_with($name, '.'),
         ));
     }

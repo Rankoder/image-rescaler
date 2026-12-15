@@ -149,7 +149,7 @@ final class UploadContractTest extends TestCase
         // PHP hands such a request over with no fields and no files
         $request = new ServerRequest('POST', '/upload', [
             'Content-Type' => self::MULTIPART,
-            'Content-Length' => (string) ($this->wiring->config()->postMaxSize + 1),
+            'Content-Length' => (string) ($this->wiring->postMaxSize() + 1),
         ]);
 
         $this->assertErrors(422, [['file', 'too_large']], 'post', '/upload', $this->send($request));
@@ -223,9 +223,8 @@ final class UploadContractTest extends TestCase
     {
         $failure = new RuntimeException('Storage offline');
         $logger = new SpyLogger();
-        $wiring = $this->wiring;
-        $kernel = $wiring->httpKernel(
-            imageController: $wiring->imageController($wiring->resizeAndStoreImage(storages: new ThrowingStorageRegistry($failure))),
+        $kernel = $this->wiring->httpKernel(
+            storages: new ThrowingStorageRegistry($failure),
             logger: $logger,
         );
 
