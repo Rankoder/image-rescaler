@@ -85,7 +85,7 @@ final readonly class Wiring
         ?ImageProcessor $imageProcessor = null,
         ?object $fileController = null,
         ?LoggerInterface $logger = null,
-    ): PsrHttpKernel {
+    ): HttpKernelInterface {
         $overrides = [
             StorageRegistry::class => $storages,
             ImageLibrary::class => $imageLibrary,
@@ -94,11 +94,11 @@ final readonly class Wiring
             LoggerInterface::class => $logger,
         ];
 
-        return $this->withContainer($overrides, static function (ContainerInterface $container): PsrHttpKernel {
+        return $this->withContainer($overrides, static function (ContainerInterface $container): HttpKernelInterface {
             $kernel = $container->get('kernel');
             assert($kernel instanceof HttpKernelInterface);
 
-            return new PsrHttpKernel($kernel);
+            return $kernel;
         });
     }
 

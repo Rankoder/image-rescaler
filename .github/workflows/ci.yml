@@ -28,6 +28,20 @@ jobs:
       # Tests take their environment from phpunit.xml; no .env file is needed
       - run: composer check
 
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          tools: composer:v2
+          coverage: none
+
+      # Checks the locked versions only, so no dependencies need installing
+      - run: composer audit --locked
+
   prod-image:
     runs-on: ubuntu-latest
     steps:

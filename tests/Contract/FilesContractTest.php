@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Tests\Contract;
 
 use Closure;
-use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\AsUnprivilegedUser;
@@ -54,12 +53,12 @@ final class FilesContractTest extends TestCase
     {
         $stored = $source($this->files);
 
-        $response = $this->wiring->httpKernel()->handle(new ServerRequest('GET', '/files/' . $name));
+        $response = $this->wiring->httpKernel()->handle(self::request('GET', '/files/' . $name));
 
-        $this->assertSame([200, $mimeType], [$response->getStatusCode(), $response->getHeaderLine('Content-Type')]);
-        $this->assertSame('nosniff', $response->getHeaderLine('X-Content-Type-Options'));
-        $this->assertSame('max-age=86400, public', $response->getHeaderLine('Cache-Control'));
-        $this->assertStringEqualsFile($stored, (string) $response->getBody());
+        $this->assertSame([200, $mimeType], [$response->getStatusCode(), $this->header($response, 'Content-Type')]);
+        $this->assertSame('nosniff', $this->header($response, 'X-Content-Type-Options'));
+        $this->assertSame('max-age=86400, public', $this->header($response, 'Cache-Control'));
+        $this->assertStringEqualsFile($stored, $this->body($response));
         $this->assertMatchesContract('get', '/files/{name}', $response);
     }
 
@@ -68,11 +67,14 @@ final class FilesContractTest extends TestCase
         $stored = $this->files->jpeg(60, 40, 'storage/part.jpg');
         $size = (int) filesize($stored);
 
-        $response = $this->wiring->httpKernel()->handle((new ServerRequest('GET', '/files/part.jpg'))->withHeader('Range', 'bytes=0-9'));
+        $request = self::request('GET', '/files/part.jpg');
+        $request->headers->set('Range', 'bytes=0-9');
+
+        $response = $this->wiring->httpKernel()->handle($request);
 
         $this->assertSame(206, $response->getStatusCode());
-        $this->assertSame('bytes 0-9/' . $size, $response->getHeaderLine('Content-Range'));
-        $this->assertSame((string) file_get_contents($stored, length: 10), (string) $response->getBody());
+        $this->assertSame('bytes 0-9/' . $size, $this->header($response, 'Content-Range'));
+        $this->assertSame((string) file_get_contents($stored, length: 10), $this->body($response));
         $this->assertMatchesContract('get', '/files/{name}', $response);
     }
 
@@ -81,11 +83,14 @@ final class FilesContractTest extends TestCase
         $stored = $this->files->jpeg(60, 40, 'storage/part.jpg');
         $size = (int) filesize($stored);
 
-        $response = $this->wiring->httpKernel()->handle((new ServerRequest('GET', '/files/part.jpg'))->withHeader('Range', 'bytes=' . $size . '-'));
+        $request = self::request('GET', '/files/part.jpg');
+        $request->headers->set('Range', 'bytes=' . $size . '-');
+
+        $response = $this->wiring->httpKernel()->handle($request);
 
         $this->assertSame(416, $response->getStatusCode());
-        $this->assertSame('bytes */' . $size, $response->getHeaderLine('Content-Range'));
-        $this->assertSame('', (string) $response->getBody());
+        $this->assertSame('bytes */' . $size, $this->header($response, 'Content-Range'));
+        $this->assertSame('', $this->body($response));
         $this->assertMatchesContract('get', '/files/{name}', $response);
     }
 
@@ -93,7 +98,7 @@ final class FilesContractTest extends TestCase
     {
         $this->files->jpeg(60, 40, "storage/thumb.jpg\n");
 
-        $response = $this->wiring->httpKernel()->handle(new ServerRequest('GET', '/files/thumb.jpg%0A'));
+        $response = $this->wiring->httpKernel()->handle(self::request('GET', '/files/thumb.jpg%0A'));
 
         $this->assertErrors(404, [[null, 'not_found']], 'get', '/files/{name}', $response);
     }
@@ -103,10 +108,10 @@ final class FilesContractTest extends TestCase
         $name = str_repeat('a', 200) . '.jpg';
         $stored = $this->files->jpeg(60, 40, 'storage/' . $name);
 
-        $response = $this->wiring->httpKernel()->handle(new ServerRequest('GET', '/files/' . $name));
+        $response = $this->wiring->httpKernel()->handle(self::request('GET', '/files/' . $name));
 
-        $this->assertSame([200, 'image/jpeg'], [$response->getStatusCode(), $response->getHeaderLine('Content-Type')]);
-        $this->assertStringEqualsFile($stored, (string) $response->getBody());
+        $this->assertSame([200, 'image/jpeg'], [$response->getStatusCode(), $this->header($response, 'Content-Type')]);
+        $this->assertStringEqualsFile($stored, $this->body($response));
         $this->assertMatchesContract('get', '/files/{name}', $response);
     }
 
@@ -130,7 +135,7 @@ final class FilesContractTest extends TestCase
     #[DataProvider('namesNotServed')]
     public function testAnythingElseIsNotFound(string $name): void
     {
-        $response = $this->wiring->httpKernel()->handle(new ServerRequest('GET', '/files/' . $name));
+        $response = $this->wiring->httpKernel()->handle(self::request('GET', '/files/' . $name));
 
         $this->assertErrors(404, [[null, 'not_found']], 'get', '/files/{name}', $response);
     }
@@ -140,10 +145,10 @@ final class FilesContractTest extends TestCase
         $locked = $this->files->jpeg(60, 40, 'storage/locked.jpg');
         chmod($locked, 0o000);
 
-        $response = AsUnprivilegedUser::run(fn() => $this->wiring->httpKernel()->handle(new ServerRequest('GET', '/files/locked.jpg')));
+        $response = AsUnprivilegedUser::run(fn() => $this->wiring->httpKernel()->handle(self::request('GET', '/files/locked.jpg')));
 
         $this->assertErrors(500, [[null, 'server_error']], 'get', '/files/{name}', $response);
-        $this->assertStringNotContainsString($this->files->directory(), (string) $response->getBody());
-        $this->assertStringNotContainsString('Warning', (string) $response->getBody());
+        $this->assertStringNotContainsString($this->files->directory(), $this->body($response));
+        $this->assertStringNotContainsString('Warning', $this->body($response));
     }
 }
