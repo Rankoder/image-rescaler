@@ -233,7 +233,7 @@ Tests take their environment variables from `phpunit.xml`, not from `.env`, and 
 
 To run and debug tests from PhpStorm (Docker interpreter, Xdebug), follow [docs/phpstorm-xdebug.md](docs/phpstorm-xdebug.md).
 
-CI runs `composer check` and the production image health check on every push.
+CI runs `composer check`, `composer audit --locked` (the `audit` job) and the production image health check on every push.
 
 ## Project structure
 
