@@ -151,6 +151,87 @@ final class UploadContractTest extends TestCase
         $this->assertErrors(422, [['file', 'too_large']], 'post', '/upload', $this->send($request));
     }
 
+    public function testAChunkedRequestWithAnOversizedFileReportsTheFileAlone(): void
+    {
+        // no Content-Length: PHP may have dropped the fields after the file, so the file is reported alone
+        $request = $this->multipartRequest('/upload', ['file' => $this->uploadedFile($this->files->jpeg(150, 150), 'photo.jpg', UPLOAD_ERR_INI_SIZE)]);
+
+        $this->assertErrors(422, [['file', 'too_large']], 'post', '/upload', $this->send($request));
+    }
+
+    public function testAKnownLengthRequestWithAnOversizedFileStillReportsItsOtherFields(): void
+    {
+        $request = $this->multipartRequest(
+            '/upload',
+            ['file' => $this->uploadedFile($this->files->jpeg(150, 150), 'photo.jpg', UPLOAD_ERR_INI_SIZE)],
+            ['max_width' => '39'],
+        );
+        $request->headers->set('Content-Length', '1024');
+
+        $this->assertErrors(422, [
+            ['file', 'too_large'],
+            ['max_width', 'out_of_range'],
+            ['max_height', 'required'],
+        ], 'post', '/upload', $this->send($request));
+    }
+
+    /**
+     * @return iterable<string, array{string, list<string>, string}>
+     */
+    public static function fieldsSentAsArrays(): iterable
+    {
+        yield 'service' => ['service', ['s3'], 'unsupported'];
+        yield 'max_width' => ['max_width', ['60'], 'not_integer'];
+        yield 'max_height' => ['max_height', ['40'], 'not_integer'];
+        yield 'output_filename' => ['output_filename', ['thumbnail'], 'invalid_characters'];
+    }
+
+    /**
+     * @param list<string> $value
+     */
+    #[DataProvider('fieldsSentAsArrays')]
+    public function testAFieldSentAsAnArrayIsRejectedByItsOwnRule(string $field, array $value, string $code): void
+    {
+        $response = $this->upload($this->files->jpeg(150, 150), 'photo.jpg', ['max_width' => '60', 'max_height' => '40', $field => $value]);
+
+        $this->assertErrors(422, [[$field, $code]], 'post', '/upload', $response);
+    }
+
+    public function testAFieldSentAsAnArrayComesTogetherWithTheErrorsOfOtherFields(): void
+    {
+        $response = $this->upload($this->files->jpeg(150, 150), 'photo.jpg', [
+            'max_width' => '39',
+            'max_height' => '40',
+            'service' => ['s3'],
+        ]);
+
+        $this->assertErrors(422, [['max_width', 'out_of_range'], ['service', 'unsupported']], 'post', '/upload', $response);
+    }
+
+    public function testAnImageSentAsAnArrayWithAFileConflictsWithTheFile(): void
+    {
+        $response = $this->upload($this->files->jpeg(150, 150), 'photo.jpg', [
+            'max_width' => '60',
+            'max_height' => '40',
+            'image' => ['landscape.jpg'],
+        ]);
+
+        $this->assertErrors(422, [['image', 'conflicts_with_file']], 'post', '/upload', $response);
+    }
+
+    public function testAnImageSentAsAnArrayWithoutAFileIsNotFound(): void
+    {
+        $request = $this->multipartRequest('/upload', fields: [
+            'max_width' => '60',
+            'max_height' => '40',
+            'service' => 'local',
+            'output_filename' => $this->outputName,
+            'image' => ['landscape.jpg'],
+        ]);
+
+        $this->assertErrors(422, [['image', 'not_found']], 'post', '/upload', $this->send($request));
+    }
+
     public function testAcceptsTheFrameLimits(): void
     {
         $response = $this->upload($this->files->jpeg(5000, 40), 'photo.jpg', ['max_width' => '5000', 'max_height' => '40']);
@@ -279,7 +360,7 @@ final class UploadContractTest extends TestCase
     }
 
     /**
-     * @param array<string, string> $fields
+     * @param array<string, string|list<string>> $fields
      */
     private function upload(
         string $source,

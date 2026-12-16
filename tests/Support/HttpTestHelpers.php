@@ -12,7 +12,7 @@ trait HttpTestHelpers
 {
     /**
      * @param array<string, UploadedFile> $files
-     * @param array<string, string> $fields
+     * @param array<string, string|list<string>> $fields
      */
     private function multipartRequest(
         string $path,

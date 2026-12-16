@@ -118,7 +118,7 @@ final class ImagesContractTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{Closure(TestFiles): ?string, string, array<string, string>, list<array{string, string}>}>
+     * @return iterable<string, array{Closure(TestFiles): ?string, string, array<string, string|list<string>>, list<array{string, string}>}>
      */
     public static function rejectedAdditions(): iterable
     {
@@ -126,12 +126,19 @@ final class ImagesContractTest extends TestCase
 
         yield 'name with a path' => [$png, 'photo.png', ['name' => '../photo'], [['name', 'invalid_characters']]];
         yield 'name too long' => [$png, 'photo.png', ['name' => str_repeat('a', 101)], [['name', 'too_long']]];
+        yield 'name sent as an array' => [$png, 'photo.png', ['name' => ['photo']], [['name', 'invalid_characters']]];
+        yield 'GIF' => [
+            static fn(TestFiles $files): string => $files->gif(100, 100, 'source.gif'),
+            'photo.gif',
+            ['name' => 'photo'],
+            [['file', 'unsupported_type']],
+        ];
         yield 'no file' => [static fn(TestFiles $files): ?string => null, '', [], [['file', 'required']]];
     }
 
     /**
      * @param Closure(TestFiles): ?string $source the file to send, or null to send no file
-     * @param array<string, string> $fields
+     * @param array<string, string|list<string>> $fields
      * @param list<array{string, string}> $errors
      */
     #[DataProvider('rejectedAdditions')]
@@ -244,7 +251,7 @@ final class ImagesContractTest extends TestCase
     }
 
     /**
-     * @param array<string, string> $fields
+     * @param array<string, string|list<string>> $fields
      */
     private function addImage(string $source, string $clientFilename, array $fields = [], int $uploadError = UPLOAD_ERR_OK): Response
     {
@@ -253,7 +260,7 @@ final class ImagesContractTest extends TestCase
 
     /**
      * @param array<string, UploadedFile> $files
-     * @param array<string, string> $fields
+     * @param array<string, string|list<string>> $fields
      */
     private function dispatch(
         string $method,
