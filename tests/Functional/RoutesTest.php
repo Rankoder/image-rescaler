@@ -63,6 +63,7 @@ final class RoutesTest extends TestCase
         $_SERVER['REQUEST_METHOD'] = 'GET';
         $_SERVER['REQUEST_URI'] = '/index.php/health';
         $_SERVER['SCRIPT_NAME'] = '/index.php';
+        $_SERVER['SCRIPT_FILENAME'] = __DIR__ . '/../../public/index.php';
 
         ob_start();
         try {
@@ -118,6 +119,13 @@ final class RoutesTest extends TestCase
         $response = $this->wiring->httpKernel()->handle(new ServerRequest($method, $uri));
 
         $this->assertErrorEnvelope(404, [[null, 'not_found']], $response);
+    }
+
+    public function testPercentEncodedRoutePathIsRouted(): void
+    {
+        $response = $this->wiring->httpKernel()->handle(new ServerRequest('GET', '/%68ealth'));
+
+        $this->assertSame([200, '{"status":"ok"}'], [$response->getStatusCode(), (string) $response->getBody()]);
     }
 
     public function testEncodedFileNameFindsTheStoredFile(): void

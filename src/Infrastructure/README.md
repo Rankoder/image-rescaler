@@ -6,7 +6,7 @@ Everything that touches the outside world: configuration, DI wiring, HTTP and CL
 
 | Script | Flow |
 |---|---|
-| `public/index.php` | → `Kernel::handle()` → routing (`config/routes.yaml`, attributes on the controllers) → controller |
+| `public/index.php` | → `Kernel::handle()` → routing (`config/routes.yaml`, attributes on the controllers) → controller. If the kernel does not boot, the error is written to `error_log` and the client gets the `500` error envelope with `JsonErrorListener::serverError()`, without a stack trace |
 | `bin/resize` | → `Kernel::boot()` → `ResizeCommand::run()` |
 
 Configuration and secrets come from `RuntimeEnvironment` via Symfony `%env(...)%` processors in `config/services.yaml`; no class reads `.env` or `getenv()` directly.
@@ -22,7 +22,7 @@ Configuration and secrets come from `RuntimeEnvironment` via Symfony `%env(...)%
 | | `ImagesController` | `GET /images`, `POST /images` → `InputImages` |
 | | `FileController` | `GET /files/{name}`: serves images stored with the local service as a `BinaryFileResponse`; a name that is not a stored image is a `NotFoundHttpException` |
 | `Cli/` | `ResizeCommand` | `bin/resize -f <file in the input directory> -w <max_width> -h <max_height> [-s <service>] [-o <output_filename>]`; exit codes `0` (stored), `1` (invalid options) and `2` (processing or storage failure) |
-| `Http/` | `JsonErrorListener` | the one error boundary: rejects methods (`GET`, `POST`, `HEAD`) and trailing slashes before routing, and maps `ValidationFailed`, `BadRequestHttpException`, not-found and any other failure to the error envelope of `openapi.yaml` (other failures are logged, not shown) |
+| `Http/` | `JsonErrorListener` | the one error boundary. Before routing it answers `405` to any method other than `GET`, `POST` or `HEAD` (with `Allow`), and `404` to a path with a trailing slash or a front-controller name in it (`/index.php/health`). It maps `ValidationFailed` (`422`), `BadRequestHttpException` (`400`), not-found and wrong-method-on-a-route (`404`) and any other failure (`500`, logged, not shown) to the error envelope of `openapi.yaml` |
 | | `MultipartRequest` | reads a multipart form from the Symfony `Request`: fields, the file as a `SourceFile`, unreadable requests as exceptions |
 | | `Json` | the JSON response of every endpoint, with unescaped slashes |
 | `Adapters/Filesystem/` | `InputDirectory` | `ImageLibrary` adapter; accepts only plain image names (`NameRule::isInputImage()`) inside the input directory and removes the temporary file in `addWithinLimit()` |
