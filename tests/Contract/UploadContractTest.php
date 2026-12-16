@@ -22,6 +22,8 @@ final class UploadContractTest extends TestCase
 {
     use MatchesContract;
 
+    private const string BASE_URL = 'http://localhost:8080';
+
     private TestFiles $files;
     private Wiring $wiring;
     private string $outputName;
@@ -57,36 +59,42 @@ final class UploadContractTest extends TestCase
         $storedName = $this->outputName . '_v1.jpg';
         $rawBody = $this->body($response);
         $this->assertSame(200, $response->getStatusCode());
-        $this->assertStringContainsString('"url":"http://localhost:8080/files/' . $storedName . '"', $rawBody);
+        $this->assertStringContainsString('"url":"' . self::BASE_URL . '/files/' . $storedName . '"', $rawBody);
         $this->assertStringNotContainsString('\/', $rawBody);
     }
 
-    public function testTheUrlHasTheHostAndPortOfTheRequest(): void
+    /**
+     * @return iterable<string, array{string, array<string, string>, string}>
+     */
+    public static function requestAddresses(): iterable
     {
-        $response = $this->upload(
-            $this->files->jpeg(150, 150),
-            'photo.jpg',
-            ['max_width' => '60', 'max_height' => '40'],
-            uri: 'http://images.test:8081/upload',
-        );
-
-        $this->assertSame(200, $response->getStatusCode());
-        $this->assertSame('http://images.test:8081/files/' . $this->outputName . '_v1.jpg', $this->json($response)['url']);
+        yield 'another host and port' => ['http://images.test:8081/upload', [], 'http://images.test:8081'];
+        yield 'a forwarded host does not change the url' => [
+            'http://images.test:8081/upload',
+            ['X-Forwarded-Host' => 'evil.test'],
+            'http://images.test:8081',
+        ];
     }
 
-    public function testAForwardedHostDoesNotChangeTheUrl(): void
+    /**
+     * @param array<string, string> $headers
+     */
+    #[DataProvider('requestAddresses')]
+    public function testTheUrlFollowsTheAddressOfTheRequest(string $uri, array $headers, string $origin): void
     {
         $request = $this->multipartRequest(
-            'http://images.test:8081/upload',
+            $uri,
             ['file' => $this->uploadedFile($this->files->jpeg(150, 150), 'photo.jpg')],
             ['max_width' => '60', 'max_height' => '40', 'service' => 'local', 'output_filename' => $this->outputName],
         );
-        $request->headers->set('X-Forwarded-Host', 'evil.test');
+        foreach ($headers as $name => $value) {
+            $request->headers->set($name, $value);
+        }
 
         $response = $this->send($request);
 
         $this->assertSame(200, $response->getStatusCode());
-        $this->assertSame('http://images.test:8081/files/' . $this->outputName . '_v1.jpg', $this->json($response)['url']);
+        $this->assertSame($origin . '/files/' . $this->outputName . '_v1.jpg', $this->json($response)['url']);
     }
 
     public function testAClientFilenameWithAPathOnlyShapesASafeNameInStorage(): void
@@ -396,14 +404,13 @@ final class UploadContractTest extends TestCase
         array $fields,
         int $uploadError = UPLOAD_ERR_OK,
         bool $withOutputName = true,
-        string $uri = 'http://localhost:8080/upload',
     ): Response {
         $defaults = $withOutputName
             ? ['service' => 'local', 'output_filename' => $this->outputName]
             : ['service' => 'local'];
 
         $request = $this->multipartRequest(
-            $uri,
+            self::BASE_URL . '/upload',
             ['file' => $this->uploadedFile($source, $clientFilename, $uploadError)],
             $fields + $defaults,
         );
