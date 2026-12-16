@@ -91,7 +91,8 @@ final readonly class RuntimeEnvironment implements EnvVarProcessorInterface
     }
 
     /**
-     * The URI that generates absolute URLs outside an HTTP request (the CLI). Empty DEFAULT_URI means http://localhost:APP_PORT.
+     * The URI that generates absolute URLs outside an HTTP request (the CLI), with its scheme. Empty DEFAULT_URI means
+     * http://localhost:APP_PORT, and an empty APP_PORT means 8080.
      *
      * @param Closure(string): mixed $getEnv
      */
