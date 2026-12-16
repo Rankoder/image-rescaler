@@ -153,7 +153,7 @@ final class UploadContractTest extends TestCase
 
     public function testAChunkedRequestWithAnOversizedFileReportsTheFileAlone(): void
     {
-        // no Content-Length: PHP dropped the fields that came after the file, so none of them is called missing
+        // no Content-Length: PHP may have dropped the fields after the file, so the file is reported alone
         $request = $this->multipartRequest('/upload', ['file' => $this->uploadedFile($this->files->jpeg(150, 150), 'photo.jpg', UPLOAD_ERR_INI_SIZE)]);
 
         $this->assertErrors(422, [['file', 'too_large']], 'post', '/upload', $this->send($request));

@@ -20,8 +20,9 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
  * Two shapes PHP hands over that the rules do not expect:
  * - A field sent as an array (`service[]=s3`) is read as the text `[]`. Its own rule rejects that text with the code
  *   it gives any bad value, so the field is never silently dropped. A file sent as an array (`file[]`) is still missing.
- * - Without a Content-Length header (a chunked upload) PHP can drop the fields that come after a file over
- *   upload_max_filesize. Such an oversized file is reported alone, so the absent fields are not called missing.
+ * - Without a Content-Length header (a chunked upload), a file over upload_max_filesize is reported alone. When the
+ *   whole chunked body is over post_max_size, PHP drops the fields sent after the file, and then they would be called
+ *   missing. The rule covers every such file, whatever its size, because the two cases cannot be told apart here.
  *   With a Content-Length, PHP keeps every field and they are checked as usual.
  */
 final readonly class MultipartRequest
@@ -99,7 +100,8 @@ final readonly class MultipartRequest
     }
 
     /**
-     * Without Content-Length, PHP may have dropped the fields that came after an oversized file, so only the file is reported.
+     * Without Content-Length, PHP may have dropped the fields sent after the file, which happens once the whole chunked body
+     * is over post_max_size. An oversized file is then reported alone, whatever the size of the body.
      *
      * @throws ValidationFailed
      */
