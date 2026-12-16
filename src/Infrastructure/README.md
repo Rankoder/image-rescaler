@@ -20,12 +20,13 @@ Configuration and secrets come from `RuntimeEnvironment` via Symfony `%env(...)%
 | `Controllers/` | `HealthController` | `GET /health` (`#[Route]`) |
 | | `ImageController` | `POST /upload` → `ResizeAndStoreImage` |
 | | `ImagesController` | `GET /images`, `POST /images` → `InputImages` |
-| | `FileController` | `GET /files/{name}`: serves images stored with the local service as a `BinaryFileResponse`; a name that is not a stored image is a `NotFoundHttpException` |
+| | `FileController` | `GET /files/{name}` → `FindStoredFile`: serves the stored image as a `BinaryFileResponse` with its format as `Content-Type`; no stored image is a `NotFoundHttpException` |
 | `Cli/` | `ResizeCommand` | `bin/resize -f <file in the input directory> -w <max_width> -h <max_height> [-s <service>] [-o <output_filename>]`; exit codes `0` (stored), `1` (invalid options) and `2` (processing or storage failure) |
 | `Http/` | `JsonErrorListener` | the one error boundary. Before routing it answers `405` to any method other than `GET`, `POST` or `HEAD` (with `Allow`), and `404` to a path with a trailing slash or a front-controller name in it (`/index.php/health`). It maps `ValidationFailed` (`422`), `BadRequestHttpException` (`400`), not-found and wrong-method-on-a-route (`404`) and any other failure (`500`, logged, not shown) to the error envelope of `openapi.yaml` |
 | | `MultipartRequest` | reads a multipart form from the Symfony `Request`: fields, the file as a `SourceFile`, unreadable requests as exceptions |
 | | `Json` | the JSON response of every endpoint, with unescaped slashes |
 | `Adapters/Filesystem/` | `InputDirectory` | `ImageLibrary` adapter; accepts only plain image names (`NameRule::isInputImage()`) inside the input directory and removes the temporary file in `addWithinLimit()` |
+| | `LocalStoredFileReader` | `StoredFileReader` adapter: an image file directly in the storage directory, by its real path (a symlink pointing elsewhere is not one); a file that exists but cannot be read is an exception |
 | `Adapters/Image/` | `LocalImageInspector` | `ImageInspector` adapter: size, MIME type and dimensions from content (after EXIF orientation for JPEG) |
 | | `InterventionImageProcessor` | `ImageProcessor` adapter (Intervention Image, GD driver); writes results to random temporary files, `reencode()` drops embedded metadata |
 | `Adapters/Storage/` | `AbstractStorageService` | `StorageServiceInterface` base: stores under the first free `_v<n>` name |

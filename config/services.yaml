@@ -77,8 +77,9 @@ services:
     App\Domain\Interfaces\ImageLibrary: '@App\Infrastructure\Adapters\Filesystem\InputDirectory'
     App\Domain\Interfaces\ImageProcessor: '@App\Infrastructure\Adapters\Image\InterventionImageProcessor'
     App\Domain\Interfaces\StorageRegistry: '@App\Infrastructure\Adapters\Storage\LazyStorageRegistry'
+    App\Domain\Interfaces\StoredFileReader: '@App\Infrastructure\Adapters\Filesystem\LocalStoredFileReader'
 
-    App\Infrastructure\Controllers\FileController:
+    App\Infrastructure\Adapters\Filesystem\LocalStoredFileReader:
         arguments:
             $storageDirectory: '%app.storage_dir%'
 
