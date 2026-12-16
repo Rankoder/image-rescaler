@@ -77,7 +77,7 @@ docker compose -f compose.prod.yaml up --build -d
 docker compose -f compose.prod.yaml ps      # STATUS shows (healthy)
 ```
 
-Both `compose.yaml` and `compose.prod.yaml` read the same `.env`: when `.env` keeps the same `APP_PORT`, stop the development container first (`docker compose stop`). With `# COMPOSE_PROJECT_NAME` commented out in `.env`, you can also run `prod` (`image-rescaler-prod`) alongside `dev` by changing `APP_PORT` in `.env` before running `docker compose -f compose.prod.yaml up --build -d` — Compose passes that port into the container via `env_file: .env`, so `local` URLs match the published port. Files stored with the `local` service and the input directory live in the `storage` volume, which starts with the sample images when it is created.
+Both `compose.yaml` and `compose.prod.yaml` read the same `.env`: when `.env` keeps the same `APP_PORT`, stop the development container first (`docker compose stop`). With `# COMPOSE_PROJECT_NAME` commented out in `.env`, you can also run `prod` (`image-rescaler-prod`) alongside `dev` by changing `APP_PORT` in `.env` before running `docker compose -f compose.prod.yaml up --build -d` — Compose passes that port into the container; with an empty `DEFAULT_URI`, the CLI builds `local` URLs on `localhost` with that port, so they match the published port. HTTP responses take the host and port of each request. Files stored with the `local` service and the input directory live in the `storage` volume, which starts with the sample images when it is created.
 
 ## Configuration
 
@@ -86,6 +86,7 @@ All settings come from `.env`: Compose passes them to the container as environme
 | Variable | Description |
 |----------|-------------|
 | `APP_PORT` | host port of the container, `8080` by default |
+| `DEFAULT_URI` | base URI of `local` file URLs outside an HTTP request (the CLI), e.g. `https://images.example.com`; empty means `http://localhost:<APP_PORT>`. HTTP responses use the host and port of the request |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | S3 credentials (or point `AWS_ACCESS_KEY_ID_FILE`, `AWS_SECRET_ACCESS_KEY_FILE` at non-empty secret files) |
 | `AWS_REGION` | S3 region, e.g. `eu-central-1` |
 | `AWS_BUCKET_NAME` | target bucket |

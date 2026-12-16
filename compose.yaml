@@ -21,5 +21,7 @@ services:
       - DROPBOX_DIRECTORY=${DROPBOX_DIRECTORY:-}
       # Input directory inside the container (API and CLI); relative paths are resolved from the project root, empty means storage/input
       - INPUT_DIR=${INPUT_DIR:-}
-      # LocalStorageService builds the returned url from it
+      # Host port; with an empty DEFAULT_URI the CLI builds file urls on localhost with this port
       - APP_PORT=${APP_PORT:-8080}
+      # Base URI for file urls outside an HTTP request (the CLI); empty means http://localhost:APP_PORT
+      - DEFAULT_URI=${DEFAULT_URI:-}

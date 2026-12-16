@@ -61,6 +61,34 @@ final class UploadContractTest extends TestCase
         $this->assertStringNotContainsString('\/', $rawBody);
     }
 
+    public function testTheUrlHasTheHostAndPortOfTheRequest(): void
+    {
+        $response = $this->upload(
+            $this->files->jpeg(150, 150),
+            'photo.jpg',
+            ['max_width' => '60', 'max_height' => '40'],
+            uri: 'http://images.test:8081/upload',
+        );
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame('http://images.test:8081/files/' . $this->outputName . '_v1.jpg', $this->json($response)['url']);
+    }
+
+    public function testAForwardedHostDoesNotChangeTheUrl(): void
+    {
+        $request = $this->multipartRequest(
+            'http://images.test:8081/upload',
+            ['file' => $this->uploadedFile($this->files->jpeg(150, 150), 'photo.jpg')],
+            ['max_width' => '60', 'max_height' => '40', 'service' => 'local', 'output_filename' => $this->outputName],
+        );
+        $request->headers->set('X-Forwarded-Host', 'evil.test');
+
+        $response = $this->send($request);
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame('http://images.test:8081/files/' . $this->outputName . '_v1.jpg', $this->json($response)['url']);
+    }
+
     public function testAClientFilenameWithAPathOnlyShapesASafeNameInStorage(): void
     {
         $publicDir = __DIR__ . '/../../public/';
@@ -368,13 +396,14 @@ final class UploadContractTest extends TestCase
         array $fields,
         int $uploadError = UPLOAD_ERR_OK,
         bool $withOutputName = true,
+        string $uri = 'http://localhost:8080/upload',
     ): Response {
         $defaults = $withOutputName
             ? ['service' => 'local', 'output_filename' => $this->outputName]
             : ['service' => 'local'];
 
         $request = $this->multipartRequest(
-            '/upload',
+            $uri,
             ['file' => $this->uploadedFile($source, $clientFilename, $uploadError)],
             $fields + $defaults,
         );

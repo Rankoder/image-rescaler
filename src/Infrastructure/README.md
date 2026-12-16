@@ -16,7 +16,7 @@ Configuration and secrets come from `RuntimeEnvironment` via Symfony `%env(...)%
 | Area | Class | Role |
 |---|---|---|
 | root | `Kernel` | Symfony `MicroKernelTrait` kernel loading `config/bundles.php`, `config/packages/*.yaml` and `config/services.yaml` |
-| `Config/` | `RuntimeEnvironment` | Symfony `EnvVarProcessorInterface` resolving `*_FILE` secrets, `INPUT_DIR`, `STORAGE_DIR`, `DROPBOX_DIRECTORY`, `APP_HOST`/`APP_PORT` and optional AWS settings |
+| `Config/` | `RuntimeEnvironment` | Symfony `EnvVarProcessorInterface` resolving `*_FILE` secrets, `INPUT_DIR`, `STORAGE_DIR`, `DROPBOX_DIRECTORY`, `DEFAULT_URI`/`APP_PORT` and optional AWS settings |
 | `Controllers/` | `HealthController` | `GET /health` (`#[Route]`) |
 | | `ImageController` | `POST /upload` → `ResizeAndStoreImage` |
 | | `ImagesController` | `GET /images`, `POST /images` → `InputImages` |
