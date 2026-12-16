@@ -16,6 +16,13 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 
 /**
  * Reads a multipart/form-data request the way PHP hands it over: its fields, its file, and the problems of either.
+ *
+ * Two shapes PHP hands over that the rules do not expect:
+ * - A field sent as an array (`service[]=s3`) is read as the text `[]`. Its own rule rejects that text with the code
+ *   it gives any bad value, so the field is never silently dropped. A file sent as an array (`file[]`) is still missing.
+ * - Without a Content-Length header (a chunked upload) PHP can drop the fields that come after a file over
+ *   upload_max_filesize. Such an oversized file is reported alone, so the absent fields are not called missing.
+ *   With a Content-Length, PHP keeps every field and they are checked as usual.
  */
 final readonly class MultipartRequest
 {
@@ -26,19 +33,24 @@ final readonly class MultipartRequest
 
     /**
      * @throws BadRequestHttpException when the form cannot be read at all
-     * @throws ValidationFailed when the server dropped the request for its size
+     * @throws ValidationFailed when the server dropped the request, or the file, for its size
      */
     public function assertReadable(): void
     {
         $this->assertMultipart();
         $this->assertWithinPostLimit();
+        $this->assertChunkedOversizeIsAlone();
         $this->assertFullyUploaded();
     }
 
     public function field(string $name): ?string
     {
-        // get() throws on an array, where a field sent as an array has to come back as a missing one
+        // $request->request->get() throws on an array, so read the bag as a plain array
         $value = $this->request->request->all()[$name] ?? null;
+
+        if (is_array($value)) {
+            return '[]';
+        }
 
         return is_string($value) ? $value : null;
     }
@@ -82,6 +94,24 @@ final readonly class MultipartRequest
         if ($this->postMaxSize > 0 && (int) $this->request->headers->get('Content-Length') > $this->postMaxSize) {
             throw new ValidationFailed([
                 new ValidationError(Field::File, ErrorCode::TooLarge, 'The request is larger than the server accepts.'),
+            ]);
+        }
+    }
+
+    /**
+     * Without Content-Length, PHP may have dropped the fields that came after an oversized file, so only the file is reported.
+     *
+     * @throws ValidationFailed
+     */
+    private function assertChunkedOversizeIsAlone(): void
+    {
+        if ($this->request->headers->has('Content-Length')) {
+            return;
+        }
+
+        if ($this->uploadedFile()?->getError() === UPLOAD_ERR_INI_SIZE) {
+            throw new ValidationFailed([
+                new ValidationError(Field::File, ErrorCode::TooLarge, 'The file is larger than the server accepts.'),
             ]);
         }
     }
