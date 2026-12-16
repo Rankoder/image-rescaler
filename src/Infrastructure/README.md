@@ -6,7 +6,7 @@ Everything that touches the outside world: configuration, DI wiring, HTTP and CL
 
 | Script | Flow |
 |---|---|
-| `public/index.php` | → `routes.php` → `Kernel::boot()` → `HttpKernel` → controller |
+| `public/index.php` | → `Kernel::handle()` → routing (`config/routes.yaml`, attributes on the controllers) → controller |
 | `bin/resize` | → `Kernel::boot()` → `ResizeCommand::run()` |
 
 Configuration and secrets come from `RuntimeEnvironment` via Symfony `%env(...)%` processors in `config/services.yaml`; no class reads `.env` or `getenv()` directly.
@@ -17,14 +17,14 @@ Configuration and secrets come from `RuntimeEnvironment` via Symfony `%env(...)%
 |---|---|---|
 | root | `Kernel` | Symfony `MicroKernelTrait` kernel loading `config/bundles.php`, `config/packages/*.yaml` and `config/services.yaml` |
 | `Config/` | `RuntimeEnvironment` | Symfony `EnvVarProcessorInterface` resolving `*_FILE` secrets, `INPUT_DIR`, `STORAGE_DIR`, `DROPBOX_DIRECTORY`, `APP_HOST`/`APP_PORT` and optional AWS settings |
-| `Controllers/` | `HealthController` | `GET /health` |
+| `Controllers/` | `HealthController` | `GET /health` (`#[Route]`) |
 | | `ImageController` | `POST /upload` → `ResizeAndStoreImage` |
 | | `ImagesController` | `GET /images`, `POST /images` → `InputImages` |
-| | `FileController` | `GET /files/{name}`: serves images stored with the local service |
+| | `FileController` | `GET /files/{name}`: serves images stored with the local service as a `BinaryFileResponse`; a name that is not a stored image is a `NotFoundHttpException` |
 | `Cli/` | `ResizeCommand` | `bin/resize -f <file in the input directory> -w <max_width> -h <max_height> [-s <service>] [-o <output_filename>]`; exit codes `0` (stored), `1` (invalid options) and `2` (processing or storage failure) |
-| `Http/` | `HttpKernel` | PSR-7 dispatcher: method whitelist (`GET`, `POST`, `HEAD`), `HEAD` body stripping, 5 routes and the central `ValidationFailed` / `Throwable` boundary |
-| | `MultipartRequest` | reads a multipart form: fields, the file as a `SourceFile`, unreadable requests |
-| | `JsonResponses` | JSON responses in the shapes `openapi.yaml` defines (validation, malformed request, not found, method not allowed, server error) |
+| `Http/` | `JsonErrorListener` | the one error boundary: rejects methods (`GET`, `POST`, `HEAD`) and trailing slashes before routing, and maps `ValidationFailed`, `BadRequestHttpException`, not-found and any other failure to the error envelope of `openapi.yaml` (other failures are logged, not shown) |
+| | `MultipartRequest` | reads a multipart form from the Symfony `Request`: fields, the file as a `SourceFile`, unreadable requests as exceptions |
+| | `Json` | the JSON response of every endpoint, with unescaped slashes |
 | `Adapters/Filesystem/` | `InputDirectory` | `ImageLibrary` adapter; accepts only plain image names (`NameRule::isInputImage()`) inside the input directory and removes the temporary file in `addWithinLimit()` |
 | `Adapters/Image/` | `LocalImageInspector` | `ImageInspector` adapter: size, MIME type and dimensions from content (after EXIF orientation for JPEG) |
 | | `InterventionImageProcessor` | `ImageProcessor` adapter (Intervention Image, GD driver); writes results to random temporary files, `reencode()` drops embedded metadata |
@@ -40,16 +40,16 @@ The HTTP contract (paths, fields, limits, error codes) is `openapi.yaml`.
 ## Dependencies
 
 - May depend on Domain, Application and vendor packages. Its layout and boundaries are the rules in `tests/Architecture/LayerDependencyTest.php` (phpat, run by PHPStan).
-- Classes here use Symfony (`framework-bundle`, `monolog-bundle`, `yaml`, `dependency-injection`), the AWS SDK, the Dropbox client, Intervention Image, `Psr17Factory` (nyholm/psr7) and PSR-3/PSR-11; `ServerRequestCreator` (nyholm/psr7-server) is used only in `routes.php`.
+- Classes here use Symfony (`framework-bundle`, `monolog-bundle`, `yaml`, `dependency-injection`, `http-foundation`, `routing`, `event-dispatcher`), the AWS SDK, the Dropbox client, Intervention Image and PSR-3/PSR-11. PSR-7 is test-only (`nyholm/psr7`, `symfony/psr-http-message-bridge`).
 - Adapters implementing a Domain port live under `Adapters/` (`L4`); controllers and commands live in their own directories.
 - `MultipartRequest` uses Application value types to build `SourceFile` and `ValidationError` with `ErrorCode` and `Field`.
-- Scripts without a class (`routes.php`, `bin/resize`) and calls to I/O functions are outside the phpat rules and stay with code review.
+- Scripts without a class (`public/index.php`, `bin/resize`) and calls to I/O functions are outside the phpat rules and stay with code review.
 
 ## How to test
 
 | Suite | Location | Command |
 |---|---|---|
-| Functional | `tests/Functional/Infrastructure` mirrors this module: `Adapters/` (filesystem, image, storage with mocked S3 and Dropbox clients), `Helpers/` (`ExclusiveCopy`), `ContainerTest`; `tests/Functional/RoutesTest.php` (`HttpKernel` and `routes.php` smoke test) | `docker compose exec web composer test:functional` |
+| Functional | `tests/Functional/Infrastructure` mirrors this module: `Adapters/` (filesystem, image, storage with mocked S3 and Dropbox clients), `Helpers/` (`ExclusiveCopy`), `ContainerTest`; `tests/Functional/RoutesTest.php` (the routes through `Kernel` and `public/index.php`) | `docker compose exec web composer test:functional` |
 | Integration | `tests/Integration`: parallel uploads, the image limit under a race (`InputDirectory`), the largest images in their own processes, `ResizeCommand`, `bin/resize` with invalid options, `RemovePartialsScriptTest` | `docker compose exec web composer test:integration` |
 | Contract | `tests/Contract`: responses of `/health`, `/upload`, `/images`, `/files` against `openapi.yaml` | `docker compose exec web composer test:contract` |
 
