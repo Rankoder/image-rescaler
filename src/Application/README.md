@@ -10,6 +10,7 @@ The use cases shared by HTTP and the CLI and the one validation of their input. 
 |---|---|---|
 | `ResizeAndStoreImage` | the resize use case: validate, crop, store | `handle(ResizeInput): StoredImage`, throws `ValidationFailed` |
 | `InputImages` | lists the input directory and adds an image to it under the upload rules | `list()`, `add(?SourceFile, ?string $name)`, throws `ValidationFailed` |
+| `FindStoredFile` | a stored image by its name. A name passes only if it is 1–200 characters of letters, digits, `-` and `_`, followed by the canonical extension of its format: `.jpg`, `.png` or `.webp` (not `.jpeg`). Any other name is refused before the reader is asked | `handle(string $name): ?StoredFileInfo` |
 | `StoredImage` | result of a resize | `path`, `url` |
 
 ### Validation (`Validation/`)
@@ -30,13 +31,13 @@ The limits these classes check and the error codes they return are part of the H
 
 ## Dependencies
 
-- Uses Domain: the ports `ImageInspector`, `ImageLibrary`, `ImageProcessor`, `StorageRegistry`, the value objects and the enums.
+- Uses Domain: the ports `ImageInspector`, `ImageLibrary`, `ImageProcessor`, `StorageRegistry`, `StoredFileReader`, the value objects and the enums.
 - Holds the use cases: it validates and processes, and reaches files, network and environment only through Domain ports. The rules are in `tests/Architecture/LayerDependencyTest.php` (phpat, run by PHPStan).
 - Calls to I/O functions are outside the rules' reach and stay with code review.
 - Used by: Infrastructure (controllers, `ResizeCommand`, `Kernel`, `JsonErrorListener`, `InputDirectory`, and `MultipartRequest`, which builds `SourceFile` and `ValidationError`).
 
 ## How to test
 
-- Unit tests; where a class needs a port, the test passes an anonymous class or a fake from `tests/Support` (`FakeImageInspector`, `InMemoryImageLibrary`): `tests/Unit/Application/Services` (`InputImagesTest`, `ResizeAndStoreImageTest`) and `tests/Unit/Application/Validation` (`NameRuleTest`, `ResizeRequestValidatorTest`, which also covers `ImageFileRules`).
+- Unit tests; where a class needs a port, the test passes an anonymous class or a fake from `tests/Support` (`FakeImageInspector`, `InMemoryImageLibrary`, `RecordingStoredFileReader`): `tests/Unit/Application/Services` (`InputImagesTest`, `ResizeAndStoreImageTest`, `FindStoredFileTest`) and `tests/Unit/Application/Validation` (`NameRuleTest`, `ResizeRequestValidatorTest`, which also covers `ImageFileRules`).
 - `docker compose exec web composer test:unit` runs them; the dependency rules are checked by `docker compose exec web composer phpstan`.
 - Before a PR: `docker compose exec web composer check`.
