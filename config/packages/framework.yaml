@@ -1,5 +1,6 @@
 framework:
     http_method_override: false
+    allowed_http_method_override: []
     handle_all_throwables: true
     php_errors:
         log: true

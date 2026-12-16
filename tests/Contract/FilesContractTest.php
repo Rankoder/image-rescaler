@@ -58,7 +58,7 @@ final class FilesContractTest extends TestCase
 
         $this->assertSame([200, $mimeType], [$response->getStatusCode(), $response->getHeaderLine('Content-Type')]);
         $this->assertSame('nosniff', $response->getHeaderLine('X-Content-Type-Options'));
-        $this->assertSame('public, max-age=86400', $response->getHeaderLine('Cache-Control'));
+        $this->assertSame('max-age=86400, public', $response->getHeaderLine('Cache-Control'));
         $this->assertStringEqualsFile($stored, (string) $response->getBody());
         $this->assertMatchesContract('get', '/files/{name}', $response);
     }

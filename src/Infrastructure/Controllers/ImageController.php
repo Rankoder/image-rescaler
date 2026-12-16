@@ -6,26 +6,26 @@ namespace App\Infrastructure\Controllers;
 
 use App\Application\Services\ResizeAndStoreImage;
 use App\Application\Validation\ResizeInput;
-use App\Infrastructure\Http\JsonResponses;
+use App\Infrastructure\Http\Json;
 use App\Infrastructure\Http\MultipartRequest;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Attribute\AsController;
+use Symfony\Component\Routing\Attribute\Route;
 
+#[AsController]
 final readonly class ImageController
 {
     public function __construct(
         private ResizeAndStoreImage $resizeAndStoreImage,
-        private JsonResponses $responses,
         private int $postMaxSize,
     ) {}
 
-    public function upload(ServerRequestInterface $request): ResponseInterface
+    #[Route('/upload', name: 'upload', methods: ['POST'])]
+    public function upload(Request $request): JsonResponse
     {
         $form = new MultipartRequest($request, $this->postMaxSize);
-        $unreadable = $form->unreadable($this->responses);
-        if ($unreadable !== null) {
-            return $unreadable;
-        }
+        $form->assertReadable();
 
         $stored = $this->resizeAndStoreImage->handle(new ResizeInput(
             $form->file(),
@@ -36,6 +36,6 @@ final readonly class ImageController
             $form->field('image'),
         ));
 
-        return $this->responses->json(200, ['status' => 'success', 'path' => $stored->path, 'url' => $stored->url]);
+        return Json::response(200, ['status' => 'success', 'path' => $stored->path, 'url' => $stored->url]);
     }
 }

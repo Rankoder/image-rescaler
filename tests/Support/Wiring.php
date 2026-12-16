@@ -9,14 +9,12 @@ use App\Domain\Interfaces\ImageLibrary;
 use App\Domain\Interfaces\ImageProcessor;
 use App\Domain\Interfaces\StorageRegistry;
 use App\Infrastructure\Controllers\FileController;
-use App\Infrastructure\Http\HttpKernel;
-use App\Infrastructure\Http\JsonResponses;
 use App\Infrastructure\Kernel;
 use Closure;
-use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Symfony\Component\DependencyInjection\ContainerInterface;
+use Symfony\Component\HttpKernel\HttpKernelInterface;
 
 /**
  * Boots the Symfony Kernel in the test environment for one directory, with optional service overrides before retrieval.
@@ -71,26 +69,6 @@ final readonly class Wiring
         });
     }
 
-    public function httpFactory(): Psr17Factory
-    {
-        return $this->withContainer([], static function (ContainerInterface $container): Psr17Factory {
-            $factory = $container->get(Psr17Factory::class);
-            assert($factory instanceof Psr17Factory);
-
-            return $factory;
-        });
-    }
-
-    public function jsonResponses(): JsonResponses
-    {
-        return $this->withContainer([], static function (ContainerInterface $container): JsonResponses {
-            $responses = $container->get(JsonResponses::class);
-            assert($responses instanceof JsonResponses);
-
-            return $responses;
-        });
-    }
-
     public function imageLibrary(): ImageLibrary
     {
         return $this->withContainer([], static function (ContainerInterface $container): ImageLibrary {
@@ -105,9 +83,9 @@ final readonly class Wiring
         ?StorageRegistry $storages = null,
         ?ImageLibrary $imageLibrary = null,
         ?ImageProcessor $imageProcessor = null,
-        ?FileController $fileController = null,
+        ?object $fileController = null,
         ?LoggerInterface $logger = null,
-    ): HttpKernel {
+    ): PsrHttpKernel {
         $overrides = [
             StorageRegistry::class => $storages,
             ImageLibrary::class => $imageLibrary,
@@ -116,11 +94,11 @@ final readonly class Wiring
             LoggerInterface::class => $logger,
         ];
 
-        return $this->withContainer($overrides, static function (ContainerInterface $container): HttpKernel {
-            $kernel = $container->get(HttpKernel::class);
-            assert($kernel instanceof HttpKernel);
+        return $this->withContainer($overrides, static function (ContainerInterface $container): PsrHttpKernel {
+            $kernel = $container->get('kernel');
+            assert($kernel instanceof HttpKernelInterface);
 
-            return $kernel;
+            return new PsrHttpKernel($kernel);
         });
     }
 

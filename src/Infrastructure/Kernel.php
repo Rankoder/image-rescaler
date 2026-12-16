@@ -9,9 +9,7 @@ use App\Domain\Interfaces\ImageLibrary;
 use App\Domain\Interfaces\ImageProcessor;
 use App\Domain\Interfaces\StorageRegistry;
 use App\Infrastructure\Controllers\FileController;
-use App\Infrastructure\Http\JsonResponses;
 use Aws\S3\S3Client;
-use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Kernel\MicroKernelTrait;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
@@ -48,8 +46,6 @@ final class Kernel extends BaseKernel implements CompilerPassInterface
         foreach ([
             ResizeAndStoreImage::class,
             FileController::class,
-            JsonResponses::class,
-            Psr17Factory::class,
             S3Client::class,
             ImageLibrary::class,
             ImageProcessor::class,

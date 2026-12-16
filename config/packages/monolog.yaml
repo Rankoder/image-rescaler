@@ -12,6 +12,8 @@ when@prod:
                 type: stream
                 path: 'php://stderr'
                 level: info
+                # The router logs every matched route at info; the request log stays free of it
+                channels: ['!request']
 
 when@test:
     monolog:

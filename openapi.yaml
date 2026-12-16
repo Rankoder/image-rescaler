@@ -27,7 +27,7 @@ paths:
               required: true
               schema:
                 type: string
-                enum: [no-store]
+                enum: ['no-store, private']
           content:
             application/json:
               schema:

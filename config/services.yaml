@@ -24,10 +24,6 @@ services:
             - '../src/Infrastructure/Kernel.php'
             - '../src/Infrastructure/Http/MultipartRequest.php'
 
-    Nyholm\Psr7\Factory\Psr17Factory: ~
-    Psr\Http\Message\ResponseFactoryInterface: '@Nyholm\Psr7\Factory\Psr17Factory'
-    Psr\Http\Message\StreamFactoryInterface: '@Nyholm\Psr7\Factory\Psr17Factory'
-
     Intervention\Image\Drivers\Gd\Driver: ~
     Intervention\Image\ImageManager:
         arguments:
@@ -93,9 +89,6 @@ services:
     App\Infrastructure\Controllers\ImagesController:
         arguments:
             $postMaxSize: '%app.post_max_size%'
-
-    App\Infrastructure\Http\HttpKernel:
-        public: true
 
     App\Infrastructure\Cli\ResizeCommand:
         public: true
