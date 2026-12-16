@@ -1,5 +1,4 @@
 parameters:
-    app.public_base_url: '%env(app_base_url:APP_PORT)%'
     app.storage_dir: '%env(app_storage_dir:STORAGE_DIR)%'
     app.input_dir: '%env(app_input_dir:INPUT_DIR)%'
     app.dropbox_dir: '%env(app_dropbox_dir:DROPBOX_DIRECTORY)%'
@@ -24,10 +23,6 @@ services:
             - '../src/Infrastructure/Kernel.php'
             - '../src/Infrastructure/Http/MultipartRequest.php'
 
-    Nyholm\Psr7\Factory\Psr17Factory: ~
-    Psr\Http\Message\ResponseFactoryInterface: '@Nyholm\Psr7\Factory\Psr17Factory'
-    Psr\Http\Message\StreamFactoryInterface: '@Nyholm\Psr7\Factory\Psr17Factory'
-
     Intervention\Image\Drivers\Gd\Driver: ~
     Intervention\Image\ImageManager:
         arguments:
@@ -48,7 +43,6 @@ services:
     App\Infrastructure\Adapters\Storage\LocalStorageService:
         arguments:
             $directory: '%app.storage_dir%'
-            $publicBaseUrl: '%app.public_base_url%'
 
     Aws\S3\S3Client:
         arguments:
@@ -81,8 +75,9 @@ services:
     App\Domain\Interfaces\ImageLibrary: '@App\Infrastructure\Adapters\Filesystem\InputDirectory'
     App\Domain\Interfaces\ImageProcessor: '@App\Infrastructure\Adapters\Image\InterventionImageProcessor'
     App\Domain\Interfaces\StorageRegistry: '@App\Infrastructure\Adapters\Storage\LazyStorageRegistry'
+    App\Domain\Interfaces\StoredFileReader: '@App\Infrastructure\Adapters\Filesystem\LocalStoredFileReader'
 
-    App\Infrastructure\Controllers\FileController:
+    App\Infrastructure\Adapters\Filesystem\LocalStoredFileReader:
         arguments:
             $storageDirectory: '%app.storage_dir%'
 
@@ -93,9 +88,6 @@ services:
     App\Infrastructure\Controllers\ImagesController:
         arguments:
             $postMaxSize: '%app.post_max_size%'
-
-    App\Infrastructure\Http\HttpKernel:
-        public: true
 
     App\Infrastructure\Cli\ResizeCommand:
         public: true

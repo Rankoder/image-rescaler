@@ -4,16 +4,20 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Controllers;
 
-use App\Infrastructure\Http\JsonResponses;
-use Psr\Http\Message\ResponseInterface;
+use App\Infrastructure\Http\Json;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpKernel\Attribute\AsController;
+use Symfony\Component\Routing\Attribute\Route;
 
+#[AsController]
 final readonly class HealthController
 {
-    public function __construct(private JsonResponses $responses) {}
-
-    public function check(): ResponseInterface
+    #[Route('/health', name: 'health', methods: ['GET'])]
+    public function check(): JsonResponse
     {
-        return $this->responses->json(200, ['status' => 'ok'])
-            ->withHeader('Cache-Control', 'no-store');
+        $response = Json::response(200, ['status' => 'ok']);
+        $response->headers->set('Cache-Control', 'no-store');
+
+        return $response;
     }
 }

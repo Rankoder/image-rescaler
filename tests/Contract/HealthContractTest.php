@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Contract;
 
-use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\TestFiles;
 use Tests\Support\Wiring;
@@ -29,10 +28,10 @@ final class HealthContractTest extends TestCase
 
     public function testHealthAnswersAsTheContractSays(): void
     {
-        $response = $this->wiring->httpKernel()->handle(new ServerRequest('GET', '/health'));
+        $response = $this->wiring->httpKernel()->handle(self::request('GET', '/health'));
 
         $this->assertSame(200, $response->getStatusCode());
-        $this->assertSame('no-store', $response->getHeaderLine('Cache-Control'));
+        $this->assertSame('no-store, private', $this->header($response, 'Cache-Control'));
         $this->assertMatchesContract('get', '/health', $response);
     }
 }

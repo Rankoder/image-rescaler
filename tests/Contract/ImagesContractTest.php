@@ -5,16 +5,15 @@ declare(strict_types=1);
 namespace Tests\Contract;
 
 use Closure;
-use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\UploadedFileInterface;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
+use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\TestFiles;
 use Tests\Support\Wiring;
 
 /**
- * The input directory over HTTP, sent through the HttpKernel of a wiring whose input directory is a temporary one; every response checked against openapi.yaml.
+ * The input directory over HTTP, sent through the Kernel of a wiring whose input directory is a temporary one; every response checked against openapi.yaml.
  */
 final class ImagesContractTest extends TestCase
 {
@@ -119,7 +118,7 @@ final class ImagesContractTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{Closure(TestFiles): ?string, string, array<string, string>, list<array{string, string}>}>
+     * @return iterable<string, array{Closure(TestFiles): ?string, string, array<string, string|list<string>>, list<array{string, string}>}>
      */
     public static function rejectedAdditions(): iterable
     {
@@ -127,12 +126,19 @@ final class ImagesContractTest extends TestCase
 
         yield 'name with a path' => [$png, 'photo.png', ['name' => '../photo'], [['name', 'invalid_characters']]];
         yield 'name too long' => [$png, 'photo.png', ['name' => str_repeat('a', 101)], [['name', 'too_long']]];
+        yield 'name sent as an array' => [$png, 'photo.png', ['name' => ['photo']], [['name', 'invalid_characters']]];
+        yield 'GIF' => [
+            static fn(TestFiles $files): string => $files->gif(100, 100, 'source.gif'),
+            'photo.gif',
+            ['name' => 'photo'],
+            [['file', 'unsupported_type']],
+        ];
         yield 'no file' => [static fn(TestFiles $files): ?string => null, '', [], [['file', 'required']]];
     }
 
     /**
      * @param Closure(TestFiles): ?string $source the file to send, or null to send no file
-     * @param array<string, string> $fields
+     * @param array<string, string|list<string>> $fields
      * @param list<array{string, string}> $errors
      */
     #[DataProvider('rejectedAdditions')]
@@ -192,7 +198,7 @@ final class ImagesContractTest extends TestCase
         $response = $this->dispatch('POST', '/upload', fields: ['image' => $image, 'max_width' => '60', 'max_height' => '40']);
 
         $this->assertErrors(422, [['image', 'not_found']], 'post', '/upload', $response);
-        $this->assertStringNotContainsString($target, (string) $response->getBody());
+        $this->assertStringNotContainsString($target, $this->body($response));
     }
 
     public function testUploadAppliesTheFileRulesToAnImageFromTheDirectory(): void
@@ -245,16 +251,16 @@ final class ImagesContractTest extends TestCase
     }
 
     /**
-     * @param array<string, string> $fields
+     * @param array<string, string|list<string>> $fields
      */
-    private function addImage(string $source, string $clientFilename, array $fields = [], int $uploadError = UPLOAD_ERR_OK): ResponseInterface
+    private function addImage(string $source, string $clientFilename, array $fields = [], int $uploadError = UPLOAD_ERR_OK): Response
     {
         return $this->dispatch('POST', '/images', files: ['file' => $this->uploadedFile($source, $clientFilename, $uploadError)], fields: $fields);
     }
 
     /**
-     * @param array<string, UploadedFileInterface> $files
-     * @param array<string, string> $fields
+     * @param array<string, UploadedFile> $files
+     * @param array<string, string|list<string>> $fields
      */
     private function dispatch(
         string $method,
@@ -262,10 +268,10 @@ final class ImagesContractTest extends TestCase
         array $files = [],
         array $fields = [],
         string $contentType = 'multipart/form-data; boundary=contract',
-    ): ResponseInterface {
+    ): Response {
         $request = $method === 'POST'
             ? $this->multipartRequest($uri, $files, $fields, $contentType)
-            : new ServerRequest($method, $uri);
+            : self::request($method, $uri);
 
         return $this->wiring->httpKernel()->handle($request);
     }

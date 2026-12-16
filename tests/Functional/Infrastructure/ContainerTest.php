@@ -293,15 +293,20 @@ final class ContainerTest extends TestCase
             'app.dropbox_dir',
             '/Apps/thumbnails',
         ];
-        yield 'empty APP_PORT defaults to localhost:8080' => [
-            ['APP_HOST' => '', 'APP_PORT' => ''],
-            'app.public_base_url',
+        yield 'empty DEFAULT_URI and APP_PORT default to localhost:8080' => [
+            ['DEFAULT_URI' => '', 'APP_PORT' => ''],
+            'router.request_context.base_url',
             'http://localhost:8080',
         ];
-        yield 'custom APP_HOST and APP_PORT build base URL' => [
-            ['APP_HOST' => 'images.test', 'APP_PORT' => '8081'],
-            'app.public_base_url',
-            'http://images.test:8081',
+        yield 'empty DEFAULT_URI builds localhost on APP_PORT' => [
+            ['DEFAULT_URI' => '', 'APP_PORT' => '8081'],
+            'router.request_context.base_url',
+            'http://localhost:8081',
+        ];
+        yield 'DEFAULT_URI is kept with its scheme, port and path' => [
+            ['DEFAULT_URI' => 'https://cdn.test:8443/base', 'APP_PORT' => '8081'],
+            'router.request_context.base_url',
+            'https://cdn.test:8443/base',
         ];
     }
 
@@ -315,6 +320,16 @@ final class ContainerTest extends TestCase
         string $expected,
     ): void {
         $this->assertSame($expected, $this->container($settings)->getParameter($parameter));
+    }
+
+    /**
+     * Outside an HTTP request (the CLI), the url of a stored file takes its host and port from DEFAULT_URI.
+     */
+    public function testTheLocalUrlOutsideARequestUsesDefaultUri(): void
+    {
+        $registry = $this->storageRegistry(['DEFAULT_URI' => 'https://cdn.test/base', 'APP_PORT' => '8081']);
+
+        $this->assertSame('https://cdn.test/base/files/thumb_v1.jpg', $registry->get(StorageType::Local)->getPublicUrl('thumb_v1.jpg'));
     }
 
     /**

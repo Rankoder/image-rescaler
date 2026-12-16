@@ -17,6 +17,7 @@ The core vocabulary of the application: enums, value objects and the interfaces 
 | Class | Holds |
 |---|---|
 | `ImageInfo` | `mimeType`, `width`, `height` read from the file's content |
+| `StoredFileInfo` | `path` (the real path of a stored image) and `format` (`ImageFormat`) |
 
 ### Interfaces (`Interfaces/`)
 
@@ -26,6 +27,7 @@ The core vocabulary of the application: enums, value objects and the interfaces 
 | `ImageLibrary` | `names()`, `path()` (null also for a name that is not a plain image of the directory), `addWithinLimit()` |
 | `ImageProcessor` | `cover()`: scale to cover the frame, crop the overflow evenly; `reencode()` into a clean temporary file |
 | `StorageRegistry` | `get(StorageType)` |
+| `StoredFileReader` | `find(name)`: the `StoredFileInfo` of a stored image, null when there is none; an unreadable file throws |
 | `StorageServiceInterface` | `upload()`, `getPublicUrl()` |
 
 The adapters that implement these ports are listed in `src/Infrastructure/README.md`.
