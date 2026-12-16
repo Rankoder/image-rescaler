@@ -64,28 +64,32 @@ final class UploadContractTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{string, array<string, string>, string}>
+     * @return iterable<string, array{string, array<string, string>, array<string, string>, string}>
      */
     public static function requestAddresses(): iterable
     {
-        yield 'another host and port' => ['http://images.test:8081/upload', [], 'http://images.test:8081'];
+        $fields = ['max_width' => '60', 'max_height' => '40', 'service' => 'local', 'output_filename' => 'address'];
+
+        yield 'another host and port' => ['http://images.test:8081/upload', [], $fields, 'http://images.test:8081'];
         yield 'a forwarded host does not change the url' => [
             'http://images.test:8081/upload',
             ['X-Forwarded-Host' => 'evil.test'],
+            $fields,
             'http://images.test:8081',
         ];
     }
 
     /**
      * @param array<string, string> $headers
+     * @param array<string, string> $fields
      */
     #[DataProvider('requestAddresses')]
-    public function testTheUrlFollowsTheAddressOfTheRequest(string $uri, array $headers, string $origin): void
+    public function testTheUrlFollowsTheAddressOfTheRequest(string $uri, array $headers, array $fields, string $origin): void
     {
         $request = $this->multipartRequest(
             $uri,
             ['file' => $this->uploadedFile($this->files->jpeg(150, 150), 'photo.jpg')],
-            ['max_width' => '60', 'max_height' => '40', 'service' => 'local', 'output_filename' => $this->outputName],
+            $fields,
         );
         foreach ($headers as $name => $value) {
             $request->headers->set($name, $value);
@@ -94,7 +98,7 @@ final class UploadContractTest extends TestCase
         $response = $this->send($request);
 
         $this->assertSame(200, $response->getStatusCode());
-        $this->assertSame($origin . '/files/' . $this->outputName . '_v1.jpg', $this->json($response)['url']);
+        $this->assertSame($origin . '/files/' . $fields['output_filename'] . '_v1.jpg', $this->json($response)['url']);
     }
 
     public function testAClientFilenameWithAPathOnlyShapesASafeNameInStorage(): void
