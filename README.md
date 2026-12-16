@@ -105,7 +105,7 @@ Any other path returns `404` with `{"status": "error", "errors": [{"field": null
 
 ### `GET /health`
 
-Tells whether the application is up; meant for container health checks and monitoring. Returns `200` with `Cache-Control: no-store`:
+Tells whether the application is up; meant for container health checks and monitoring. Returns `200` with `Cache-Control: no-store, private`:
 
 ```json
 {"status": "ok"}
@@ -188,6 +188,8 @@ curl -o thumbnail.jpg http://localhost:8080/files/thumbnail_v1.jpg
 
 Only plain names of JPEG, PNG and WebP files directly in `storage/` are served; anything else, `storage/input/` included, is `404`.
 
+A `Range: bytes=…` header gets `206` with that part of the image and its `Content-Range`; a range past the end of the image gets `416` with an empty body and `Content-Range: bytes */<size>`.
+
 To send these requests from PhpStorm, with ready examples and checks of the responses, follow [docs/phpstorm-http-client.md](docs/phpstorm-http-client.md).
 
 ## CLI
@@ -223,9 +225,9 @@ docker compose exec web composer check               # cs, phpstan and test in o
 
 `docker compose exec web composer list` shows them with descriptions. PHPStan runs at level max without a baseline: the code has no recorded errors left.
 
-The architecture rules are PHPStan rules from phpat, written as methods of one class in `tests/Architecture`, one rule per method, each stating its reason in `because()`. Calls to I/O functions (`file_put_contents`, `getenv`) and scripts without a class (`bin/resize`, `routes.php`) are out of their reach and stay with code review.
+The architecture rules are PHPStan rules from phpat, written as methods of one class in `tests/Architecture`, one rule per method, each stating its reason in `because()`. Calls to I/O functions (`file_put_contents`, `getenv`) and scripts without a class (`bin/resize`, `public/index.php`) are out of their reach and stay with code review.
 
-The tests are in four suites, each run by its own Composer script: unit (`test:unit`) covers single classes; functional (`test:functional`) covers HTTP routing (`HttpKernel`), container/env resolution (`ContainerTest`) or a service with its external client mocked; integration (`test:integration`) covers parallel uploads, the image limit under a race, the largest images processed in their own processes, the CLI (`bin/resize` with invalid options only, so the project's `storage/` stays untouched) and `docker/remove-partials.sh`, in a temporary directory without mocks; contract (`test:contract`) sends one request per rule of `openapi.yaml` and checks every response against it. `tests/Architecture` holds the phpat rules above, which run inside PHPStan, not PHPUnit. `tests/Support` holds shared helpers, not tests. S3 and Dropbox have no integration tests, since they need real accounts.
+The tests are in four suites, each run by its own Composer script: unit (`test:unit`) covers single classes; functional (`test:functional`) covers HTTP routing (the Symfony routes and `JsonErrorListener`), container/env resolution (`ContainerTest`) or a service with its external client mocked; integration (`test:integration`) covers parallel uploads, the image limit under a race, the largest images processed in their own processes, the CLI (`bin/resize` with invalid options only, so the project's `storage/` stays untouched) and `docker/remove-partials.sh`, in a temporary directory without mocks; contract (`test:contract`) sends one request per rule of `openapi.yaml` and checks every response against it. `tests/Architecture` holds the phpat rules above, which run inside PHPStan, not PHPUnit. `tests/Support` holds shared helpers, not tests. S3 and Dropbox have no integration tests, since they need real accounts.
 
 Tests take their environment variables from `phpunit.xml`, not from `.env`, and run in random order, so they cannot lean on each other. PHPUnit prints the seed; `docker compose exec web vendor/bin/phpunit --random-seed <seed>` repeats that order.
 
@@ -241,7 +243,7 @@ src/
 ├── Application/           the resize and input-library (`InputImages`) use cases and validation
 └── Infrastructure/        Symfony kernel, config, HTTP controllers, CLI, adapters and helpers (see its README)
 config/                    Symfony bundles, Monolog and DI service definitions
-public/index.php           HTTP entry point → routes.php → HttpKernel → controllers
+public/index.php           HTTP entry point → Kernel → routing (config/routes.yaml) → controllers
 bin/resize                 CLI entry point
 openapi.yaml               API contract
 resources/images/          sample images, copied into the input directory on start

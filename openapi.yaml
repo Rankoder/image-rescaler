@@ -27,7 +27,7 @@ paths:
               required: true
               schema:
                 type: string
-                enum: [no-store]
+                enum: ['no-store, private']
           content:
             application/json:
               schema:
@@ -232,6 +232,13 @@ paths:
       responses:
         '200':
           description: The stored image
+          headers:
+            Accept-Ranges:
+              description: Ranges of the image can be asked for
+              required: true
+              schema:
+                type: string
+                enum: [bytes]
           content:
             image/jpeg:
               schema: {type: string, format: binary}
@@ -239,6 +246,31 @@ paths:
               schema: {type: string, format: binary}
             image/webp:
               schema: {type: string, format: binary}
+        '206':
+          description: The part of the stored image that the `Range` header asked for
+          headers:
+            Content-Range:
+              description: The bytes sent and the size of the whole image
+              required: true
+              schema:
+                type: string
+                pattern: '^bytes [0-9]+-[0-9]+/[0-9]+$'
+          content:
+            image/jpeg:
+              schema: {type: string, format: binary}
+            image/png:
+              schema: {type: string, format: binary}
+            image/webp:
+              schema: {type: string, format: binary}
+        '416':
+          description: The `Range` header asks for bytes the image does not have; the body is empty
+          headers:
+            Content-Range:
+              description: The size of the whole image
+              required: true
+              schema:
+                type: string
+                pattern: '^bytes \*/[0-9]+$'
         '404':
           description: No such file, or a name that is not a plain stored file name
           content:

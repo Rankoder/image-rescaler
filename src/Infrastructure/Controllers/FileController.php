@@ -5,34 +5,32 @@ declare(strict_types=1);
 namespace App\Infrastructure\Controllers;
 
 use App\Domain\Enums\ImageFormat;
-use App\Infrastructure\Http\JsonResponses;
 use finfo;
-use Psr\Http\Message\ResponseFactoryInterface;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\StreamFactoryInterface;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpKernel\Attribute\AsController;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\Routing\Attribute\Route;
 
 /**
  * Serves images stored with the local service; only plain names of files directly in the storage directory.
  */
+#[AsController]
 final readonly class FileController
 {
-    public function __construct(
-        private string $storageDirectory,
-        private ResponseFactoryInterface $responseFactory,
-        private StreamFactoryInterface $streamFactory,
-        private JsonResponses $responses,
-    ) {}
+    public function __construct(private string $storageDirectory) {}
 
-    public function show(string $name): ResponseInterface
+    #[Route('/files/{name}', name: 'file', methods: ['GET'])]
+    public function show(string $name): BinaryFileResponse
     {
-        $path = $this->storedPath($name);
-        $type = $path === null ? null : $this->imageType($path);
+        $path = $this->storedPath($name) ?? throw new NotFoundHttpException('Not found.');
+        $type = $this->imageType($path) ?? throw new NotFoundHttpException('Not found.');
 
-        return match (true) {
-            $path === null, $type === null => $this->responses->notFound(),
-            default => $this->serve($path, $type),
-        };
+        return new BinaryFileResponse($path, 200, [
+            'Content-Type' => $type,
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'public, max-age=86400',
+        ], true, null, false, false);
     }
 
     /**
@@ -63,15 +61,6 @@ final readonly class FileController
             $type === false => null,
             default => ImageFormat::tryFrom($type) === null ? null : $type,
         };
-    }
-
-    private function serve(string $path, string $type): ResponseInterface
-    {
-        return $this->responseFactory->createResponse(200)
-            ->withHeader('Content-Type', $type)
-            ->withHeader('X-Content-Type-Options', 'nosniff')
-            ->withHeader('Cache-Control', 'public, max-age=86400')
-            ->withBody($this->streamFactory->createStreamFromFile($path));
     }
 
     // Served names use the canonical extension of each format only, as the contract says (.jpg, not .jpeg)

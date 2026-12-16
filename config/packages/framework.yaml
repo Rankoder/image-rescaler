@@ -1,5 +1,8 @@
 framework:
     http_method_override: false
+    allowed_http_method_override: []
+    # Symfony adds X-Robots-Tag: noindex in debug; the API answers the same in every environment
+    disallow_search_engine_index: false
     handle_all_throwables: true
     php_errors:
         log: true

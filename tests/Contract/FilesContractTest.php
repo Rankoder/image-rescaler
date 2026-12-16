@@ -58,9 +58,44 @@ final class FilesContractTest extends TestCase
 
         $this->assertSame([200, $mimeType], [$response->getStatusCode(), $response->getHeaderLine('Content-Type')]);
         $this->assertSame('nosniff', $response->getHeaderLine('X-Content-Type-Options'));
-        $this->assertSame('public, max-age=86400', $response->getHeaderLine('Cache-Control'));
+        $this->assertSame('max-age=86400, public', $response->getHeaderLine('Cache-Control'));
         $this->assertStringEqualsFile($stored, (string) $response->getBody());
         $this->assertMatchesContract('get', '/files/{name}', $response);
+    }
+
+    public function testAPartOfAStoredImageIsServedForARange(): void
+    {
+        $stored = $this->files->jpeg(60, 40, 'storage/part.jpg');
+        $size = (int) filesize($stored);
+
+        $response = $this->wiring->httpKernel()->handle((new ServerRequest('GET', '/files/part.jpg'))->withHeader('Range', 'bytes=0-9'));
+
+        $this->assertSame(206, $response->getStatusCode());
+        $this->assertSame('bytes 0-9/' . $size, $response->getHeaderLine('Content-Range'));
+        $this->assertSame((string) file_get_contents($stored, length: 10), (string) $response->getBody());
+        $this->assertMatchesContract('get', '/files/{name}', $response);
+    }
+
+    public function testARangeBeyondTheImageIsNotSatisfiable(): void
+    {
+        $stored = $this->files->jpeg(60, 40, 'storage/part.jpg');
+        $size = (int) filesize($stored);
+
+        $response = $this->wiring->httpKernel()->handle((new ServerRequest('GET', '/files/part.jpg'))->withHeader('Range', 'bytes=' . $size . '-'));
+
+        $this->assertSame(416, $response->getStatusCode());
+        $this->assertSame('bytes */' . $size, $response->getHeaderLine('Content-Range'));
+        $this->assertSame('', (string) $response->getBody());
+        $this->assertMatchesContract('get', '/files/{name}', $response);
+    }
+
+    public function testAStoredNameWithANewlineAtItsEndIsNotFound(): void
+    {
+        $this->files->jpeg(60, 40, "storage/thumb.jpg\n");
+
+        $response = $this->wiring->httpKernel()->handle(new ServerRequest('GET', '/files/thumb.jpg%0A'));
+
+        $this->assertErrors(404, [[null, 'not_found']], 'get', '/files/{name}', $response);
     }
 
     public function testServesAStoredImageAtTheMaximumNameLength(): void
@@ -85,7 +120,6 @@ final class FilesContractTest extends TestCase
         yield 'encoded traversal' => ['..%2F..%2Fetc%2Fpasswd'];
         yield 'dotenv' => ['.env'];
         yield 'null byte' => ['thumb.jpg%00.png'];
-        yield 'raw trailing newline' => ["thumb_v1.jpg\n"];
         yield 'over 200 characters' => [str_repeat('a', 201) . '.jpg'];
         yield 'other extension' => ['notes.txt'];
         yield 'partial file' => ['.0123456789abcdef-thumb_v1.jpg'];

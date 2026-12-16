@@ -32,7 +32,7 @@ final class HealthContractTest extends TestCase
         $response = $this->wiring->httpKernel()->handle(new ServerRequest('GET', '/health'));
 
         $this->assertSame(200, $response->getStatusCode());
-        $this->assertSame('no-store', $response->getHeaderLine('Cache-Control'));
+        $this->assertSame('no-store, private', $response->getHeaderLine('Cache-Control'));
         $this->assertMatchesContract('get', '/health', $response);
     }
 }

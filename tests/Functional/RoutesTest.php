@@ -8,16 +8,13 @@ use App\Domain\Enums\ImageAddOutcome;
 use App\Domain\Enums\ImageFormat;
 use App\Domain\Interfaces\ImageLibrary;
 use App\Domain\Interfaces\ImageProcessor;
-use App\Infrastructure\Controllers\FileController;
-use App\Infrastructure\Http\HttpKernel;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
-use Psr\Http\Message\ResponseFactoryInterface;
-use Psr\Http\Message\ResponseInterface;
 use RuntimeException;
 use Tests\Support\HttpTestHelpers;
+use Tests\Support\PsrHttpKernel;
 use Tests\Support\SpyLogger;
 use Tests\Support\TestFiles;
 use Tests\Support\Wiring;
@@ -51,13 +48,32 @@ final class RoutesTest extends TestCase
 
         ob_start();
         try {
-            require __DIR__ . '/../../routes.php';
+            require __DIR__ . '/../../public/index.php';
         } finally {
             $output = (string) ob_get_clean();
         }
 
         $this->assertSame(200, http_response_code());
         $this->assertSame('{"status":"ok"}', $output);
+    }
+
+    #[RunInSeparateProcess]
+    public function testFrontControllerNameInThePathIsNotFound(): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $_SERVER['REQUEST_URI'] = '/index.php/health';
+        $_SERVER['SCRIPT_NAME'] = '/index.php';
+        $_SERVER['SCRIPT_FILENAME'] = __DIR__ . '/../../public/index.php';
+
+        ob_start();
+        try {
+            require __DIR__ . '/../../public/index.php';
+        } finally {
+            $output = (string) ob_get_clean();
+        }
+
+        $this->assertSame(404, http_response_code());
+        $this->assertSame('{"status":"error","errors":[{"field":null,"code":"not_found","message":"Not found."}]}', $output);
     }
 
     #[RunInSeparateProcess]
@@ -73,7 +89,7 @@ final class RoutesTest extends TestCase
 
         ob_start();
         try {
-            require __DIR__ . '/../../routes.php';
+            require __DIR__ . '/../../public/index.php';
         } finally {
             $output = (string) ob_get_clean();
         }
@@ -94,6 +110,7 @@ final class RoutesTest extends TestCase
         yield 'POST /health' => ['POST', '/health'];
         yield 'trailing slash /files/thumb.jpg/' => ['GET', '/files/thumb.jpg/'];
         yield 'double slash //health' => ['GET', '//health'];
+        yield 'trailing slash /health/' => ['GET', '/health/'];
     }
 
     #[DataProvider('notFoundRoutes')]
@@ -102,6 +119,22 @@ final class RoutesTest extends TestCase
         $response = $this->wiring->httpKernel()->handle(new ServerRequest($method, $uri));
 
         $this->assertErrorEnvelope(404, [[null, 'not_found']], $response);
+    }
+
+    public function testPercentEncodedRoutePathIsRouted(): void
+    {
+        $response = $this->wiring->httpKernel()->handle(new ServerRequest('GET', '/%68ealth'));
+
+        $this->assertSame([200, '{"status":"ok"}'], [$response->getStatusCode(), (string) $response->getBody()]);
+    }
+
+    public function testEncodedFileNameFindsTheStoredFile(): void
+    {
+        $this->files->jpeg(60, 40, 'storage/a_b.jpg');
+
+        $file = $this->wiring->httpKernel()->handle(new ServerRequest('GET', '/files/a%5Fb.jpg'));
+
+        $this->assertSame([200, 'image/jpeg'], [$file->getStatusCode(), $file->getHeaderLine('Content-Type')]);
     }
 
     public function testQueryStringIsIgnoredDuringRouting(): void
@@ -119,12 +152,13 @@ final class RoutesTest extends TestCase
      */
     public static function headSuccessRoutes(): iterable
     {
-        yield 'health' => ['/health', ['Content-Type' => 'application/json', 'Cache-Control' => 'no-store']];
+        yield 'health' => ['/health', ['Content-Type' => 'application/json', 'Cache-Control' => 'no-store, private']];
         yield 'images' => ['/images', ['Content-Type' => 'application/json']];
         yield 'file' => ['/files/thumb_v1.jpg', [
             'Content-Type' => 'image/jpeg',
             'X-Content-Type-Options' => 'nosniff',
-            'Cache-Control' => 'public, max-age=86400',
+            'Cache-Control' => 'max-age=86400, public',
+            'Last-Modified' => '',
         ]];
     }
 
@@ -257,14 +291,12 @@ final class RoutesTest extends TestCase
     /**
      * @param 'GET /images'|'GET /files/{name}'|'HEAD /files/{name}' $route
      */
-    private function failingKernel(string $route, Throwable $failure, SpyLogger $logger): HttpKernel
+    private function failingKernel(string $route, Throwable $failure, SpyLogger $logger): PsrHttpKernel
     {
-        $factory = $this->wiring->httpFactory();
-        $responses = $this->wiring->jsonResponses();
-        $throwingResponseFactory = new class ($failure) implements ResponseFactoryInterface {
+        $throwingFileController = new class ($failure) {
             public function __construct(private Throwable $failure) {}
 
-            public function createResponse(int $code = 200, string $reasonPhrase = ''): ResponseInterface
+            public function show(string $name): never
             {
                 throw $this->failure;
             }
@@ -310,12 +342,7 @@ final class RoutesTest extends TestCase
                 logger: $logger,
             ),
             'GET /files/{name}', 'HEAD /files/{name}' => $this->wiring->httpKernel(
-                fileController: new FileController(
-                    $this->wiring->storageDirectory(),
-                    $throwingResponseFactory,
-                    $factory,
-                    $responses,
-                ),
+                fileController: $throwingFileController,
                 logger: $logger,
             ),
         };

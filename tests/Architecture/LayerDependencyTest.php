@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Architecture;
 
-use App\Infrastructure\Http\HttpKernel;
 use App\Infrastructure\Kernel;
 use PHPat\Selector\Selector;
 use PHPat\Test\Builder\Rule;
@@ -116,26 +115,14 @@ final class LayerDependencyTest
             ->because('L4: HTTP and CLI entry points stay isolated from each other');
     }
 
-    // HttpKernel is the one route from Http to Controllers, so Http and Controllers form no cycle
-    public function test_only_the_http_kernel_reaches_controllers(): Rule
+    // Routing hands requests from Symfony to the controllers; the Http layer never calls them directly
+    public function test_http_does_not_depend_on_controllers(): Rule
     {
         return PHPat::rule()
-            ->classes(Selector::AllOf(
-                Selector::inNamespace('App\Infrastructure\Http'),
-                Selector::Not(Selector::classname(HttpKernel::class)),
-            ))
+            ->classes(Selector::inNamespace('App\Infrastructure\Http'))
             ->shouldNotDependOn()
             ->classes(Selector::inNamespace('App\Infrastructure\Controllers'))
-            ->because('L4: HttpKernel is the only route from Http to Controllers');
-    }
-
-    public function test_controllers_do_not_depend_on_the_http_kernel(): Rule
-    {
-        return PHPat::rule()
-            ->classes(Selector::inNamespace('App\Infrastructure\Controllers'))
-            ->shouldNotDependOn()
-            ->classes(Selector::classname(HttpKernel::class))
-            ->because('L4: HttpKernel is the only route from Http to Controllers');
+            ->because('L4: controllers are reached through routing, not from the Http layer');
     }
 
     public function test_an_adapter_reaches_nothing_above_it(): Rule
