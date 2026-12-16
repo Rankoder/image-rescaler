@@ -58,6 +58,24 @@ final class RoutesTest extends TestCase
     }
 
     #[RunInSeparateProcess]
+    public function testFrontControllerNameInThePathIsNotFound(): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $_SERVER['REQUEST_URI'] = '/index.php/health';
+        $_SERVER['SCRIPT_NAME'] = '/index.php';
+
+        ob_start();
+        try {
+            require __DIR__ . '/../../public/index.php';
+        } finally {
+            $output = (string) ob_get_clean();
+        }
+
+        $this->assertSame(404, http_response_code());
+        $this->assertSame('{"status":"error","errors":[{"field":null,"code":"not_found","message":"Not found."}]}', $output);
+    }
+
+    #[RunInSeparateProcess]
     public function testRoutesScriptReturnsJsonServerErrorWhenKernelBootFails(): void
     {
         $logFile = $this->files->directory() . '/php-error.log';

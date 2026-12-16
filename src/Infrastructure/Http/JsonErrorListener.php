@@ -62,7 +62,8 @@ final readonly class JsonErrorListener implements EventSubscriberInterface
         }
 
         // The router would answer a trailing slash with a redirect; the API has no such URLs
-        if (str_ends_with($request->getPathInfo(), '/')) {
+        // A base URL is the front controller's name in the path, as in /index.php/health: the API has no such URLs either
+        if (str_ends_with($request->getPathInfo(), '/') || $request->getBaseUrl() !== '') {
             $event->setResponse(self::notFound());
             $event->stopPropagation();
         }
