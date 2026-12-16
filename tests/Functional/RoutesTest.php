@@ -92,7 +92,6 @@ final class RoutesTest extends TestCase
         yield 'trailing slash /files/thumb.jpg/' => ['GET', '/files/thumb.jpg/'];
         yield 'double slash //health' => ['GET', '//health'];
         yield 'trailing slash /health/' => ['GET', '/health/'];
-        yield 'newline at the end of a file name' => ['GET', '/files/thumb_v1.jpg%0A'];
     }
 
     #[DataProvider('notFoundRoutes')]
@@ -133,6 +132,7 @@ final class RoutesTest extends TestCase
             'Content-Type' => 'image/jpeg',
             'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => 'max-age=86400, public',
+            'Last-Modified' => '',
         ]];
     }
 

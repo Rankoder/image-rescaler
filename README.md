@@ -105,7 +105,7 @@ Any other path returns `404` with `{"status": "error", "errors": [{"field": null
 
 ### `GET /health`
 
-Tells whether the application is up; meant for container health checks and monitoring. Returns `200` with `Cache-Control: no-store`:
+Tells whether the application is up; meant for container health checks and monitoring. Returns `200` with `Cache-Control: no-store, private`:
 
 ```json
 {"status": "ok"}
