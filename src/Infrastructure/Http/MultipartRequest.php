@@ -18,8 +18,9 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
  * Reads a multipart/form-data request the way PHP hands it over: its fields, its file, and the problems of either.
  *
  * Two shapes PHP hands over that the rules do not expect:
- * - A field sent as an array (`service[]=s3`) is read as the text `[]`. Its own rule rejects that text with the code
- *   it gives any bad value, so the field is never silently dropped. A file sent as an array (`file[]`) is still missing.
+ * - A field sent as an array (`service[]=s3`) is read as the text `[]`. The rule of that field rejects the text with the
+ *   code it gives any bad value: `ResizeRequestValidator` for the upload fields, `NameRule` for `name` on `POST /images`.
+ *   So the field is never silently dropped. A file sent as an array (`file[]`) is still missing.
  * - Without a Content-Length header (a chunked upload), a file over upload_max_filesize is reported alone. When the
  *   whole chunked body is over post_max_size, PHP drops the fields sent after the file, and then they would be called
  *   missing. The rule covers every such file, whatever its size, because the two cases cannot be told apart here.
@@ -34,7 +35,8 @@ final readonly class MultipartRequest
 
     /**
      * @throws BadRequestHttpException when the form cannot be read at all
-     * @throws ValidationFailed when the server dropped the request, or the file, for its size
+     * @throws ValidationFailed when the request is larger than post_max_size, or a chunked request carries a file over
+     *                          upload_max_filesize; a larger file with a Content-Length comes back from file() instead
      */
     public function assertReadable(): void
     {
