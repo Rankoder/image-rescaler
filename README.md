@@ -188,6 +188,8 @@ curl -o thumbnail.jpg http://localhost:8080/files/thumbnail_v1.jpg
 
 Only plain names of JPEG, PNG and WebP files directly in `storage/` are served; anything else, `storage/input/` included, is `404`.
 
+A `Range: bytes=…` header gets `206` with that part of the image and its `Content-Range`; a range past the end of the image gets `416` with an empty body and `Content-Range: bytes */<size>`.
+
 To send these requests from PhpStorm, with ready examples and checks of the responses, follow [docs/phpstorm-http-client.md](docs/phpstorm-http-client.md).
 
 ## CLI
