@@ -5,11 +5,10 @@ declare(strict_types=1);
 namespace Tests\Contract;
 
 use Closure;
-use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\UploadedFileInterface;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
+use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\TestFiles;
 use Tests\Support\Wiring;
 
@@ -192,7 +191,7 @@ final class ImagesContractTest extends TestCase
         $response = $this->dispatch('POST', '/upload', fields: ['image' => $image, 'max_width' => '60', 'max_height' => '40']);
 
         $this->assertErrors(422, [['image', 'not_found']], 'post', '/upload', $response);
-        $this->assertStringNotContainsString($target, (string) $response->getBody());
+        $this->assertStringNotContainsString($target, $this->body($response));
     }
 
     public function testUploadAppliesTheFileRulesToAnImageFromTheDirectory(): void
@@ -247,13 +246,13 @@ final class ImagesContractTest extends TestCase
     /**
      * @param array<string, string> $fields
      */
-    private function addImage(string $source, string $clientFilename, array $fields = [], int $uploadError = UPLOAD_ERR_OK): ResponseInterface
+    private function addImage(string $source, string $clientFilename, array $fields = [], int $uploadError = UPLOAD_ERR_OK): Response
     {
         return $this->dispatch('POST', '/images', files: ['file' => $this->uploadedFile($source, $clientFilename, $uploadError)], fields: $fields);
     }
 
     /**
-     * @param array<string, UploadedFileInterface> $files
+     * @param array<string, UploadedFile> $files
      * @param array<string, string> $fields
      */
     private function dispatch(
@@ -262,10 +261,10 @@ final class ImagesContractTest extends TestCase
         array $files = [],
         array $fields = [],
         string $contentType = 'multipart/form-data; boundary=contract',
-    ): ResponseInterface {
+    ): Response {
         $request = $method === 'POST'
             ? $this->multipartRequest($uri, $files, $fields, $contentType)
-            : new ServerRequest($method, $uri);
+            : self::request($method, $uri);
 
         return $this->wiring->httpKernel()->handle($request);
     }

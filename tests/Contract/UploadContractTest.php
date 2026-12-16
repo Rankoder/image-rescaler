@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace Tests\Contract;
 
 use Closure;
-use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use Psr\Http\Message\ResponseInterface;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\SpyLogger;
 use Tests\Support\TestFiles;
 use Tests\Support\ThrowingStorageRegistry;
@@ -21,8 +21,6 @@ use Tests\Support\Wiring;
 final class UploadContractTest extends TestCase
 {
     use MatchesContract;
-
-    private const MULTIPART = 'multipart/form-data; boundary=contract';
 
     private TestFiles $files;
     private Wiring $wiring;
@@ -57,7 +55,7 @@ final class UploadContractTest extends TestCase
         $response = $this->upload($this->files->jpeg(150, 150), 'photo.jpg', ['max_width' => '60', 'max_height' => '40']);
 
         $storedName = $this->outputName . '_v1.jpg';
-        $rawBody = (string) $response->getBody();
+        $rawBody = $this->body($response);
         $this->assertSame(200, $response->getStatusCode());
         $this->assertStringContainsString('"url":"http://localhost:8080/files/' . $storedName . '"', $rawBody);
         $this->assertStringNotContainsString('\/', $rawBody);
@@ -94,7 +92,7 @@ final class UploadContractTest extends TestCase
 
     public function testMissingRequiredFieldsAreAllReportedAtOnce(): void
     {
-        $response = $this->send(new ServerRequest('POST', '/upload', ['Content-Type' => self::MULTIPART]));
+        $response = $this->send($this->multipartRequest('/upload'));
 
         $this->assertErrors(422, [['file', 'required'], ['max_width', 'required'], ['max_height', 'required']], 'post', '/upload', $response);
     }
@@ -147,10 +145,8 @@ final class UploadContractTest extends TestCase
     public function testARequestOverThePhpPostLimitIsTooLargeRatherThanMissingEverything(): void
     {
         // PHP hands such a request over with no fields and no files
-        $request = new ServerRequest('POST', '/upload', [
-            'Content-Type' => self::MULTIPART,
-            'Content-Length' => (string) ($this->wiring->postMaxSize() + 1),
-        ]);
+        $request = $this->multipartRequest('/upload');
+        $request->headers->set('Content-Length', (string) ($this->wiring->postMaxSize() + 1));
 
         $this->assertErrors(422, [['file', 'too_large']], 'post', '/upload', $this->send($request));
     }
@@ -276,9 +272,9 @@ final class UploadContractTest extends TestCase
 
     public function testMethodNotAllowedResponseMatchesTheContract(): void
     {
-        $response = $this->wiring->httpKernel()->handle(new ServerRequest('PUT', '/upload'));
+        $response = $this->wiring->httpKernel()->handle(self::request('PUT', '/upload'));
 
-        $this->assertSame('GET, POST, HEAD', $response->getHeaderLine('Allow'));
+        $this->assertSame('GET, POST, HEAD', $this->header($response, 'Allow'));
         $this->assertErrors(405, [[null, 'method_not_allowed']], 'post', '/upload', $response);
     }
 
@@ -291,7 +287,7 @@ final class UploadContractTest extends TestCase
         array $fields,
         int $uploadError = UPLOAD_ERR_OK,
         bool $withOutputName = true,
-    ): ResponseInterface {
+    ): Response {
         $defaults = $withOutputName
             ? ['service' => 'local', 'output_filename' => $this->outputName]
             : ['service' => 'local'];
@@ -305,7 +301,7 @@ final class UploadContractTest extends TestCase
         return $this->send($request);
     }
 
-    private function send(ServerRequest $request): ResponseInterface
+    private function send(Request $request): Response
     {
         $response = $this->wiring->httpKernel()->handle($request);
         $this->assertMatchesContract('post', '/upload', $response);
