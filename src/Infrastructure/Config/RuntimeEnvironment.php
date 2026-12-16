@@ -23,7 +23,7 @@ final readonly class RuntimeEnvironment implements EnvVarProcessorInterface
             'app_input_dir' => 'string',
             'app_storage_dir' => 'string',
             'app_dropbox_dir' => 'string',
-            'app_base_url' => 'string',
+            'app_default_uri' => 'string',
             'app_optional' => 'string',
         ];
     }
@@ -35,7 +35,7 @@ final readonly class RuntimeEnvironment implements EnvVarProcessorInterface
             'app_input_dir' => $this->directory($getEnv, $name, 'storage/input'),
             'app_storage_dir' => $this->directory($getEnv, $name, 'storage'),
             'app_dropbox_dir' => $this->dropboxDirectory($getEnv, $name),
-            'app_base_url' => $this->baseUrl($getEnv, $name),
+            'app_default_uri' => $this->defaultUri($getEnv, $name),
             'app_optional' => $this->read($getEnv, $name),
             default => throw new RuntimeException(sprintf('Unsupported env var prefix "%s".', $prefix)),
         };
@@ -91,14 +91,21 @@ final readonly class RuntimeEnvironment implements EnvVarProcessorInterface
     }
 
     /**
+     * The URI that generates absolute URLs outside an HTTP request (the CLI), with its scheme. Empty DEFAULT_URI means
+     * http://localhost:APP_PORT, and an empty APP_PORT means 8080.
+     *
      * @param Closure(string): mixed $getEnv
      */
-    private function baseUrl(Closure $getEnv, string $portName): string
+    private function defaultUri(Closure $getEnv, string $name): string
     {
-        $host = $this->read($getEnv, 'APP_HOST');
-        $port = $this->read($getEnv, $portName);
+        $uri = $this->read($getEnv, $name);
+        if ($uri !== '') {
+            return $uri;
+        }
 
-        return sprintf('http://%s:%s', $host !== '' ? $host : 'localhost', $port !== '' ? $port : '8080');
+        $port = $this->read($getEnv, 'APP_PORT');
+
+        return sprintf('http://localhost:%s', $port !== '' ? $port : '8080');
     }
 
     /**

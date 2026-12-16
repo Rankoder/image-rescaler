@@ -3,7 +3,7 @@
 Plain-PHP REST API and CLI tool that crops images to an exact frame and stores them in local storage, Amazon S3 or Dropbox.
 
 - **Runtime:** PHP and Composer run only in Docker, in the `web` service (`docker compose up --build -d`).
-- **Port:** configured via `APP_PORT` in `.env` (`8080` by default; secondary clones use their own `APP_PORT` and `COMPOSE_PROJECT_NAME`).
+- **Port:** configured via `APP_PORT` in `.env` (`8080` by default). Every additional worktree, including a throwaway one, needs its own `APP_PORT` and `COMPOSE_PROJECT_NAME`. Git does not work inside a worktree's container; run it on the host.
 - **Contract:** HTTP endpoints, fields, limits and error codes are defined in `openapi.yaml` and verified by contract tests.
 - **Commands:**
   - `docker compose exec web composer check` — CS, PHPStan (level max + phpat architecture rules) and all tests; must pass before a PR.

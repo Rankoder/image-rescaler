@@ -6,6 +6,9 @@ declare(strict_types=1);
 
 use App\Infrastructure\Helpers\ExclusiveCopy;
 use App\Infrastructure\Adapters\Storage\LocalStorageService;
+use Symfony\Component\Routing\Generator\UrlGenerator;
+use Symfony\Component\Routing\RequestContext;
+use Symfony\Component\Routing\RouteCollection;
 
 require __DIR__ . '/../../vendor/autoload.php';
 
@@ -17,4 +20,5 @@ $temporary = $source . '.' . getmypid();
 copy($source, $temporary);
 
 time_sleep_until((float) $startAt);
-echo (new LocalStorageService($directory, 'http://localhost', new ExclusiveCopy()))->upload($temporary, $name);
+// upload() does not build a url, so the generator needs no routes
+echo (new LocalStorageService($directory, new UrlGenerator(new RouteCollection(), new RequestContext()), new ExclusiveCopy()))->upload($temporary, $name);

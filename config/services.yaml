@@ -1,5 +1,4 @@
 parameters:
-    app.public_base_url: '%env(app_base_url:APP_PORT)%'
     app.storage_dir: '%env(app_storage_dir:STORAGE_DIR)%'
     app.input_dir: '%env(app_input_dir:INPUT_DIR)%'
     app.dropbox_dir: '%env(app_dropbox_dir:DROPBOX_DIRECTORY)%'
@@ -44,7 +43,6 @@ services:
     App\Infrastructure\Adapters\Storage\LocalStorageService:
         arguments:
             $directory: '%app.storage_dir%'
-            $publicBaseUrl: '%app.public_base_url%'
 
     Aws\S3\S3Client:
         arguments:

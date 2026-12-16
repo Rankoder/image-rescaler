@@ -8,6 +8,10 @@ use App\Infrastructure\Helpers\ExclusiveCopy;
 use App\Infrastructure\Adapters\Storage\LocalStorageService;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use Symfony\Component\Routing\Generator\UrlGenerator;
+use Symfony\Component\Routing\RequestContext;
+use Symfony\Component\Routing\Route;
+use Symfony\Component\Routing\RouteCollection;
 use Tests\Support\TestFiles;
 
 final class LocalStorageServiceTest extends TestCase
@@ -20,7 +24,7 @@ final class LocalStorageServiceTest extends TestCase
     {
         $this->files = new TestFiles();
         $this->storage = new TestFiles();
-        $this->service = new LocalStorageService($this->storage->directory(), 'http://images.test:8081', new ExclusiveCopy());
+        $this->service = new LocalStorageService($this->storage->directory(), self::urlGenerator('http://images.test:8081'), new ExclusiveCopy());
     }
 
     protected function tearDown(): void
@@ -45,7 +49,7 @@ final class LocalStorageServiceTest extends TestCase
     public function testCreatesTheDirectoryWhenItIsMissing(): void
     {
         $directory = $this->storage->directory() . '/nested';
-        $service = new LocalStorageService($directory, 'http://images.test', new ExclusiveCopy());
+        $service = new LocalStorageService($directory, self::urlGenerator('http://images.test'), new ExclusiveCopy());
 
         $service->upload($this->files->withContent('x', 'a.png'), 'a.png');
 
@@ -56,7 +60,7 @@ final class LocalStorageServiceTest extends TestCase
     {
         $temporary = $this->files->withContent('image', 'thumb.jpg');
         $blocked = $this->files->withContent('a file where the directory should be', 'blocked');
-        $service = new LocalStorageService($blocked . '/storage', 'http://images.test', new ExclusiveCopy());
+        $service = new LocalStorageService($blocked . '/storage', self::urlGenerator('http://images.test'), new ExclusiveCopy());
 
         try {
             @$service->upload($temporary, 'thumb.jpg');
@@ -66,8 +70,19 @@ final class LocalStorageServiceTest extends TestCase
         }
     }
 
-    public function testThePublicUrlIsTheConfiguredBaseWithTheFilename(): void
+    public function testThePublicUrlIsTheFileRouteOnTheHostAndPortOfTheGenerator(): void
     {
         $this->assertSame('http://images.test:8081/files/thumb_v1.jpg', $this->service->getPublicUrl('thumb_v1.jpg'));
+    }
+
+    /**
+     * The generator stands for the router with the host and port of a request; the route is the one FileController declares.
+     */
+    private static function urlGenerator(string $uri): UrlGenerator
+    {
+        $routes = new RouteCollection();
+        $routes->add('file', new Route('/files/{name}'));
+
+        return new UrlGenerator($routes, RequestContext::fromUri($uri));
     }
 }
