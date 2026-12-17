@@ -10,13 +10,19 @@ use Kunnu\Dropbox\DropboxFile;
 use Kunnu\Dropbox\DropboxResponse;
 use Kunnu\Dropbox\Exceptions\DropboxClientException;
 use Kunnu\Dropbox\Models\FileMetadata;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Tests\Support\TestFiles;
+use Throwable;
 
 final class DropboxImageStorageTest extends TestCase
 {
-    private const string CONFLICT = '{"error_summary": "path/conflict/file/..", "error": {".tag": "path", "reason": {".tag": "conflict"}}}';
+    private const string CREATE = '/sharing/create_shared_link_with_settings';
+    private const string LIST = '/sharing/list_shared_links';
+    private const string FOLDER = '/Apps/thumbnails';
+    private const string STORED = '/Apps/thumbnails/thumb_v1.jpg';
+    private const array PARAMS = [self::CREATE => ['path' => self::STORED], self::LIST => ['path' => self::STORED, 'direct_only' => true]];
 
     private TestFiles $files;
 
@@ -30,148 +36,133 @@ final class DropboxImageStorageTest extends TestCase
         $this->files->remove();
     }
 
-    public function testAddsToTheConfiguredFolderAndMovesOnToTheNextVersionOnAConflict(): void
+    /**
+     * @return iterable<string, array{string, list<string>, string, list<string>}>
+     */
+    public static function uploads(): iterable
     {
-        $source = $this->files->withContent('image', 'thumb.jpg');
-        $dropbox = $this->createMock(Dropbox::class);
-        $dropbox->expects($this->exactly(2))
-            ->method('upload')
-            ->willReturnCallback(function (DropboxFile $file, string $path, array $options): FileMetadata {
-                $this->assertSame(['mode' => 'add', 'autorename' => false], $options);
-
-                if ($path === '/Apps/thumbnails/thumb_v1.jpg') {
-                    throw new DropboxClientException(self::CONFLICT, 409);
-                }
-
-                $this->assertSame('/Apps/thumbnails/thumb_v2.jpg', $path);
-
-                return new FileMetadata([]);
-            });
-
-        $this->assertSame('thumb_v2.jpg', $this->service($dropbox)->upload($source, 'thumb.jpg'));
+        yield 'taken name moves on to the next version' => [self::FOLDER, [self::STORED], 'thumb_v2.jpg', [self::STORED, '/Apps/thumbnails/thumb_v2.jpg']];
+        yield 'root folder gives a single slash' => ['/', [], 'thumb_v1.jpg', ['/thumb_v1.jpg']];
     }
 
-    public function testTheRootFolderGivesASingleSlash(): void
+    /**
+     * @param list<string> $taken
+     * @param list<string> $tried
+     */
+    #[DataProvider('uploads')]
+    public function testAddsWithoutRenamingUnderTheFirstFreeVersion(string $folder, array $taken, string $stored, array $tried): void
     {
-        $dropbox = $this->createMock(Dropbox::class);
-        $dropbox->expects($this->once())
-            ->method('upload')
-            ->with($this->isInstanceOf(DropboxFile::class), '/thumb_v1.jpg', $this->anything())
-            ->willReturn(new FileMetadata([]));
+        $calls = [];
+        $dropbox = $this->createStub(Dropbox::class);
+        $dropbox->method('upload')->willReturnCallback(
+            static function (DropboxFile $file, string $path, array $options) use (&$calls, $taken): FileMetadata {
+                $calls[] = [$path, $options];
 
-        $this->assertSame('thumb_v1.jpg', $this->service($dropbox, '/')->upload($this->files->withContent('x', 'thumb.jpg'), 'thumb.jpg'));
+                return in_array($path, $taken, true)
+                    ? throw new DropboxClientException('{"error_summary": "path/conflict/file/.."}', 409)
+                    : new FileMetadata([]);
+            },
+        );
+
+        $this->assertSame($stored, (new DropboxImageStorage($dropbox, $folder))->upload($this->files->withContent('image', 'thumb.jpg'), 'thumb.jpg'));
+        $this->assertSame(
+            array_map(static fn(string $path): array => [$path, ['mode' => 'add', 'autorename' => false]], $tried),
+            $calls,
+        );
     }
 
-    public function testAnErrorOtherThanAConflictFailsWithItsCause(): void
+    public function testAnUploadErrorOtherThanAConflictFailsWithItsCause(): void
     {
-        $source = $this->files->withContent('image', 'thumb.jpg');
         $cause = new DropboxClientException('{"error_summary": "invalid_access_token/"}', 401);
         $dropbox = $this->createStub(Dropbox::class);
         $dropbox->method('upload')->willThrowException($cause);
 
         try {
-            $this->service($dropbox)->upload($source, 'thumb.jpg');
+            $this->storage($dropbox)->upload($this->files->withContent('image', 'thumb.jpg'), 'thumb.jpg');
             $this->fail('The upload did not fail.');
         } catch (RuntimeException $exception) {
             $this->assertSame($cause, $exception->getPrevious());
         }
     }
 
-    public function testThePublicUrlIsANewSharedLinkToTheFile(): void
+    /**
+     * @return iterable<string, array{array<string, array<string, mixed>|Throwable>, string}>
+     */
+    public static function links(): iterable
     {
-        $dropbox = $this->createMock(Dropbox::class);
-        $dropbox->expects($this->once())
-            ->method('postToAPI')
-            ->with('/sharing/create_shared_link_with_settings', ['path' => '/Apps/thumbnails/thumb_v1.jpg'])
-            ->willReturn($this->response(['url' => 'https://www.dropbox.com/s/abc/thumb_v1.jpg?dl=0']));
-
-        $this->assertSame('https://www.dropbox.com/s/abc/thumb_v1.jpg?dl=0', $this->service($dropbox)->publicUrlFor('thumb_v1.jpg'));
-    }
-
-    public function testAnExistingSharedLinkIsReused(): void
-    {
-        $dropbox = $this->createStub(Dropbox::class);
-        $dropbox->method('postToAPI')->willReturnCallback(
-            function (string $endpoint, array $params): DropboxResponse {
-                if ($endpoint === '/sharing/create_shared_link_with_settings') {
-                    throw new DropboxClientException('{"error_summary": "shared_link_already_exists/.."}', 409);
-                }
-
-                $this->assertSame('/sharing/list_shared_links', $endpoint);
-                $this->assertSame(['path' => '/Apps/thumbnails/thumb_v1.jpg', 'direct_only' => true], $params);
-
-                return $this->response(['links' => [['url' => 'https://www.dropbox.com/s/old/thumb_v1.jpg?dl=0']]]);
-            },
-        );
-
-        $this->assertSame('https://www.dropbox.com/s/old/thumb_v1.jpg?dl=0', $this->service($dropbox)->publicUrlFor('thumb_v1.jpg'));
-    }
-
-    public function testAFailedLinkKeepsItsCause(): void
-    {
-        $cause = new DropboxClientException('{"error_summary": "missing_scope/"}', 401);
-        $dropbox = $this->createStub(Dropbox::class);
-        $dropbox->method('postToAPI')->willThrowException($cause);
-
-        try {
-            $this->service($dropbox)->publicUrlFor('thumb_v1.jpg');
-            $this->fail('No exception was thrown.');
-        } catch (RuntimeException $exception) {
-            $this->assertSame($cause, $exception->getPrevious());
-            $this->assertStringContainsString('/Apps/thumbnails/thumb_v1.jpg', $exception->getMessage());
-        }
-    }
-
-    public function testAnExistingLinkWhoseListingFailsKeepsItsCause(): void
-    {
-        $cause = new DropboxClientException('{"error_summary": "missing_scope/"}', 401);
-        $dropbox = $this->createStub(Dropbox::class);
-        $dropbox->method('postToAPI')->willReturnCallback(
-            static fn(string $endpoint): never => throw ($endpoint === '/sharing/create_shared_link_with_settings'
-                ? new DropboxClientException('{"error_summary": "shared_link_already_exists/.."}', 409)
-                : $cause),
-        );
-
-        try {
-            $this->service($dropbox)->publicUrlFor('thumb_v1.jpg');
-            $this->fail('No exception was thrown.');
-        } catch (RuntimeException $exception) {
-            $this->assertSame($cause, $exception->getPrevious());
-            $this->assertStringContainsString('sharing.read', $exception->getMessage());
-        }
-    }
-
-    public function testAnExistingLinkThatCannotBeListedFails(): void
-    {
-        $dropbox = $this->createStub(Dropbox::class);
-        $dropbox->method('postToAPI')->willReturnCallback(
-            function (string $endpoint): DropboxResponse {
-                if ($endpoint === '/sharing/create_shared_link_with_settings') {
-                    throw new DropboxClientException('{"error_summary": "shared_link_already_exists/.."}', 409);
-                }
-
-                return $this->response(['links' => []]);
-            },
-        );
-
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Dropbox returned no link for /Apps/thumbnails/thumb_v1.jpg');
-        $this->service($dropbox)->publicUrlFor('thumb_v1.jpg');
-    }
-
-    private function service(Dropbox $dropbox, string $directory = '/Apps/thumbnails'): DropboxImageStorage
-    {
-        return new DropboxImageStorage($dropbox, $directory);
+        yield 'new shared link' => [[self::CREATE => ['url' => 'https://www.dropbox.com/s/abc/thumb_v1.jpg?dl=0']], 'https://www.dropbox.com/s/abc/thumb_v1.jpg?dl=0'];
+        yield 'existing shared link reused' => [
+            [self::CREATE => self::linkExists(), self::LIST => ['links' => [['url' => 'https://www.dropbox.com/s/old/thumb_v1.jpg?dl=0']]]],
+            'https://www.dropbox.com/s/old/thumb_v1.jpg?dl=0',
+        ];
     }
 
     /**
-     * @param array<string, mixed> $body
+     * @param array<string, array<string, mixed>|Throwable> $answers
      */
-    private function response(array $body): DropboxResponse
+    #[DataProvider('links')]
+    public function testThePublicUrlIsASharedLinkToTheStoredFile(array $answers, string $url): void
     {
-        $response = $this->createStub(DropboxResponse::class);
-        $response->method('getDecodedBody')->willReturn($body);
+        $this->assertSame($url, $this->storage($this->answering($answers))->publicUrlFor('thumb_v1.jpg'));
+    }
 
-        return $response;
+    /**
+     * @return iterable<string, array{array<string, array<string, mixed>|Throwable>, ?Throwable, string}>
+     */
+    public static function linkFailures(): iterable
+    {
+        $scope = new DropboxClientException('{"error_summary": "missing_scope/"}', 401);
+
+        yield 'link cannot be created' => [[self::CREATE => $scope], $scope, self::STORED];
+        yield 'existing link cannot be listed' => [[self::CREATE => self::linkExists(), self::LIST => $scope], $scope, 'sharing.read'];
+        yield 'no existing link listed' => [[self::CREATE => self::linkExists(), self::LIST => ['links' => []]], null, 'Dropbox returned no link for ' . self::STORED];
+    }
+
+    /**
+     * @param array<string, array<string, mixed>|Throwable> $answers
+     */
+    #[DataProvider('linkFailures')]
+    public function testAFailedLinkSaysWhyAndKeepsItsCause(array $answers, ?Throwable $cause, string $message): void
+    {
+        try {
+            $this->storage($this->answering($answers))->publicUrlFor('thumb_v1.jpg');
+            $this->fail('No exception was thrown.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($cause, $exception->getPrevious());
+            $this->assertStringContainsString($message, $exception->getMessage());
+        }
+    }
+
+    private static function linkExists(): DropboxClientException
+    {
+        return new DropboxClientException('{"error_summary": "shared_link_already_exists/.."}', 409);
+    }
+
+    private function storage(Dropbox $dropbox): DropboxImageStorage
+    {
+        return new DropboxImageStorage($dropbox, self::FOLDER);
+    }
+
+    /**
+     * Dropbox answering each endpoint with a body or an exception, to the parameters of the stored file only.
+     *
+     * @param array<string, array<string, mixed>|Throwable> $answers
+     */
+    private function answering(array $answers): Dropbox
+    {
+        $dropbox = $this->createStub(Dropbox::class);
+        $dropbox->method('postToAPI')->willReturnCallback(function (string $endpoint, array $params) use ($answers): DropboxResponse {
+            $this->assertSame(self::PARAMS[$endpoint], $params);
+            $answer = $answers[$endpoint];
+            if ($answer instanceof Throwable) {
+                throw $answer;
+            }
+            $response = $this->createStub(DropboxResponse::class);
+            $response->method('getDecodedBody')->willReturn($answer);
+
+            return $response;
+        });
+
+        return $dropbox;
     }
 }

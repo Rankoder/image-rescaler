@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Functional\Infrastructure\Adapters\Storage;
 
-use App\Infrastructure\Helpers\ExclusiveCopy;
 use App\Infrastructure\Adapters\Storage\LocalImageStorage;
+use App\Infrastructure\Helpers\ExclusiveCopy;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use Symfony\Component\Routing\Exception\InvalidParameterException;
 use Symfony\Component\Routing\Generator\UrlGenerator;
 use Symfony\Component\Routing\RequestContext;
 use Symfony\Component\Routing\Route;
@@ -18,13 +20,11 @@ final class LocalImageStorageTest extends TestCase
 {
     private TestFiles $files;
     private TestFiles $storage;
-    private LocalImageStorage $service;
 
     protected function setUp(): void
     {
         $this->files = new TestFiles();
         $this->storage = new TestFiles();
-        $this->service = new LocalImageStorage($this->storage->directory(), self::urlGenerator('http://images.test:8081'), new ExclusiveCopy());
     }
 
     protected function tearDown(): void
@@ -33,56 +33,81 @@ final class LocalImageStorageTest extends TestCase
         $this->storage->remove();
     }
 
-    public function testAClashingNameGetsTheNextVersion(): void
+    /**
+     * @return iterable<string, array{list<string>, string, string}>
+     */
+    public static function uploads(): iterable
     {
-        $first = $this->files->withContent('first', 'thumb.jpg');
-        $this->assertSame('thumb_v1.jpg', $this->service->upload($first, 'thumb.jpg'));
-        $this->assertFileDoesNotExist($first);
-
-        $second = $this->files->withContent('second', 'thumb.jpg');
-        $this->assertSame('thumb_v2.jpg', $this->service->upload($second, 'thumb.jpg'));
-
-        $this->assertStringEqualsFile($this->storage->directory() . '/thumb_v1.jpg', 'first');
-        $this->assertStringEqualsFile($this->storage->directory() . '/thumb_v2.jpg', 'second');
+        yield 'free name' => [[], '', 'thumb_v1.jpg'];
+        yield 'clashing name gets the next version' => [['thumb_v1.jpg'], '', 'thumb_v2.jpg'];
+        yield 'missing directory is created' => [[], '/nested', 'thumb_v1.jpg'];
     }
 
-    public function testCreatesTheDirectoryWhenItIsMissing(): void
+    /**
+     * @param list<string> $stored each holding its own name
+     */
+    #[DataProvider('uploads')]
+    public function testStoresUnderTheFirstFreeVersionAndRemovesTheTemporaryFile(array $stored, string $subdirectory, string $expected): void
     {
-        $directory = $this->storage->directory() . '/nested';
-        $service = new LocalImageStorage($directory, self::urlGenerator('http://images.test'), new ExclusiveCopy());
+        foreach ($stored as $name) {
+            $this->storage->withContent($name, $name);
+        }
+        $directory = $this->storage->directory() . $subdirectory;
+        $temporary = $this->files->withContent('new', 'thumb.jpg');
 
-        $service->upload($this->files->withContent('x', 'a.png'), 'a.png');
-
-        $this->assertFileExists($directory . '/a_v1.png');
+        $this->assertSame($expected, $this->localStorage($directory)->upload($temporary, 'thumb.jpg'));
+        $this->assertStringEqualsFile($directory . '/' . $expected, 'new');
+        $this->assertSame($stored, array_map(fn(string $name): string => (string) file_get_contents($directory . '/' . $name), $stored));
+        $this->assertFileDoesNotExist($temporary);
     }
 
     public function testRemovesTheTemporaryFileAlsoWhenStoringFails(): void
     {
         $temporary = $this->files->withContent('image', 'thumb.jpg');
         $blocked = $this->files->withContent('a file where the directory should be', 'blocked');
-        $service = new LocalImageStorage($blocked . '/storage', self::urlGenerator('http://images.test'), new ExclusiveCopy());
 
         try {
-            @$service->upload($temporary, 'thumb.jpg');
+            @$this->localStorage($blocked . '/storage')->upload($temporary, 'thumb.jpg');
             $this->fail('Storing did not fail.');
         } catch (RuntimeException) {
             $this->assertFileDoesNotExist($temporary);
         }
     }
 
-    public function testThePublicUrlIsTheFileRouteOnTheHostAndPortOfTheGenerator(): void
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function publicUrls(): iterable
     {
-        $this->assertSame('http://images.test:8081/files/thumb_v1.jpg', $this->service->publicUrlFor('thumb_v1.jpg'));
+        yield 'stored name' => ['thumb_v1.jpg', 'http://images.test:8081/files/thumb_v1.jpg'];
+        yield 'special characters are percent-encoded' => ['a b#?&%ż.jpg', 'http://images.test:8081/files/a%20b%23%3F%26%25%C5%BC.jpg'];
+    }
+
+    #[DataProvider('publicUrls')]
+    public function testThePublicUrlIsTheFileRouteOnTheHostAndPortOfTheGenerator(string $storedName, string $url): void
+    {
+        $this->assertSame($url, $this->localStorage()->publicUrlFor($storedName));
+    }
+
+    public function testANameWithAPathHasNoPublicUrl(): void
+    {
+        $this->expectException(InvalidParameterException::class);
+
+        $this->localStorage()->publicUrlFor('../thumb_v1.jpg');
     }
 
     /**
      * The generator stands for the router with the host and port of a request; the route is the one FileController declares.
      */
-    private static function urlGenerator(string $uri): UrlGenerator
+    private function localStorage(?string $directory = null): LocalImageStorage
     {
         $routes = new RouteCollection();
         $routes->add('file', new Route('/files/{name}'));
 
-        return new UrlGenerator($routes, RequestContext::fromUri($uri));
+        return new LocalImageStorage(
+            $directory ?? $this->storage->directory(),
+            new UrlGenerator($routes, RequestContext::fromUri('http://images.test:8081')),
+            new ExclusiveCopy(),
+        );
     }
 }
