@@ -6,89 +6,82 @@ namespace Tests\Functional\Infrastructure\Adapters\Image;
 
 use App\Domain\ValueObjects\ImageInfo;
 use App\Infrastructure\Adapters\Image\LocalImageInspector;
-use Closure;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Attributes\DataProviderExternal;
-use PHPUnit\Framework\TestCase;
 use RuntimeException;
-use Tests\Support\AsUnprivilegedUser;
+use Tests\Support\AppTestCase;
+use Tests\Support\SharedData;
 use Tests\Support\TestFiles;
-use Tests\Support\UndecodableImageData;
 
-final class LocalImageInspectorTest extends TestCase
+final class LocalImageInspectorTest extends AppTestCase
 {
-    private TestFiles $files;
-    private LocalImageInspector $inspector;
-
-    protected function setUp(): void
-    {
-        $this->files = new TestFiles();
-        $this->inspector = new LocalImageInspector();
-    }
-
-    protected function tearDown(): void
-    {
-        $this->files->remove();
-    }
-
     /**
-     * @return iterable<string, array{Closure(TestFiles): string, ?ImageInfo}>
+     * @return iterable<string, array{string, string, ?ImageInfo}>
      */
     public static function inspections(): iterable
     {
-        yield 'JPEG named .png' => [static fn(TestFiles $f): string => $f->jpeg(30, 20, 'image.png'), new ImageInfo('image/jpeg', 30, 20)];
-        yield 'PNG named .jpg' => [static fn(TestFiles $f): string => $f->png(30, 20, 'image.jpg'), new ImageInfo('image/png', 30, 20)];
-        yield 'WebP without an extension' => [static fn(TestFiles $f): string => $f->webp(30, 20, 'image'), new ImageInfo('image/webp', 30, 20)];
-        yield 'JPEG orientation 5' => [static fn(TestFiles $f): string => $f->jpegWithOrientation(30, 20, 5), new ImageInfo('image/jpeg', 20, 30)];
-        yield 'JPEG orientation 6' => [static fn(TestFiles $f): string => $f->jpegWithOrientation(30, 20, 6), new ImageInfo('image/jpeg', 20, 30)];
-        yield 'JPEG orientation 7' => [static fn(TestFiles $f): string => $f->jpegWithOrientation(30, 20, 7), new ImageInfo('image/jpeg', 20, 30)];
-        yield 'JPEG orientation 8' => [static fn(TestFiles $f): string => $f->jpegWithOrientation(30, 20, 8), new ImageInfo('image/jpeg', 20, 30)];
-        yield 'JPEG ASCII orientation 6' => [static fn(TestFiles $f): string => $f->jpegWithOrientation(30, 20, '6'), new ImageInfo('image/jpeg', 20, 30)];
-        yield 'JPEG orientation 1' => [static fn(TestFiles $f): string => $f->jpegWithOrientation(30, 20, 1), new ImageInfo('image/jpeg', 30, 20)];
-        yield 'JPEG with GPS EXIF only' => [static fn(TestFiles $f): string => $f->jpegWithExif(30, 20), new ImageInfo('image/jpeg', 30, 20)];
-        yield 'WebP with EXIF' => [static fn(TestFiles $f): string => $f->webpWithExif(30, 20), new ImageInfo('image/webp', 30, 20)];
-        yield 'PHP named .jpg' => [static fn(TestFiles $f): string => $f->withContent('<?php echo 1;', 'shell.jpg'), null];
-        yield 'empty file' => [static fn(TestFiles $f): string => $f->withContent('', 'empty.jpg'), null];
-        yield 'directory' => [static fn(TestFiles $f): string => $f->directory(), null];
+        $jpeg = new ImageInfo('image/jpeg', 30, 20);
+        $upright = new ImageInfo('image/jpeg', 20, 30);
+
+        yield 'JPEG named .png' => ['image.png', TestFiles::image('jpeg', 30, 20), $jpeg];
+        yield 'PNG named .jpg' => ['image.jpg', TestFiles::image('png', 30, 20), new ImageInfo('image/png', 30, 20)];
+        yield 'WebP without an extension' => ['image', TestFiles::image('webp', 30, 20), new ImageInfo('image/webp', 30, 20)];
+        yield 'JPEG orientation 5' => ['image.jpg', TestFiles::rotatedJpeg(30, 20, 5), $upright];
+        yield 'JPEG orientation 6' => ['image.jpg', TestFiles::rotatedJpeg(30, 20, 6), $upright];
+        yield 'JPEG orientation 7' => ['image.jpg', TestFiles::rotatedJpeg(30, 20, 7), $upright];
+        yield 'JPEG orientation 8' => ['image.jpg', TestFiles::rotatedJpeg(30, 20, 8), $upright];
+        yield 'JPEG ASCII orientation 6' => ['image.jpg', TestFiles::rotatedJpeg(30, 20, '6'), $upright];
+        yield 'JPEG orientation 1' => ['image.jpg', TestFiles::rotatedJpeg(30, 20, 1), $jpeg];
+        yield 'JPEG with GPS EXIF only' => ['image.jpg', TestFiles::withMetadata('jpeg', 30, 20), $jpeg];
+        yield 'WebP with EXIF' => ['image.webp', TestFiles::withMetadata('webp', 30, 20), new ImageInfo('image/webp', 30, 20)];
+        yield 'PHP named .jpg' => ['shell.jpg', '<?php echo 1;', null];
+        yield 'empty file' => ['empty.jpg', '', null];
+    }
+
+    #[DataProvider('inspections')]
+    public function testReadsTypeAndDimensionsFromTheContentAfterTheJpegOrientation(string $name, string $content, ?ImageInfo $expected): void
+    {
+        $this->assertEquals($expected, (new LocalImageInspector())->inspect($this->files->add($name, $content)));
+    }
+
+    public function testADirectoryIsNotAnImage(): void
+    {
+        $this->assertNull((new LocalImageInspector())->inspect($this->files->directory()));
     }
 
     /**
-     * @param Closure(TestFiles): string $source
+     * @return iterable<string, array{string, string, bool}>
      */
-    #[DataProvider('inspections')]
-    public function testReadsTypeAndDimensionsFromTheContentAfterTheJpegOrientation(Closure $source, ?ImageInfo $expected): void
+    public static function decodings(): iterable
     {
-        $this->assertEquals($expected, $this->inspector->inspect($source($this->files)));
+        yield 'a valid image decodes' => ['image.webp', TestFiles::image('webp', 30, 20), true];
+        foreach (SharedData::undecodableImages() as $label => [$name, $content]) {
+            yield $label => [$name, $content, false];
+        }
     }
 
-    public function testAValidImageDecodes(): void
+    #[DataProvider('decodings')]
+    public function testOnlyAnImageGdCanDecodeIsDecodable(string $name, string $content, bool $decodes): void
     {
-        $this->assertTrue($this->inspector->decodes($this->files->webp(30, 20)));
-    }
+        $path = $this->files->add($name, $content);
 
-    #[DataProviderExternal(UndecodableImageData::class, 'images')]
-    public function testAnImageGdCannotDecodeIsNotDecodable(string $name, string $content): void
-    {
-        $path = $this->files->withContent($content, $name);
-
-        $this->assertNotNull($this->inspector->inspect($path));
-        $this->assertFalse($this->inspector->decodes($path));
+        $this->assertNotNull((new LocalImageInspector())->inspect($path));
+        $this->assertSame($decodes, (new LocalImageInspector())->decodes($path));
     }
 
     public function testAMissingFileCannotBeMeasured(): void
     {
         $this->expectException(RuntimeException::class);
 
-        $this->inspector->sizeInBytes($this->files->directory() . '/missing');
+        (new LocalImageInspector())->sizeInBytes($this->files->directory() . '/missing');
     }
 
     public function testAnUnreadableFileIsAFailureNotAWarning(): void
     {
-        $path = $this->files->jpeg(30, 20, 'locked.jpg');
+        $path = $this->files->add('locked.jpg', TestFiles::image('jpeg', 30, 20));
         chmod($path, 0o000);
 
         $this->expectException(RuntimeException::class);
 
-        AsUnprivilegedUser::run(fn() => $this->inspector->inspect($path));
+        TestFiles::asUnprivileged(fn() => (new LocalImageInspector())->inspect($path));
     }
 }

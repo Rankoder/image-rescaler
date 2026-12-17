@@ -6,13 +6,12 @@ namespace Tests\Functional\Infrastructure\Adapters\Storage;
 
 use App\Infrastructure\Adapters\Storage\DropboxImageStorage;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
-use Tests\Support\TestFiles;
+use Tests\Support\AppTestCase;
 
-final class DropboxImageStorageTest extends TestCase
+final class DropboxImageStorageTest extends AppTestCase
 {
     private const string UPLOAD = 'https://content.dropboxapi.com/2/files/upload';
     private const string CREATE = 'https://api.dropboxapi.com/2/sharing/create_shared_link_with_settings';
@@ -20,18 +19,6 @@ final class DropboxImageStorageTest extends TestCase
     private const string FOLDER = '/Apps/thumbnails';
     private const string STORED = '/Apps/thumbnails/thumb_v1.jpg';
     private const array PARAMS = [self::CREATE => ['path' => self::STORED], self::LIST => ['path' => self::STORED, 'direct_only' => true]];
-
-    private TestFiles $files;
-
-    protected function setUp(): void
-    {
-        $this->files = new TestFiles();
-    }
-
-    protected function tearDown(): void
-    {
-        $this->files->remove();
-    }
 
     /**
      * @return iterable<string, array{string, list<string>, string, list<string>}>
@@ -60,7 +47,7 @@ final class DropboxImageStorageTest extends TestCase
                 : new MockResponse('{}');
         });
 
-        $this->assertSame($stored, $this->storage($http, $folder)->upload($this->files->withContent('image', 'thumb.jpg'), 'thumb.jpg'));
+        $this->assertSame($stored, $this->storage($http, $folder)->upload($this->files->add('thumb.jpg', 'image'), 'thumb.jpg'));
         $this->assertSame(
             array_map(static fn(string $path): array => [self::UPLOAD, 'image', ['path' => $path, 'mode' => 'add', 'autorename' => false]], $tried),
             $calls,
@@ -74,7 +61,7 @@ final class DropboxImageStorageTest extends TestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('invalid_access_token');
 
-        $this->storage($http)->upload($this->files->withContent('image', 'thumb.jpg'), 'thumb.jpg');
+        $this->storage($http)->upload($this->files->add('thumb.jpg', 'image'), 'thumb.jpg');
     }
 
     /**
@@ -127,17 +114,6 @@ final class DropboxImageStorageTest extends TestCase
         }
     }
 
-    public function testTheTokenGoesOnlyIntoTheAuthorizationHeader(): void
-    {
-        $http = new MockHttpClient(function (string $method, string $url, array $options): MockResponse {
-            $this->assertSame('Bearer secret-token', self::header($options, 'Authorization'));
-
-            return self::answer(['url' => 'https://www.dropbox.com/s/abc/thumb_v1.jpg?dl=0']);
-        });
-
-        (new DropboxImageStorage($http, 'secret-token', self::FOLDER))->publicUrlFor('thumb_v1.jpg');
-    }
-
     /**
      * @param array<mixed> $options the request options MockHttpClient passes on
      */
@@ -178,13 +154,14 @@ final class DropboxImageStorageTest extends TestCase
     }
 
     /**
-     * Dropbox answering each endpoint, to the parameters of the stored file only.
+     * Dropbox answering each endpoint, to the token and the parameters of the stored file only.
      *
      * @param array<string, MockResponse> $answers
      */
     private function answering(array $answers): MockHttpClient
     {
         return new MockHttpClient(function (string $method, string $url, array $options) use ($answers): MockResponse {
+            $this->assertSame('Bearer test-token', self::header($options, 'Authorization'));
             $this->assertSame(self::PARAMS[$url], json_decode(self::body($options), true));
 
             return $answers[$url];

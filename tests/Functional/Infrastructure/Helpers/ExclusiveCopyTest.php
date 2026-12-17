@@ -5,47 +5,41 @@ declare(strict_types=1);
 namespace Tests\Functional\Infrastructure\Helpers;
 
 use App\Infrastructure\Helpers\ExclusiveCopy;
-use PHPUnit\Framework\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
-use Tests\Support\TestFiles;
+use Tests\Support\AppTestCase;
 
-final class ExclusiveCopyTest extends TestCase
+final class ExclusiveCopyTest extends AppTestCase
 {
-    private TestFiles $sources;
-    private TestFiles $target;
-
-    protected function setUp(): void
+    /**
+     * @return iterable<string, array{array<string, string>, bool, string}>
+     */
+    public static function targets(): iterable
     {
-        $this->sources = new TestFiles();
-        $this->target = new TestFiles();
+        yield 'copies to a free name and leaves no partial behind' => [[], true, 'new'];
+        yield 'a taken name keeps its file and leaves no partial behind' => [['photo_v1.jpg' => 'original'], false, 'original'];
     }
 
-    protected function tearDown(): void
+    /**
+     * @param array<string, string> $stored
+     */
+    #[DataProvider('targets')]
+    public function testCopiesOnlyToAFreeName(array $stored, bool $isCopied, string $content): void
     {
-        $this->sources->remove();
-        $this->target->remove();
-    }
+        mkdir($this->storage);
+        foreach ($stored as $name => $storedContent) {
+            $this->files->add('storage/' . $name, $storedContent);
+        }
 
-    public function testCopiesToAFreeNameAndLeavesNoPartialBehind(): void
-    {
-        $this->assertTrue((new ExclusiveCopy())->create($this->sources->withContent('new', 'new.jpg'), $this->target->directory(), 'photo_v1.jpg'));
-        $this->assertSame(['.', '..', 'photo_v1.jpg'], scandir($this->target->directory()));
-        $this->assertStringEqualsFile($this->target->directory() . '/photo_v1.jpg', 'new');
-    }
-
-    public function testATakenNameKeepsItsFileAndLeavesNoPartialBehind(): void
-    {
-        $this->target->withContent('original', 'photo_v1.jpg');
-
-        $this->assertFalse((new ExclusiveCopy())->create($this->sources->withContent('new', 'new.jpg'), $this->target->directory(), 'photo_v1.jpg'));
-        $this->assertSame(['.', '..', 'photo_v1.jpg'], scandir($this->target->directory()));
-        $this->assertStringEqualsFile($this->target->directory() . '/photo_v1.jpg', 'original');
+        $this->assertSame($isCopied, (new ExclusiveCopy())->create($this->files->add('new.jpg', 'new'), $this->storage, 'photo_v1.jpg'));
+        $this->assertSame(['.', '..', 'photo_v1.jpg'], scandir($this->storage));
+        $this->assertStringEqualsFile($this->storage . '/photo_v1.jpg', $content);
     }
 
     public function testAMissingSourceIsAFailure(): void
     {
         $this->expectException(RuntimeException::class);
 
-        (new ExclusiveCopy())->create($this->sources->directory() . '/missing.jpg', $this->target->directory(), 'photo_v1.jpg');
+        (new ExclusiveCopy())->create($this->files->directory() . '/missing.jpg', $this->files->directory(), 'photo_v1.jpg');
     }
 }

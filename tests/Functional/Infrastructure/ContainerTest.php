@@ -11,108 +11,75 @@ use App\Infrastructure\Adapters\Storage\LocalImageStorage;
 use App\Infrastructure\Adapters\Storage\S3ImageStorage;
 use Aws\Credentials\CredentialsInterface;
 use Aws\S3\S3Client;
-use Closure;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Symfony\Component\DependencyInjection\ContainerInterface;
-use Tests\Support\AsUnprivilegedUser;
-use Tests\Support\HttpKernelTestCase;
+use Tests\Support\AppTestCase;
 use Tests\Support\TestFiles;
 use Throwable;
 
-final class ContainerTest extends HttpKernelTestCase
+/**
+ * A row names the variables it sets and the files it writes; a *_FILE variable names its file relative to the test directory.
+ */
+final class ContainerTest extends AppTestCase
 {
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        foreach (['AWS_ACCESS_KEY_ID_FILE', 'AWS_SECRET_ACCESS_KEY_FILE', 'DROPBOX_ACCESS_TOKEN_FILE'] as $fileVar) {
-            unset($_ENV[$fileVar], $_SERVER[$fileVar]);
-        }
-    }
-
     /**
-     * @return iterable<string, array{StorageType, class-string, Closure(TestFiles): array<string, string>}>
+     * @return iterable<string, array{StorageType, class-string, 2?: array<string, string>, 3?: array<string, string>}>
      */
     public static function storages(): iterable
     {
-        foreach (StorageType::cases() as $type) {
-            yield $type->value => [$type, match ($type) {
-                StorageType::Local => LocalImageStorage::class,
-                StorageType::S3 => S3ImageStorage::class,
-                StorageType::Dropbox => DropboxImageStorage::class,
-            }, static fn(): array => []];
-        }
+        yield 'local' => [StorageType::Local, LocalImageStorage::class];
+        yield 's3' => [StorageType::S3, S3ImageStorage::class];
+        yield 'dropbox' => [StorageType::Dropbox, DropboxImageStorage::class];
         yield 'Dropbox with the token in a file and none in the variable' => [
             StorageType::Dropbox,
             DropboxImageStorage::class,
-            static fn(TestFiles $files): array => ['DROPBOX_ACCESS_TOKEN' => '', 'DROPBOX_ACCESS_TOKEN_FILE' => $files->withContent("dropbox-secret\r\n", 'dropbox-token')],
+            ['DROPBOX_ACCESS_TOKEN' => '', 'DROPBOX_ACCESS_TOKEN_FILE' => 'dropbox-token'],
+            ['dropbox-token' => "dropbox-secret\r\n"],
         ];
     }
 
     /**
      * @param class-string $adapter
-     * @param Closure(TestFiles): array<string, string> $settings
+     * @param array<string, string> $settings
+     * @param array<string, string> $files
      */
     #[DataProvider('storages')]
-    public function testRegistersAnAdapterForEveryStorageType(StorageType $type, string $adapter, Closure $settings): void
+    public function testRegistersAnAdapterForEveryStorageType(StorageType $type, string $adapter, array $settings = [], array $files = []): void
     {
-        $this->assertInstanceOf($adapter, $this->storageRegistry($settings($this->files))->get($type));
+        $this->assertInstanceOf($adapter, $this->storageRegistry($settings, $files)->get($type));
     }
 
     /**
-     * Each row names the storage, the settings it is misconfigured with (made from the test files) and what using it throws.
-     *
-     * @return iterable<string, array{StorageType, Closure(TestFiles): array<string, string>, class-string<Throwable>}>
+     * @return iterable<string, array{StorageType, class-string<Throwable>, array<string, string>, 3?: array<string, string>}>
      */
     public static function misconfiguredStorages(): iterable
     {
-        yield 'S3 without a region' => [StorageType::S3, static fn(): array => ['AWS_REGION' => ''], InvalidArgumentException::class];
-        yield 'S3 with a missing key file' => [
-            StorageType::S3,
-            static fn(TestFiles $files): array => ['AWS_ACCESS_KEY_ID_FILE' => $files->directory() . '/missing-secret'],
-            RuntimeException::class,
-        ];
-        yield 'S3 with a directory as key file' => [
-            StorageType::S3,
-            static fn(TestFiles $files): array => ['AWS_ACCESS_KEY_ID_FILE' => $files->directory()],
-            RuntimeException::class,
-        ];
-        yield 'S3 with an empty secret file' => [
-            StorageType::S3,
-            static fn(TestFiles $files): array => ['AWS_SECRET_ACCESS_KEY_FILE' => $files->withContent("\r\n", 'secret-file')],
-            RuntimeException::class,
-        ];
-        yield 'Dropbox without a token' => [StorageType::Dropbox, static fn(): array => ['DROPBOX_ACCESS_TOKEN' => ''], RuntimeException::class];
-        yield 'Dropbox with a missing token file' => [
-            StorageType::Dropbox,
-            static fn(TestFiles $files): array => ['DROPBOX_ACCESS_TOKEN_FILE' => $files->directory() . '/missing-secret'],
-            RuntimeException::class,
-        ];
+        yield 'S3 without a region' => [StorageType::S3, InvalidArgumentException::class, ['AWS_REGION' => '']];
+        yield 'S3 with a missing key file' => [StorageType::S3, RuntimeException::class, ['AWS_ACCESS_KEY_ID_FILE' => 'missing-secret']];
+        yield 'S3 with a directory as key file' => [StorageType::S3, RuntimeException::class, ['AWS_ACCESS_KEY_ID_FILE' => '.']];
+        yield 'S3 with an empty secret file' => [StorageType::S3, RuntimeException::class, ['AWS_SECRET_ACCESS_KEY_FILE' => 'secret-file'], ['secret-file' => "\r\n"]];
+        yield 'Dropbox without a token' => [StorageType::Dropbox, RuntimeException::class, ['DROPBOX_ACCESS_TOKEN' => '']];
+        yield 'Dropbox with a missing token file' => [StorageType::Dropbox, RuntimeException::class, ['DROPBOX_ACCESS_TOKEN_FILE' => 'missing-secret']];
         yield 'Dropbox with an empty token file even when plain variable is set' => [
             StorageType::Dropbox,
-            static fn(TestFiles $files): array => [
-                'DROPBOX_ACCESS_TOKEN' => 'plain-token',
-                'DROPBOX_ACCESS_TOKEN_FILE' => $files->withContent("\n", 'secret-file'),
-            ],
             RuntimeException::class,
+            ['DROPBOX_ACCESS_TOKEN' => 'plain-token', 'DROPBOX_ACCESS_TOKEN_FILE' => 'secret-file'],
+            ['secret-file' => "\n"],
         ];
-        yield 'Dropbox directory without a leading slash' => [
-            StorageType::Dropbox,
-            static fn(): array => ['DROPBOX_ACCESS_TOKEN' => 'token', 'DROPBOX_DIRECTORY' => 'Apps/thumbnails'],
-            RuntimeException::class,
-        ];
+        yield 'Dropbox directory without a leading slash' => [StorageType::Dropbox, RuntimeException::class, ['DROPBOX_ACCESS_TOKEN' => 'token', 'DROPBOX_DIRECTORY' => 'Apps/thumbnails']];
     }
 
     /**
-     * @param Closure(TestFiles): array<string, string> $settings
      * @param class-string<Throwable> $failure
+     * @param array<string, string> $settings
+     * @param array<string, string> $files
      */
     #[DataProvider('misconfiguredStorages')]
-    public function testAMisconfiguredStorageFailsOnlyWhenItIsUsed(StorageType $type, Closure $settings, string $failure): void
+    public function testAMisconfiguredStorageFailsOnlyWhenItIsUsed(StorageType $type, string $failure, array $settings, array $files = []): void
     {
-        $registry = $this->storageRegistry($settings($this->files));
+        $registry = $this->storageRegistry($settings, $files);
 
         $this->assertInstanceOf(LocalImageStorage::class, $registry->get(StorageType::Local));
         $this->expectException($failure);
@@ -121,42 +88,36 @@ final class ContainerTest extends HttpKernelTestCase
 
     public function testAnUnreadableSecretFileFailsLazilyOnlyWhenThatStorageIsUsed(): void
     {
-        $secretFile = $this->files->withContent("secret-value\n", 'locked-secret');
-        chmod($secretFile, 0o000);
+        $registry = $this->storageRegistry(['AWS_SECRET_ACCESS_KEY_FILE' => 'locked-secret'], ['locked-secret' => "secret-value\n"]);
+        chmod($this->files->directory() . '/locked-secret', 0o000);
 
-        $registry = $this->storageRegistry(['AWS_SECRET_ACCESS_KEY_FILE' => $secretFile]);
         $this->assertInstanceOf(LocalImageStorage::class, $registry->get(StorageType::Local));
-
         $this->expectException(RuntimeException::class);
-        AsUnprivilegedUser::run(fn() => $registry->get(StorageType::S3));
+        TestFiles::asUnprivileged(fn() => $registry->get(StorageType::S3));
     }
 
     /**
-     * @return iterable<string, array{Closure(TestFiles): array<string, string>, string}>
+     * @return iterable<string, array{array<string, string>, string, 2?: array<string, string>}>
      */
     public static function secretInputs(): iterable
     {
         yield 'file with trailing LF overrides plain variable' => [
-            static fn(TestFiles $files): array => ['AWS_ACCESS_KEY_ID' => 'plain-key', 'AWS_ACCESS_KEY_ID_FILE' => $files->withContent("file-secret\n", 'aws-key-file')],
+            ['AWS_ACCESS_KEY_ID' => 'plain-key', 'AWS_ACCESS_KEY_ID_FILE' => 'aws-key-file'],
             'file-secret',
+            ['aws-key-file' => "file-secret\n"],
         ];
-        yield 'file with trailing CRLF trims both characters' => [
-            static fn(TestFiles $files): array => ['AWS_ACCESS_KEY_ID_FILE' => $files->withContent("crlf-secret\r\n", 'aws-key-file')],
-            'crlf-secret',
-        ];
-        yield 'empty *_FILE variable is ignored in favour of plain variable' => [
-            static fn(): array => ['AWS_ACCESS_KEY_ID' => 'fallback-key', 'AWS_ACCESS_KEY_ID_FILE' => ''],
-            'fallback-key',
-        ];
+        yield 'file with trailing CRLF trims both characters' => [['AWS_ACCESS_KEY_ID_FILE' => 'aws-key-file'], 'crlf-secret', ['aws-key-file' => "crlf-secret\r\n"]];
+        yield 'empty *_FILE variable is ignored in favour of plain variable' => [['AWS_ACCESS_KEY_ID' => 'fallback-key', 'AWS_ACCESS_KEY_ID_FILE' => ''], 'fallback-key'];
     }
 
     /**
-     * @param Closure(TestFiles): array<string, string> $settings
+     * @param array<string, string> $settings
+     * @param array<string, string> $files
      */
     #[DataProvider('secretInputs')]
-    public function testSecretFilesTakePrecedenceStripNewlinesAndIgnoreEmptyPaths(Closure $settings, string $expectedSecret): void
+    public function testSecretFilesTakePrecedenceStripNewlinesAndIgnoreEmptyPaths(array $settings, string $expectedSecret, array $files = []): void
     {
-        $client = $this->container($settings($this->files))->get(S3Client::class);
+        $client = $this->container($settings, $files)->get(S3Client::class);
 
         $this->assertInstanceOf(S3Client::class, $client);
         $credentials = $client->getCredentials()->wait();
@@ -197,7 +158,9 @@ final class ContainerTest extends HttpKernelTestCase
     }
 
     /**
-     * @return iterable<string, array{StorageType, array<string, string>, string}> outside an HTTP request (the CLI) the url of a stored file takes its host and port from DEFAULT_URI
+     * Outside an HTTP request (the CLI) the url of a stored file takes its host and port from DEFAULT_URI.
+     *
+     * @return iterable<string, array{StorageType, array<string, string>, string}>
      */
     public static function publicUrls(): iterable
     {
@@ -224,12 +187,17 @@ final class ContainerTest extends HttpKernelTestCase
 
     /**
      * @param array<string, string> $settings
+     * @param array<string, string> $files
      */
-    private function container(array $settings = []): ContainerInterface
+    private function container(array $settings, array $files = []): ContainerInterface
     {
-        foreach ($settings as $key => $value) {
-            $_ENV[$key] = $_SERVER[$key] = $value;
+        foreach ($files as $name => $content) {
+            $this->files->add($name, $content);
         }
+        foreach ($settings as $name => $value) {
+            $settings[$name] = str_ends_with($name, '_FILE') && $value !== '' ? $this->files->directory() . '/' . $value : $value;
+        }
+        $this->setEnvironment($settings);
         self::bootKernel();
 
         return self::getContainer();
@@ -237,10 +205,11 @@ final class ContainerTest extends HttpKernelTestCase
 
     /**
      * @param array<string, string> $settings
+     * @param array<string, string> $files
      */
-    private function storageRegistry(array $settings = []): StorageRegistry
+    private function storageRegistry(array $settings, array $files = []): StorageRegistry
     {
-        $registry = $this->container($settings)->get(StorageRegistry::class);
+        $registry = $this->container($settings, $files)->get(StorageRegistry::class);
         $this->assertInstanceOf(StorageRegistry::class, $registry);
 
         return $registry;
