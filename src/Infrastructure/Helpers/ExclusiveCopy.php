@@ -41,10 +41,19 @@ final readonly class ExclusiveCopy
         }
     }
 
+    /**
+     * Whether the file name is one of the partial files this class writes, so orphans left by a killed process
+     * can be found and removed (by StorageCleanup).
+     */
+    public function isPartial(string $filename): bool
+    {
+        return preg_match('/^\.[0-9a-f]{16}-/', $filename) === 1;
+    }
+
     private function partialPathFor(string $directory, string $filename): string
     {
-        // Written in full under a hidden .{16 hex}-{name} file first, so a reader never sees a partly copied image
-        // and docker/remove-partials.sh can clean up orphans left by a killed process on container start
+        // Written in full under a hidden .{16 hex}-{name} file first, so a reader never sees a partly copied image;
+        // isPartial() recognises the same name
         return sprintf('%s/.%s-%s', $directory, bin2hex(random_bytes(8)), $filename);
     }
 

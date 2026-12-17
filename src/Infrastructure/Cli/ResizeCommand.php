@@ -9,12 +9,10 @@ use App\Application\Validation\Field;
 use App\Application\Validation\ResizeInput;
 use App\Application\Validation\ValidationError;
 use App\Application\Validation\ValidationFailed;
-use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
-use Symfony\Component\Console\Output\ConsoleOutputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
@@ -27,11 +25,11 @@ use Throwable;
 final class ResizeCommand extends Command
 {
     public const int EXIT_INVALID = 1;
-    public const int EXIT_FAILURE = 2;
+    public const int EXIT_FAILURE = FailureReport::EXIT_FAILURE;
 
     public function __construct(
         private readonly ResizeAndStoreImage $resizeAndStoreImage,
-        private readonly LoggerInterface $logger,
+        private readonly FailureReport $failure,
     ) {
         parent::__construct();
     }
@@ -49,36 +47,20 @@ final class ResizeCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $errorOutput = $output instanceof ConsoleOutputInterface ? $output->getErrorOutput() : $output;
-
         try {
             $stored = $this->resizeAndStoreImage->handle($this->resizeInput($input));
         } catch (ValidationFailed $failure) {
-            return $this->writeInvalid($errorOutput, array_map(
+            return $this->writeInvalid($this->failure->errorOutput($output), array_map(
                 fn(ValidationError $error): string => sprintf('%s: %s', $this->flagOf($error->field), $error->message),
                 $failure->errors,
             ));
         } catch (Throwable $failure) {
-            $errorOutput->writeln('Error: The image could not be processed or stored.', OutputInterface::VERBOSITY_QUIET);
-            $this->logFailure($failure);
-
-            return self::EXIT_FAILURE;
+            return $this->failure->write($output, 'The image could not be processed or stored.', 'Resize failed', $failure);
         }
 
         $output->writeln(sprintf('Stored %s', $stored->path));
 
         return Command::SUCCESS;
-    }
-
-    /**
-     * A log file that cannot be written must not change the exit code: the error line is already out.
-     */
-    private function logFailure(Throwable $failure): void
-    {
-        try {
-            $this->logger->error('Resize failed', ['exception' => $failure]);
-        } catch (Throwable) {
-        }
     }
 
     private function resizeInput(InputInterface $input): ResizeInput

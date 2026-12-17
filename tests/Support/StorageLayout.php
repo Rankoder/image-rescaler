@@ -1,0 +1,35 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Support;
+
+use InvalidArgumentException;
+
+/**
+ * Where the storage and the input directory lie relative to each other, for the app:storage:* tests.
+ */
+final class StorageLayout
+{
+    /**
+     * Creates both directories and returns [storage, input]. "storage2" is a sibling whose name starts with the
+     * name of the storage directory, which a plain prefix comparison would take for a directory inside it.
+     *
+     * @return array{string, string}
+     */
+    public static function create(TestFiles $files, string $layout): array
+    {
+        $root = $files->directory();
+        $storage = $root . '/storage';
+        $input = match ($layout) {
+            'input inside storage' => $storage . '/input',
+            'input outside storage' => $root . '/photos',
+            'input in storage2' => $root . '/storage2',
+            default => throw new InvalidArgumentException($layout),
+        };
+        mkdir($storage);
+        mkdir($input, 0o777, true);
+
+        return [$storage, $input];
+    }
+}
