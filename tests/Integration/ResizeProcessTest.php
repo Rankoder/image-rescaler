@@ -57,16 +57,8 @@ final class ResizeProcessTest extends TestCase
      */
     public static function storingArguments(): iterable
     {
-        yield 'long option names' => [
-            'photo.png', 150,
-            ['--file=photo.png', '--service=local', '--mw=60', '--mh=40', '--output=thumbnail'],
-            60, 40,
-        ];
-        yield 'short option names' => [
-            'photo.png', 150,
-            ['-f', 'photo.png', '-s', 'local', '--mw', '60', '--mh', '40', '-o', 'thumbnail'],
-            60, 40,
-        ];
+        yield 'long option names' => ['photo.png', 150, ['--file=photo.png', '--service=local', '--mw=60', '--mh=40', '--output=thumbnail'], 60, 40];
+        yield 'short option names' => ['photo.png', 150, ['-f', 'photo.png', '-s', 'local', '--mw', '60', '--mh', '40', '-o', 'thumbnail'], 60, 40];
     }
 
     /**
@@ -92,13 +84,14 @@ final class ResizeProcessTest extends TestCase
 
     /**
      * @param array<string, string> $options
+     * @param array<string, string> $environment
      */
     #[DataProviderExternal(CliResizeData::class, 'dropboxFailure')]
-    public function testADropboxFailureIsOneLineOnStderr(int $size, array $options, string $directory, string $token, string $proxy, string $logEntry, int $prefixLength): void
+    public function testADropboxFailureIsOneLineOnStderr(int $size, array $options, array $environment, string $logEntry, int $prefixLength): void
     {
         self::sourceImage($this->files, $options['--file'], $size);
 
-        [$exitCode, $output, $errors] = $this->runConsole($this->tokensOf($options), $this->dropboxEnvironment($directory, $token, $proxy));
+        [$exitCode, $output, $errors] = $this->runConsole($this->tokensOf($options), $environment);
 
         $this->assertSame([ResizeCommand::EXIT_FAILURE, ''], [$exitCode, $output]);
         $this->assertCount(1, self::lines($errors));
@@ -106,14 +99,16 @@ final class ResizeProcessTest extends TestCase
 
     /**
      * @param array<string, string> $options
+     * @param array<string, string> $environment
      */
     #[DataProviderExternal(CliResizeData::class, 'dropboxFailure')]
-    public function testADropboxFailureLogsTheDetailsWithoutTheToken(int $size, array $options, string $directory, string $token, string $proxy, string $logEntry, int $prefixLength): void
+    public function testADropboxFailureLogsTheDetailsWithoutTheToken(int $size, array $options, array $environment, string $logEntry, int $prefixLength): void
     {
         self::sourceImage($this->files, $options['--file'], $size);
         $logBefore = $this->cliLog();
+        $token = $environment['DROPBOX_ACCESS_TOKEN'];
 
-        $this->runConsole($this->tokensOf($options), $this->dropboxEnvironment($directory, $token, $proxy));
+        $this->runConsole($this->tokensOf($options), $environment);
 
         $logged = substr($this->cliLog(), strlen($logBefore));
         $this->assertStringContainsString($logEntry, $logged);
@@ -128,18 +123,6 @@ final class ResizeProcessTest extends TestCase
     private function tokensOf(array $options): array
     {
         return array_map(static fn(string $name, string $value): string => $name . '=' . $value, array_keys($options), $options);
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    private function dropboxEnvironment(string $directory, string $token, string $proxy): array
-    {
-        return [
-            'DROPBOX_DIRECTORY' => $directory,
-            'DROPBOX_ACCESS_TOKEN' => $token,
-            'HTTPS_PROXY' => $proxy,
-        ];
     }
 
     /**

@@ -64,7 +64,8 @@ final class ResizeCommandTest extends KernelTestCase
 
         $lines = self::lines($errors);
         $usage = array_pop($lines);
-        $this->assertSame([ResizeCommand::EXIT_INVALID, '', $wrongFlags], [$exitCode, $output, $this->flagsOf($lines)]);
+        $flags = array_map(static fn(string $line): string => (string) strstr($line, ':', true), $lines);
+        $this->assertSame([ResizeCommand::EXIT_INVALID, '', $wrongFlags], [$exitCode, $output, $flags]);
         $this->assertStringStartsWith('Usage: ', (string) $usage);
         $this->assertSame([], self::storedFiles($this->storage));
     }
@@ -158,14 +159,5 @@ final class ResizeCommandTest extends KernelTestCase
         $exitCode = $tester->execute($options, ['capture_stderr_separately' => true]);
 
         return [$exitCode, $tester->getDisplay(), $tester->getErrorOutput()];
-    }
-
-    /**
-     * @param list<string> $lines
-     * @return list<string>
-     */
-    private function flagsOf(array $lines): array
-    {
-        return array_map(static fn(string $line): string => (string) strstr($line, ':', true), $lines);
     }
 }

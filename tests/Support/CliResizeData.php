@@ -20,9 +20,10 @@ final class CliResizeData
     }
 
     /**
-     * Valid options for Dropbox, its directory and token, a refused proxy, and the log entry and token prefix to look for.
+     * Valid options for Dropbox, the environment with its directory, token and a refused proxy,
+     * and the log entry and token prefix length to look for.
      *
-     * @return iterable<string, array{int, array<string, string>, string, string, string, string, int}>
+     * @return iterable<string, array{int, array<string, string>, array<string, string>, string, int}>
      */
     public static function dropboxFailure(): iterable
     {
@@ -30,9 +31,11 @@ final class CliResizeData
             yield 'Dropbox through a closed proxy' => [
                 $size,
                 $options + ['--service' => 'dropbox'],
-                '/Apps/image-rescaler',
-                'tok-7f3a91c2-secret',
-                'http://127.0.0.1:9',
+                [
+                    'DROPBOX_DIRECTORY' => '/Apps/image-rescaler',
+                    'DROPBOX_ACCESS_TOKEN' => 'tok-7f3a91c2-secret',
+                    'HTTPS_PROXY' => 'http://127.0.0.1:9',
+                ],
                 'cli.ERROR',
                 15,
             ];
