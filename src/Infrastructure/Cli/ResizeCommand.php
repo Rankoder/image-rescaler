@@ -20,7 +20,8 @@ use Throwable;
 
 /**
  * The command-line entry point of the resize use case: reads the options, runs ResizeAndStoreImage and turns its
- * outcome into one line on stdout or stderr and an exit code. The rules of a resize stay in the Application layer.
+ * outcome into one line on stdout or stderr and an exit code. It does not validate options or crop images itself;
+ * those rules stay in the Application layer and are the same as for HTTP.
  */
 #[AsCommand(name: 'app:image:resize', description: 'Crops an image to a frame and stores it')]
 final class ResizeCommand extends Command
