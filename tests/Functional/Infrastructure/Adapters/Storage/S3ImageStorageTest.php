@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Functional\Infrastructure\Adapters\Storage;
 
-use App\Infrastructure\Adapters\Storage\S3StorageService;
+use App\Infrastructure\Adapters\Storage\S3ImageStorage;
 use Aws\Command;
 use Aws\CommandInterface;
 use Aws\Exception\AwsException;
@@ -12,15 +12,16 @@ use Aws\MockHandler;
 use Aws\Result;
 use Aws\S3\S3Client;
 use GuzzleHttp\Psr7\Response;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Tests\Support\TestFiles;
 
-final class S3StorageServiceTest extends TestCase
+final class S3ImageStorageTest extends TestCase
 {
     private TestFiles $files;
     private MockHandler $responses;
-    private S3StorageService $service;
+    private S3ImageStorage $service;
 
     /** @var list<mixed> */
     private array $puts = [];
@@ -36,7 +37,7 @@ final class S3StorageServiceTest extends TestCase
             'retries' => 0,
             'handler' => $this->responses,
         ]);
-        $this->service = new S3StorageService($client, 'images', 'eu-central-1');
+        $this->service = new S3ImageStorage($client, 'images', 'eu-central-1');
     }
 
     protected function tearDown(): void
@@ -44,16 +45,28 @@ final class S3StorageServiceTest extends TestCase
         $this->files->remove();
     }
 
-    public function testPutsOnlyIfTheKeyIsFreeAndMovesOnToTheNextVersionWhenItIsTaken(): void
+    /**
+     * @return iterable<string, array{list<int>, string}>
+     */
+    public static function puts(): iterable
     {
-        $source = $this->files->withContent('image', 'thumb.jpg');
-        $this->responses->append($this->put(412), $this->put(200));
+        yield 'free key' => [[200], 'thumb_v1.jpg'];
+        yield 'taken key moves on to the next version' => [[412, 200], 'thumb_v2.jpg'];
+    }
 
-        $this->assertSame('thumb_v2.jpg', $this->service->upload($source, 'thumb.jpg'));
-        $this->assertSame([
-            ['Bucket' => 'images', 'Key' => 'thumb_v1.jpg', 'IfNoneMatch' => '*'],
-            ['Bucket' => 'images', 'Key' => 'thumb_v2.jpg', 'IfNoneMatch' => '*'],
-        ], $this->puts);
+    /**
+     * @param list<int> $statuses the answer to each put, in turn
+     */
+    #[DataProvider('puts')]
+    public function testPutsOnlyIfTheKeyIsFreeUnderTheFirstFreeVersion(array $statuses, string $stored): void
+    {
+        $this->responses->append(...array_map($this->put(...), $statuses));
+
+        $this->assertSame($stored, $this->service->upload($this->files->withContent('image', 'thumb.jpg'), 'thumb.jpg'));
+        $this->assertSame(
+            array_map(static fn(int $version): array => ['Bucket' => 'images', 'Key' => "thumb_v{$version}.jpg", 'IfNoneMatch' => '*'], range(1, count($statuses))),
+            $this->puts,
+        );
     }
 
     public function testAnyOtherFailureIsReportedWithTheCause(): void
@@ -72,7 +85,7 @@ final class S3StorageServiceTest extends TestCase
 
     public function testThePublicUrlNamesTheBucketAndRegion(): void
     {
-        $this->assertSame('https://images.s3.eu-central-1.amazonaws.com/thumb_v1.jpg', $this->service->getPublicUrl('thumb_v1.jpg'));
+        $this->assertSame('https://images.s3.eu-central-1.amazonaws.com/thumb_v1.jpg', $this->service->publicUrlFor('thumb_v1.jpg'));
     }
 
     /**

@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Adapters\Storage;
 
-use App\Domain\Interfaces\StorageServiceInterface;
+use App\Domain\Interfaces\ImageStorage;
+use App\Infrastructure\Helpers\LocalDisk;
 use RuntimeException;
 
 /**
  * Stores under the first free name with a _v<n> suffix. Each adapter creates the file only if the
  * name is still free, in one step, so two uploads at the same moment never get the same name.
  */
-abstract class AbstractStorageService implements StorageServiceInterface
+abstract readonly class VersionedImageStorage implements ImageStorage
 {
     private const int MAX_VERSIONS = 1000;
 
@@ -31,7 +32,7 @@ abstract class AbstractStorageService implements StorageServiceInterface
 
             throw new RuntimeException(sprintf('No free name for %s after %d versions.', $filename, self::MAX_VERSIONS));
         } finally {
-            $this->removeTemporaryFile($sourcePath);
+            LocalDisk::removeFile($sourcePath);
         }
     }
 
@@ -39,11 +40,4 @@ abstract class AbstractStorageService implements StorageServiceInterface
      * Stores the file under the name unless something is stored there already; false when the name is taken.
      */
     abstract protected function createIfAbsent(string $sourcePath, string $destinationFilename): bool;
-
-    private function removeTemporaryFile(string $filePath): void
-    {
-        if (file_exists($filePath)) {
-            unlink($filePath);
-        }
-    }
 }

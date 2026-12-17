@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Services;
 
+use App\Application\Validation\FileNames;
 use App\Domain\Enums\ImageFormat;
 use App\Domain\Interfaces\StoredFileReader;
 use App\Domain\ValueObjects\StoredFileInfo;
@@ -31,7 +32,7 @@ final readonly class FindStoredFile
         );
 
         return preg_match(
-            sprintf('/^[A-Za-z0-9_-]{1,%d}\.(%s)\z/', self::MAX_LENGTH, implode('|', $extensions)),
+            sprintf('/^[%s]{1,%d}\.(%s)\z/', FileNames::SAFE_CHARACTERS, self::MAX_LENGTH, implode('|', $extensions)),
             $name,
         ) === 1;
     }

@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Infrastructure\Controllers;
 
 use App\Application\Services\InputImages;
+use App\Application\Validation\Field;
 use App\Infrastructure\Http\Json;
 use App\Infrastructure\Http\MultipartRequest;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Attribute\AsController;
 use Symfony\Component\Routing\Attribute\Route;
 
@@ -18,10 +18,7 @@ use Symfony\Component\Routing\Attribute\Route;
 #[AsController]
 final readonly class ImagesController
 {
-    public function __construct(
-        private InputImages $inputImages,
-        private int $postMaxSize,
-    ) {}
+    public function __construct(private InputImages $inputImages) {}
 
     #[Route('/images', name: 'images_list', methods: ['GET'])]
     public function list(): JsonResponse
@@ -30,12 +27,9 @@ final readonly class ImagesController
     }
 
     #[Route('/images', name: 'images_add', methods: ['POST'])]
-    public function add(Request $request): JsonResponse
+    public function add(MultipartRequest $form): JsonResponse
     {
-        $form = new MultipartRequest($request, $this->postMaxSize);
-        $form->assertReadable();
-
-        $name = $this->inputImages->add($form->file(), $form->field('name'));
+        $name = $this->inputImages->add($form->file(), $form->field(Field::Name));
 
         return Json::response(201, ['status' => 'success', 'name' => $name]);
     }

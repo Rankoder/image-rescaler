@@ -17,9 +17,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
 /**
- * The command-line entry point of the resize use case: reads the options, runs ResizeAndStoreImage and turns its
- * outcome into one line on stdout or stderr and an exit code. It does not validate options or crop images itself;
- * those rules stay in the Application layer and are the same as for HTTP.
+ * The resize use case on the command line: options in, one line and an exit code out; it validates nothing itself.
  */
 #[AsCommand(name: 'app:image:resize', description: 'Crops an image to a frame and stores it')]
 final class ResizeCommand extends Command
@@ -58,7 +56,7 @@ final class ResizeCommand extends Command
             return $this->failure->write($output, 'The image could not be processed or stored.', 'Resize failed', $failure);
         }
 
-        $output->writeln(sprintf('Stored %s', $stored->path));
+        $output->writeln(sprintf('Stored %s', $stored->storedName));
 
         return Command::SUCCESS;
     }
@@ -66,12 +64,12 @@ final class ResizeCommand extends Command
     private function resizeInput(InputInterface $input): ResizeInput
     {
         return new ResizeInput(
-            null,
-            $this->value($input, 'mw'),
-            $this->value($input, 'mh'),
-            $this->value($input, 'service'),
-            $this->value($input, 'output'),
-            $this->value($input, 'file'),
+            file: null,
+            maxWidth: $this->value($input, 'mw'),
+            maxHeight: $this->value($input, 'mh'),
+            service: $this->value($input, 'service'),
+            outputFilename: $this->value($input, 'output'),
+            image: $this->value($input, 'file'),
         );
     }
 

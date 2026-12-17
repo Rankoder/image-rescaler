@@ -16,17 +16,6 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 
 /**
  * Reads a multipart/form-data request the way PHP hands it over: its fields, its file, and the problems of either.
- *
- * Two shapes PHP hands over that the rules do not expect:
- * - A field sent as an array (`service[]=s3`) is read as the text `[]`. The rule of that field rejects the text with the
- *   code it gives any bad value: `ResizeRequestValidator` for the upload fields, `NameRule` for `name` on `POST /images`.
- *   So the field is never silently dropped. A file sent as an array (`file[]`) is still missing.
- * - Without a Content-Length header (a chunked upload), a file over upload_max_filesize is reported alone, even when
- *   the other fields arrived and are wrong. When the
- *   whole chunked body is over post_max_size, PHP drops the fields sent after the file, and then they would be called
- *   missing. The rule covers every such file, whatever its size, because the two cases cannot be told apart here.
- *   With a Content-Length under post_max_size, PHP keeps every field and they are checked as usual. Above post_max_size
- *   PHP drops the whole body; assertWithinPostLimit() reports that case.
  */
 final readonly class MultipartRequest
 {
@@ -48,11 +37,12 @@ final readonly class MultipartRequest
         $this->assertFullyUploaded();
     }
 
-    public function field(string $name): ?string
+    public function field(Field $field): ?string
     {
         // $request->request->get() throws on an array, so read the bag as a plain array
-        $value = $this->request->request->all()[$name] ?? null;
+        $value = $this->request->request->all()[$field->value] ?? null;
 
+        // A field sent as an array (service[]=s3) becomes text its rule rejects, so it is never silently dropped
         if (is_array($value)) {
             return '[]';
         }
@@ -74,7 +64,7 @@ final readonly class MultipartRequest
         return match ($file->getError()) {
             UPLOAD_ERR_OK => SourceFile::at($file->getPathname(), $name),
             UPLOAD_ERR_NO_FILE => null,
-            UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE => SourceFile::rejected(ErrorCode::TooLarge, $name, Field::File),
+            UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE => SourceFile::tooLarge($name),
             default => throw new RuntimeException('The uploaded file could not be stored on the server.'),
         };
     }
@@ -134,7 +124,8 @@ final readonly class MultipartRequest
 
     private function uploadedFile(): ?UploadedFile
     {
-        $file = $this->request->files->get('file');
+        // A file sent as an array (file[]) counts as missing
+        $file = $this->request->files->get(Field::File->value);
 
         return $file instanceof UploadedFile ? $file : null;
     }

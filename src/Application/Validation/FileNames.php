@@ -11,12 +11,13 @@ use Symfony\Component\Validator\Constraints\Sequentially;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 /**
- * File names of the service: the name a client chooses (letters, digits, - and _, up to 100 characters),
- * the plain name of an image in the input directory (the same characters and spaces, an image extension in
- * any case), and the name a resized image is stored under.
+ * The file names of the service: names a client chooses, plain names of input images, and the names images are
+ * added and stored under.
  */
-final readonly class NameRule
+final readonly class FileNames
 {
+    // The characters of every name the service gives or accepts, as a regex character-class body
+    public const string SAFE_CHARACTERS = 'A-Za-z0-9_-';
     private const int MAX_LENGTH = 100;
     private const array POLISH_TO_ASCII = [
         'ą' => 'a', 'ć' => 'c', 'ę' => 'e', 'ł' => 'l', 'ń' => 'n', 'ó' => 'o', 'ś' => 's', 'ź' => 'z', 'ż' => 'z',
@@ -30,13 +31,14 @@ final readonly class NameRule
      */
     public function check(Field $field, ?string $value): string|ValidationError|null
     {
-        if ($value === null || $value === '') {
+        $value = Field::given($value);
+        if ($value === null) {
             return null;
         }
 
         return ValidationError::firstOf($field, $this->validator->validate($value, new Sequentially([
             new Regex(
-                pattern: '/^[A-Za-z0-9_-]+\z/',
+                pattern: '/^[' . self::SAFE_CHARACTERS . ']+\z/',
                 message: sprintf('%s may hold only letters, digits, - and _.', $field->value),
                 payload: ErrorCode::InvalidCharacters,
             ),
@@ -53,20 +55,31 @@ final readonly class NameRule
         return preg_match($this->inputImagePattern(), $name) === 1;
     }
 
-    public function outputFilenameFor(ResizeRequest $request): string
+    public function inputFilenameFor(CheckedImage $image, ?string $chosenName): string
     {
-        $baseName = $request->outputFilename
-            ?? 'resized_' . $this->safeVersionOf(pathinfo($request->sourceName, PATHINFO_FILENAME)) . '_' . uniqid();
-
-        return $baseName . '.' . $request->format->extension();
+        return $this->withExtension($chosenName ?? $this->safeBaseNameOf($image->file->name), $image->format);
     }
 
-    // A name taken from somewhere the client controls only loosely, such as an uploaded file's own name.
-    // Polish letters become ASCII, any other character one _; a name that is not UTF-8 is replaced byte by byte.
-    public function safeVersionOf(string $value): string
+    public function outputFilenameFor(ResizeRequest $request): string
     {
-        $ascii = strtr($value, self::POLISH_TO_ASCII);
-        $replaced = preg_replace('/[^A-Za-z0-9_-]/u', '_', $ascii) ?? preg_replace('/[^A-Za-z0-9_-]/', '_', $ascii);
+        return $this->withExtension(
+            $request->outputFilename ?? 'resized_' . $this->safeBaseNameOf($request->sourceName) . '_' . uniqid(),
+            $request->format,
+        );
+    }
+
+    private function withExtension(string $baseName, ImageFormat $format): string
+    {
+        return $baseName . '.' . $format->extension();
+    }
+
+    // For a name the client controls only loosely, such as an uploaded file's own name. Polish letters become ASCII,
+    // any other character one _; a name that is not UTF-8 is replaced byte by byte.
+    private function safeBaseNameOf(string $filename): string
+    {
+        $ascii = strtr(pathinfo($filename, PATHINFO_FILENAME), self::POLISH_TO_ASCII);
+        $unsafe = '/[^' . self::SAFE_CHARACTERS . ']/';
+        $replaced = preg_replace($unsafe . 'u', '_', $ascii) ?? preg_replace($unsafe, '_', $ascii);
         $safe = substr($replaced ?? '', 0, self::MAX_LENGTH);
 
         return $safe === '' ? 'image' : $safe;
@@ -75,6 +88,11 @@ final readonly class NameRule
     private function inputImagePattern(): string
     {
         // Spaces only inside the name and never a leading dot, so hidden and partial files stay out; extension in any case
-        return sprintf('/^[A-Za-z0-9_-][A-Za-z0-9 _-]{0,%d}\.(%s)\z/i', self::MAX_LENGTH - 1, implode('|', ImageFormat::allExtensions()));
+        return sprintf(
+            '/^[%1$s][ %1$s]{0,%2$d}\.(%3$s)\z/i',
+            self::SAFE_CHARACTERS,
+            self::MAX_LENGTH - 1,
+            implode('|', ImageFormat::allExtensions()),
+        );
     }
 }

@@ -14,7 +14,7 @@ final readonly class ExclusiveCopy
     public function create(string $sourcePath, string $directory, string $filename): bool
     {
         $this->ensureSourceExists($sourcePath);
-        $this->ensureDirectory($directory);
+        LocalDisk::ensureDirectory($directory);
 
         $partialPath = $this->partialPathFor($directory, $filename);
 
@@ -23,7 +23,7 @@ final readonly class ExclusiveCopy
 
             return $this->linkUnlessTaken($partialPath, $directory . '/' . $filename);
         } finally {
-            $this->removePartial($partialPath);
+            LocalDisk::removeFile($partialPath);
         }
     }
 
@@ -40,13 +40,6 @@ final readonly class ExclusiveCopy
     {
         if (!is_file($sourcePath)) {
             throw new RuntimeException("File not found at path: {$sourcePath}");
-        }
-    }
-
-    private function ensureDirectory(string $directory): void
-    {
-        if (!is_dir($directory) && !mkdir($directory, 0777, true) && !is_dir($directory)) {
-            throw new RuntimeException(sprintf('Directory "%s" was not created', $directory));
         }
     }
 
@@ -75,12 +68,5 @@ final readonly class ExclusiveCopy
         }
 
         throw new RuntimeException("Cannot create {$destinationPath}");
-    }
-
-    private function removePartial(string $partialPath): void
-    {
-        if (file_exists($partialPath)) {
-            @unlink($partialPath);
-        }
     }
 }

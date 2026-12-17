@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace App\Application\Services;
 
+use App\Application\Validation\CheckedImage;
 use App\Application\Validation\ErrorCode;
 use App\Application\Validation\Field;
+use App\Application\Validation\FileNames;
 use App\Application\Validation\ImageFileRules;
-use App\Application\Validation\NameRule;
 use App\Application\Validation\SourceFile;
 use App\Application\Validation\ValidationError;
 use App\Application\Validation\ValidationFailed;
@@ -25,7 +26,7 @@ final readonly class InputImages
     public function __construct(
         private ImageLibrary $library,
         private ImageFileRules $fileRules,
-        private NameRule $names,
+        private FileNames $names,
         private ImageProcessor $processor,
     ) {}
 
@@ -43,40 +44,39 @@ final readonly class InputImages
      */
     public function add(?SourceFile $file, ?string $name): string
     {
-        $directoryFull = $this->isFull();
-        $source = $this->fileRules->check($file);
+        $roomLeft = $this->checkRoomLeft();
+        $image = $this->fileRules->check($file);
         $chosenName = $this->names->check(Field::Name, $name);
-        ValidationFailed::throwIfAny($directoryFull ? $this->limitReached() : null, $source, $chosenName);
-        assert(is_array($source) && !$chosenName instanceof ValidationError);
+        ValidationFailed::throwIfAny($roomLeft, $image, $chosenName);
+        assert($image instanceof CheckedImage && !$chosenName instanceof ValidationError);
 
-        [$sourceFile, $format] = $source;
-        $baseName = $chosenName ?? $this->names->safeVersionOf(pathinfo($sourceFile->name, PATHINFO_FILENAME));
-        $filename = $baseName . '.' . $format->extension();
-
-        $reencodedPath = $this->processor->reencode($sourceFile->path, $format);
-        $outcome = $this->library->addWithinLimit($reencodedPath, $filename, self::MAX_IMAGES);
-
-        if ($outcome === ImageAddOutcome::AlreadyExists) {
-            throw new ValidationFailed([new ValidationError(
-                Field::Name,
-                ErrorCode::AlreadyExists,
-                sprintf('An image named %s is in the input directory already.', $filename),
-            )]);
-        }
-
-        if ($outcome === ImageAddOutcome::LimitReached) {
-            throw new ValidationFailed([$this->limitReached()]);
-        }
+        $filename = $this->names->inputFilenameFor($image, $chosenName);
+        $reencodedPath = $this->processor->reencode($image->file->path, $image->format);
+        $this->rejectUnlessAdded($this->library->addWithinLimit($reencodedPath, $filename, self::MAX_IMAGES), $filename);
 
         return $filename;
     }
 
-    /**
-     * The adapter checks the limit again under its lock; this check answers the whole request at once.
-     */
-    private function isFull(): bool
+    // The adapter checks the limit again under its lock; this check answers the whole request at once
+    private function checkRoomLeft(): ?ValidationError
     {
-        return count($this->library->names()) >= self::MAX_IMAGES;
+        return count($this->library->names()) >= self::MAX_IMAGES ? $this->limitReached() : null;
+    }
+
+    /**
+     * @throws ValidationFailed
+     */
+    private function rejectUnlessAdded(ImageAddOutcome $outcome, string $filename): void
+    {
+        ValidationFailed::throwIfAny(match ($outcome) {
+            ImageAddOutcome::Added => null,
+            ImageAddOutcome::AlreadyExists => new ValidationError(
+                Field::Name,
+                ErrorCode::AlreadyExists,
+                sprintf('An image named %s is in the input directory already.', $filename),
+            ),
+            ImageAddOutcome::LimitReached => $this->limitReached(),
+        });
     }
 
     private function limitReached(): ValidationError

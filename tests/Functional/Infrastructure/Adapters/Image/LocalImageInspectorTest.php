@@ -31,18 +31,14 @@ final class LocalImageInspectorTest extends TestCase
         $this->files->remove();
     }
 
-    public function testReadsTypeAndDimensionsFromTheContentNotTheName(): void
-    {
-        $this->assertEquals(new ImageInfo('image/jpeg', 30, 20), $this->inspector->inspect($this->files->jpeg(30, 20, 'image.png')));
-        $this->assertEquals(new ImageInfo('image/png', 30, 20), $this->inspector->inspect($this->files->png(30, 20, 'image.jpg')));
-        $this->assertEquals(new ImageInfo('image/webp', 30, 20), $this->inspector->inspect($this->files->webp(30, 20, 'image')));
-    }
-
     /**
-     * @return iterable<string, array{Closure(TestFiles): string, ImageInfo}>
+     * @return iterable<string, array{Closure(TestFiles): string, ?ImageInfo}>
      */
-    public static function exifOrientations(): iterable
+    public static function inspections(): iterable
     {
+        yield 'JPEG named .png' => [static fn(TestFiles $f): string => $f->jpeg(30, 20, 'image.png'), new ImageInfo('image/jpeg', 30, 20)];
+        yield 'PNG named .jpg' => [static fn(TestFiles $f): string => $f->png(30, 20, 'image.jpg'), new ImageInfo('image/png', 30, 20)];
+        yield 'WebP without an extension' => [static fn(TestFiles $f): string => $f->webp(30, 20, 'image'), new ImageInfo('image/webp', 30, 20)];
         yield 'JPEG orientation 5' => [static fn(TestFiles $f): string => $f->jpegWithOrientation(30, 20, 5), new ImageInfo('image/jpeg', 20, 30)];
         yield 'JPEG orientation 6' => [static fn(TestFiles $f): string => $f->jpegWithOrientation(30, 20, 6), new ImageInfo('image/jpeg', 20, 30)];
         yield 'JPEG orientation 7' => [static fn(TestFiles $f): string => $f->jpegWithOrientation(30, 20, 7), new ImageInfo('image/jpeg', 20, 30)];
@@ -51,22 +47,18 @@ final class LocalImageInspectorTest extends TestCase
         yield 'JPEG orientation 1' => [static fn(TestFiles $f): string => $f->jpegWithOrientation(30, 20, 1), new ImageInfo('image/jpeg', 30, 20)];
         yield 'JPEG with GPS EXIF only' => [static fn(TestFiles $f): string => $f->jpegWithExif(30, 20), new ImageInfo('image/jpeg', 30, 20)];
         yield 'WebP with EXIF' => [static fn(TestFiles $f): string => $f->webpWithExif(30, 20), new ImageInfo('image/webp', 30, 20)];
+        yield 'PHP named .jpg' => [static fn(TestFiles $f): string => $f->withContent('<?php echo 1;', 'shell.jpg'), null];
+        yield 'empty file' => [static fn(TestFiles $f): string => $f->withContent('', 'empty.jpg'), null];
+        yield 'directory' => [static fn(TestFiles $f): string => $f->directory(), null];
     }
 
     /**
      * @param Closure(TestFiles): string $source
      */
-    #[DataProvider('exifOrientations')]
-    public function testSwapsDimensionsOnlyForQuarterTurnRotatedJpeg(Closure $source, ImageInfo $expected): void
+    #[DataProvider('inspections')]
+    public function testReadsTypeAndDimensionsFromTheContentAfterTheJpegOrientation(Closure $source, ?ImageInfo $expected): void
     {
         $this->assertEquals($expected, $this->inspector->inspect($source($this->files)));
-    }
-
-    public function testAFileThatIsNotAnImageHasNoImageInfo(): void
-    {
-        $this->assertNull($this->inspector->inspect($this->files->withContent('<?php echo 1;', 'shell.jpg')));
-        $this->assertNull($this->inspector->inspect($this->files->withContent('', 'empty.jpg')));
-        $this->assertNull($this->inspector->inspect($this->files->directory()));
     }
 
     public function testAValidImageDecodes(): void

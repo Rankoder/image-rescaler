@@ -10,11 +10,11 @@ use Kunnu\Dropbox\DropboxFile;
 use Kunnu\Dropbox\Exceptions\DropboxClientException;
 use RuntimeException;
 
-final class DropboxStorageService extends AbstractStorageService
+final readonly class DropboxImageStorage extends VersionedImageStorage
 {
     public function __construct(
-        private readonly Dropbox $dropbox,
-        private readonly string $directory,
+        private Dropbox $dropbox,
+        private string $directory,
     ) {}
 
     public static function fromCredentials(string $accessToken, string $directory): self
@@ -30,32 +30,34 @@ final class DropboxStorageService extends AbstractStorageService
         return new self(new Dropbox(new DropboxApp('', '', $accessToken)), $directory);
     }
 
-    public function getPublicUrl(string $filePath): string
+    public function publicUrlFor(string $storedName): string
     {
-        $path = $this->path($filePath);
+        $path = $this->path($storedName);
 
-        try {
-            $link = $this->dropbox->postToAPI('/sharing/create_shared_link_with_settings', ['path' => $path])->getDecodedBody();
-        } catch (DropboxClientException $e) {
-            if (!str_contains($e->getMessage(), 'shared_link_already_exists')) {
-                throw new RuntimeException(sprintf(
-                    '%s is stored on Dropbox, but no shared link could be created; the token needs the sharing.write scope. Dropbox said: %s',
-                    $path,
-                    $e->getMessage(),
-                ), 0, $e);
-            }
-
-            $link = $this->existingLink($path);
-        }
-
-        if (!is_array($link) || !is_string($link['url'] ?? null)) {
-            throw new RuntimeException('Dropbox returned no link for ' . $path);
-        }
-
-        return $link['url'];
+        return $this->urlOf($this->createSharedLink($path) ?? $this->existingSharedLink($path), $path);
     }
 
-    private function existingLink(string $path): mixed
+    /**
+     * @return array<mixed>|null null when the file has a shared link already
+     */
+    private function createSharedLink(string $path): ?array
+    {
+        try {
+            return $this->dropbox->postToAPI('/sharing/create_shared_link_with_settings', ['path' => $path])->getDecodedBody();
+        } catch (DropboxClientException $e) {
+            if (str_contains($e->getMessage(), 'shared_link_already_exists')) {
+                return null;
+            }
+
+            throw new RuntimeException(sprintf(
+                '%s is stored on Dropbox, but no shared link could be created; the token needs the sharing.write scope. Dropbox said: %s',
+                $path,
+                $e->getMessage(),
+            ), 0, $e);
+        }
+    }
+
+    private function existingSharedLink(string $path): mixed
     {
         try {
             $links = $this->dropbox->postToAPI('/sharing/list_shared_links', ['path' => $path, 'direct_only' => true])->getDecodedBody();
@@ -68,6 +70,15 @@ final class DropboxStorageService extends AbstractStorageService
         }
 
         return is_array($links['links'] ?? null) ? ($links['links'][0] ?? null) : null;
+    }
+
+    private function urlOf(mixed $link, string $path): string
+    {
+        if (!is_array($link) || !is_string($link['url'] ?? null)) {
+            throw new RuntimeException('Dropbox returned no link for ' . $path);
+        }
+
+        return $link['url'];
     }
 
     protected function createIfAbsent(string $sourcePath, string $destinationFilename): bool

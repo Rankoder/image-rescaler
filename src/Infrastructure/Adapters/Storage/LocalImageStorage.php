@@ -7,20 +7,20 @@ namespace App\Infrastructure\Adapters\Storage;
 use App\Infrastructure\Helpers\ExclusiveCopy;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
-final class LocalStorageService extends AbstractStorageService
+final readonly class LocalImageStorage extends VersionedImageStorage
 {
     public function __construct(
-        private readonly string $directory,
-        private readonly UrlGeneratorInterface $urlGenerator,
-        private readonly ExclusiveCopy $copy,
+        private string $directory,
+        private UrlGeneratorInterface $urlGenerator,
+        private ExclusiveCopy $copy,
     ) {}
 
     /**
      * The host and port come from the HTTP request; outside a request they come from DEFAULT_URI.
      */
-    public function getPublicUrl(string $filePath): string
+    public function publicUrlFor(string $storedName): string
     {
-        return $this->urlGenerator->generate('file', ['name' => $filePath], UrlGeneratorInterface::ABSOLUTE_URL);
+        return $this->urlGenerator->generate('file', ['name' => $storedName], UrlGeneratorInterface::ABSOLUTE_URL);
     }
 
     protected function createIfAbsent(string $sourcePath, string $destinationFilename): bool

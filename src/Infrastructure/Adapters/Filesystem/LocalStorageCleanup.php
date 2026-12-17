@@ -10,10 +10,8 @@ use App\Infrastructure\Helpers\ExclusiveCopy;
 use RuntimeException;
 
 /**
- * StorageCleanup on the local disk: the storage and input directories, and the sample images shipped with the
- * application. The partial-file name is recognised by ExclusiveCopy::isPartial(), which holds the pattern. It lists
- * only the files directly in those directories, never follows a symlink and never touches S3 or Dropbox. A file it
- * cannot remove or a directory it cannot read is an exception, so the command fails instead of cleaning less.
+ * StorageCleanup of the files directly in the storage and input directories; it never follows a symlink.
+ * A file it cannot remove is an exception, so the command fails instead of cleaning less.
  */
 final readonly class LocalStorageCleanup implements StorageCleanup
 {

@@ -17,7 +17,7 @@ The core vocabulary of the application: enums, value objects and the interfaces 
 | Class | Holds |
 |---|---|
 | `ImageInfo` | `mimeType`, `width`, `height` read from the file's content |
-| `CleanupResult` | `removed` (files removed by `StorageCleanup::clean()`) and `inputSkipped` (the input directory lay outside the storage directory and was left alone) |
+| `CleanupResult` | `removed` and `inputSkipped`: what `StorageCleanup::clean()` did |
 | `StoredFileInfo` | `path` (the real path of a stored image) and `format` (`ImageFormat`) |
 
 ### Interfaces (`Interfaces/`)
@@ -26,11 +26,11 @@ The core vocabulary of the application: enums, value objects and the interfaces 
 |---|---|
 | `ImageInspector` | `sizeInBytes()`, `inspect()` (null when not an image), `decodes()` (whether the whole image decodes; asked last, of an image within the limits) |
 | `ImageLibrary` | `names()`, `path()` (null also for a name that is not a plain image of the directory), `addWithinLimit()` |
-| `ImageProcessor` | `cover()`: scale to cover the frame, crop the overflow evenly; `reencode()` into a clean temporary file |
-| `StorageCleanup` | `removePartials()`: removes the partial files a killed process left; `clean()`: back to the initial state, returns a `CleanupResult`. Local disk only, never S3 or Dropbox |
+| `ImageProcessor` | `cover()`, `reencode()`: each writes a new temporary file |
+| `StorageCleanup` | `removePartials()`, `clean()`: housekeeping of the local storage and input directories |
 | `StorageRegistry` | `get(StorageType)` |
 | `StoredFileReader` | `find(name)`: the `StoredFileInfo` of a stored image, null when there is none; an unreadable file throws |
-| `StorageServiceInterface` | `upload()`, `getPublicUrl()` |
+| `ImageStorage` | `upload()` (removes the source file), `publicUrlFor()` |
 
 The adapters that implement these ports are listed in `src/Infrastructure/README.md`.
 

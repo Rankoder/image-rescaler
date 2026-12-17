@@ -6,9 +6,9 @@ namespace Tests\Functional\Infrastructure;
 
 use App\Domain\Enums\StorageType;
 use App\Domain\Interfaces\StorageRegistry;
-use App\Infrastructure\Adapters\Storage\DropboxStorageService;
-use App\Infrastructure\Adapters\Storage\LocalStorageService;
-use App\Infrastructure\Adapters\Storage\S3StorageService;
+use App\Infrastructure\Adapters\Storage\DropboxImageStorage;
+use App\Infrastructure\Adapters\Storage\LocalImageStorage;
+use App\Infrastructure\Adapters\Storage\S3ImageStorage;
 use Aws\Credentials\CredentialsInterface;
 use Aws\S3\S3Client;
 use Closure;
@@ -39,14 +39,14 @@ final class ContainerTest extends HttpKernelTestCase
     {
         foreach (StorageType::cases() as $type) {
             yield $type->value => [$type, match ($type) {
-                StorageType::Local => LocalStorageService::class,
-                StorageType::S3 => S3StorageService::class,
-                StorageType::Dropbox => DropboxStorageService::class,
+                StorageType::Local => LocalImageStorage::class,
+                StorageType::S3 => S3ImageStorage::class,
+                StorageType::Dropbox => DropboxImageStorage::class,
             }, static fn(): array => []];
         }
         yield 'Dropbox with the token in a file and none in the variable' => [
             StorageType::Dropbox,
-            DropboxStorageService::class,
+            DropboxImageStorage::class,
             static fn(TestFiles $files): array => ['DROPBOX_ACCESS_TOKEN' => '', 'DROPBOX_ACCESS_TOKEN_FILE' => $files->withContent("dropbox-secret\r\n", 'dropbox-token')],
         ];
     }
@@ -114,7 +114,7 @@ final class ContainerTest extends HttpKernelTestCase
     {
         $registry = $this->storageRegistry($settings($this->files));
 
-        $this->assertInstanceOf(LocalStorageService::class, $registry->get(StorageType::Local));
+        $this->assertInstanceOf(LocalImageStorage::class, $registry->get(StorageType::Local));
         $this->expectException($failure);
         $registry->get($type);
     }
@@ -125,7 +125,7 @@ final class ContainerTest extends HttpKernelTestCase
         chmod($secretFile, 0o000);
 
         $registry = $this->storageRegistry(['AWS_SECRET_ACCESS_KEY_FILE' => $secretFile]);
-        $this->assertInstanceOf(LocalStorageService::class, $registry->get(StorageType::Local));
+        $this->assertInstanceOf(LocalImageStorage::class, $registry->get(StorageType::Local));
 
         $this->expectException(RuntimeException::class);
         AsUnprivilegedUser::run(fn() => $registry->get(StorageType::S3));
@@ -219,7 +219,7 @@ final class ContainerTest extends HttpKernelTestCase
     #[DataProvider('publicUrls')]
     public function testThePublicUrlOfAStoredFile(StorageType $type, array $settings, string $expected): void
     {
-        $this->assertSame($expected, $this->storageRegistry($settings)->get($type)->getPublicUrl('thumb_v1.jpg'));
+        $this->assertSame($expected, $this->storageRegistry($settings)->get($type)->publicUrlFor('thumb_v1.jpg'));
     }
 
     /**

@@ -13,7 +13,7 @@ final class ValidationFailed extends DomainException
      */
     public function __construct(public readonly array $errors)
     {
-        parent::__construct('The resize request is invalid.');
+        parent::__construct('The request is invalid.');
     }
 
     /**
