@@ -20,6 +20,7 @@ use Symfony\Component\Console\Tester\CommandTester;
 use Tests\Support\CliResizeData;
 use Tests\Support\CliResizeHelpers;
 use Tests\Support\TestFiles;
+use Tests\Support\UndecodableImageData;
 use Tests\Support\UsesTemporaryDirectories;
 use Throwable;
 
@@ -89,6 +90,18 @@ final class ResizeCommandTest extends KernelTestCase
             'fake.jpg',
             '<?php echo 1;',
         ];
+    }
+
+    #[DataProviderExternal(UndecodableImageData::class, 'images')]
+    public function testAnImageThatDoesNotDecodeIsInvalidInput(string $name, string $content): void
+    {
+        $this->files->withContent($content, self::inputPath($name));
+
+        [$exitCode, , $errors] = $this->runResize(['--file' => $name, '--mw' => '60', '--mh' => '40']);
+
+        $this->assertSame(ResizeCommand::EXIT_INVALID, $exitCode);
+        $this->assertStringStartsWith('--file:', $errors);
+        $this->assertSame([], self::storedFiles($this->storage));
     }
 
     /**

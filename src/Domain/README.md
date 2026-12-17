@@ -24,7 +24,7 @@ The core vocabulary of the application: enums, value objects and the interfaces 
 
 | Interface | Methods |
 |---|---|
-| `ImageInspector` | `sizeInBytes()`, `inspect()` (null when not an image) |
+| `ImageInspector` | `sizeInBytes()`, `inspect()` (null when not an image), `decodes()` (whether the whole image decodes; asked last, of an image within the limits) |
 | `ImageLibrary` | `names()`, `path()` (null also for a name that is not a plain image of the directory), `addWithinLimit()` |
 | `ImageProcessor` | `cover()`: scale to cover the frame, crop the overflow evenly; `reencode()` into a clean temporary file |
 | `StorageCleanup` | `removePartials()`: removes the partial files a killed process left; `clean()`: back to the initial state, returns a `CleanupResult`. Local disk only, never S3 or Dropbox |

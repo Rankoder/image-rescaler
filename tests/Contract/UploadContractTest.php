@@ -7,6 +7,7 @@ namespace Tests\Contract;
 use Closure;
 use App\Domain\Interfaces\StorageRegistry;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\DataProviderExternal;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -16,6 +17,7 @@ use Tests\Support\HttpKernelTestCase;
 use Tests\Support\SpyLogger;
 use Tests\Support\TestFiles;
 use Tests\Support\ThrowingStorageRegistry;
+use Tests\Support\UndecodableImageData;
 
 /**
  * One case per rule of openapi.yaml; every response is also checked against the contract.
@@ -232,6 +234,14 @@ final class UploadContractTest extends HttpKernelTestCase
 
         $this->assertErrorEnvelope($status, $errors, $response);
         $this->assertSame([], $this->storedFiles());
+    }
+
+    #[DataProviderExternal(UndecodableImageData::class, 'images')]
+    public function testAnImageThatDoesNotDecodeIsAnUnsupportedType(string $name, string $content): void
+    {
+        $response = $this->send($this->validRequest([], $this->files->withContent($content, $name), $name, UPLOAD_ERR_OK));
+
+        $this->assertErrorEnvelope(422, [['file', 'unsupported_type']], $response);
     }
 
     /**

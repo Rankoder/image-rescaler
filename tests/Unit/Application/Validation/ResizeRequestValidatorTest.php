@@ -79,6 +79,17 @@ final class ResizeRequestValidatorTest extends TestCase
         );
     }
 
+    public function testAnImageThatDoesNotDecodeIsAnUnsupportedType(): void
+    {
+        $validator = new ResizeRequestValidator(
+            new ImageFileRules(new FakeImageInspector(1000, new ImageInfo('image/webp', 300, 200), decodes: false)),
+            new NameRule(),
+            new InMemoryImageLibrary([]),
+        );
+
+        $this->assertFails([[Field::File, ErrorCode::UnsupportedType]], $validator, new ResizeInput(SourceFile::at('/tmp/upload', 'photo.webp'), '60', '40'));
+    }
+
     public function testTheSourceIsNotComparedWithAnInvalidFrame(): void
     {
         $this->assertFails(

@@ -31,7 +31,7 @@ Configuration and secrets come from `RuntimeEnvironment` via Symfony `%env(...)%
 | `Adapters/Filesystem/` | `InputDirectory` | `ImageLibrary` adapter; accepts only plain image names (`NameRule::isInputImage()`) inside the input directory and removes the temporary file in `addWithinLimit()` |
 | | `LocalStorageCleanup` | `StorageCleanup` adapter: partial files, and the reset of the storage and input directories with the samples from `resources/images/`; never follows a symlink |
 | | `LocalStoredFileReader` | `StoredFileReader` adapter: an image file directly in the storage directory, by its real path (a symlink pointing elsewhere is not one); a file that exists but cannot be read is an exception |
-| `Adapters/Image/` | `LocalImageInspector` | `ImageInspector` adapter: size, MIME type and dimensions from content (after EXIF orientation for JPEG) |
+| `Adapters/Image/` | `LocalImageInspector` | `ImageInspector` adapter: size, MIME type and dimensions from content (after EXIF orientation for JPEG); `decodes()` decodes the image with GD |
 | | `InterventionImageProcessor` | `ImageProcessor` adapter (Intervention Image, GD driver); writes results to random temporary files, `reencode()` drops embedded metadata |
 | `Adapters/Storage/` | `AbstractStorageService` | `StorageServiceInterface` base: stores under the first free `_v<n>` name |
 | | `LazyStorageRegistry` | `StorageRegistry` adapter backed by a Symfony `ServiceLocator`; builds a storage only when asked, so missing or invalid S3/Dropbox settings fail only that storage |
@@ -58,6 +58,6 @@ The HTTP contract (paths, fields, limits, error codes) is `openapi.yaml`.
 | Integration | `tests/Integration`: parallel uploads, the image limit under a race (`InputDirectory`), the largest images in their own processes, the three commands through the kernel and `bin/console` as a process | `docker compose exec web composer test:integration` |
 | Contract | `tests/Contract`: responses of `/health`, `/upload`, `/images`, `/files` against `openapi.yaml` | `docker compose exec web composer test:contract` |
 
-- Helpers: `tests/Support`, shared by the suites (`TestFiles`, `UsesTemporaryDirectories` for kernel tests that need their own storage, `HttpKernelTestCase`, the base of the HTTP tests, which gives each a storage and an input directory of its own, `StorageLayout` for the layout of those directories, and `AsUnprivilegedUser`, which runs an action as www-data when the tests run as root).
+- Helpers: `tests/Support`, shared by the suites (`TestFiles`, `UndecodableImageData` with images whose header reads but whose content does not decode, `UsesTemporaryDirectories` for kernel tests that need their own storage, `HttpKernelTestCase`, the base of the HTTP tests, which gives each a storage and an input directory of its own, `StorageLayout` for the layout of those directories, and `AsUnprivilegedUser`, which runs an action as www-data when the tests run as root).
 - S3 and Dropbox have no integration tests, since they need real accounts.
 - Before a PR: `docker compose exec web composer check`.

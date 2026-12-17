@@ -120,7 +120,7 @@ Tells whether the application is up; meant for container health checks and monit
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `file` | `file` or `image` | JPEG, PNG or WebP, at most 5 MB and 5000 × 5000 px (for JPEG, after EXIF orientation); the type is read from the content and the extension must match it |
+| `file` | `file` or `image` | JPEG, PNG or WebP, at most 5 MB and 5000 × 5000 px (for JPEG, after EXIF orientation); the type is read from the content and the extension must match it; a file that does not decode (an animated WebP, a truncated JPEG) is `unsupported_type` |
 | `image` | `file` or `image` | name of an image in the input directory (see `GET /images`) instead of sending a file; the same rules apply |
 | `max_width` | yes | width of the frame, 40–5000 px |
 | `max_height` | yes | height of the frame, 40–5000 px |

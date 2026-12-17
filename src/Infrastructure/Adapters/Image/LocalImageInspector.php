@@ -43,6 +43,14 @@ final readonly class LocalImageInspector implements ImageInspector
         return new ImageInfo($mimeType, $width, $height);
     }
 
+    // A valid header does not make a decodable image: an animated WebP or a truncated JPEG fails only here
+    public function decodes(string $path): bool
+    {
+        $content = @file_get_contents($path);
+
+        return is_string($content) && @imagecreatefromstring($content) !== false;
+    }
+
     // Intervention Image auto-orients only JPEGs; PNG and WebP keep their stored pixel dimensions
     private function isRotatedQuarterTurn(string $path): bool
     {

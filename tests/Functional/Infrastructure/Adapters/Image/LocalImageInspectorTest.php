@@ -8,10 +8,12 @@ use App\Domain\ValueObjects\ImageInfo;
 use App\Infrastructure\Adapters\Image\LocalImageInspector;
 use Closure;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\DataProviderExternal;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Tests\Support\AsUnprivilegedUser;
 use Tests\Support\TestFiles;
+use Tests\Support\UndecodableImageData;
 
 final class LocalImageInspectorTest extends TestCase
 {
@@ -65,6 +67,20 @@ final class LocalImageInspectorTest extends TestCase
         $this->assertNull($this->inspector->inspect($this->files->withContent('<?php echo 1;', 'shell.jpg')));
         $this->assertNull($this->inspector->inspect($this->files->withContent('', 'empty.jpg')));
         $this->assertNull($this->inspector->inspect($this->files->directory()));
+    }
+
+    public function testAValidImageDecodes(): void
+    {
+        $this->assertTrue($this->inspector->decodes($this->files->webp(30, 20)));
+    }
+
+    #[DataProviderExternal(UndecodableImageData::class, 'images')]
+    public function testAnImageGdCannotDecodeIsNotDecodable(string $name, string $content): void
+    {
+        $path = $this->files->withContent($content, $name);
+
+        $this->assertNotNull($this->inspector->inspect($path));
+        $this->assertFalse($this->inspector->decodes($path));
     }
 
     public function testAMissingFileCannotBeMeasured(): void
