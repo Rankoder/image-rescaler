@@ -29,84 +29,74 @@ final class ResizeRequestValidatorTest extends TestCase
     private const array LIBRARY = ['portrait.png' => '/data/input/portrait.png', 'tiny.png' => '/data/input/tiny.png'];
 
     /**
-     * @return iterable<string, array{FakeImageInspector, ResizeInput, ResizeRequest}>
+     * @return iterable<string, array{ResizeInput, FakeImageInspector, ResizeRequest}>
      */
     public static function validInputs(): iterable
     {
         yield 'every field given' => [
-            self::inspector('image/png'),
-            new ResizeInput(self::upload('photo.png'), '60', '40', 's3', 'thumbnail'),
+            self::input(service: 's3', output: 'thumbnail'),
+            self::inspector(),
             new ResizeRequest('/tmp/upload', 'photo.png', ImageFormat::Png, 60, 40, StorageType::S3, 'thumbnail'),
         ];
         yield 'empty service and output name are optional' => [
+            self::input('photo.jpeg', service: '', output: ''),
             self::inspector('image/jpeg'),
-            new ResizeInput(self::upload('photo.jpeg'), '60', '40', '', ''),
             new ResizeRequest('/tmp/upload', 'photo.jpeg', ImageFormat::Jpeg, 60, 40, StorageType::Local, null),
         ];
         yield 'the limits themselves' => [
-            new FakeImageInspector(5 * 1024 * 1024, new ImageInfo('image/webp', 5000, 5000)),
-            new ResizeInput(self::upload('photo.webp'), '5000', '40', null, str_repeat('a', 100)),
+            self::input('photo.webp', '5000', output: str_repeat('a', 100)),
+            self::inspector('image/webp', 5000, 5000, 5 * 1024 * 1024),
             new ResizeRequest('/tmp/upload', 'photo.webp', ImageFormat::Webp, 5000, 40, StorageType::Local, str_repeat('a', 100)),
         ];
         yield 'image from the input directory' => [
-            self::inspector('image/png'),
-            new ResizeInput(null, '60', '40', image: 'portrait.png'),
+            self::input(null, image: 'portrait.png'),
+            self::inspector(),
             new ResizeRequest('/data/input/portrait.png', 'portrait.png', ImageFormat::Png, 60, 40, StorageType::Local, null),
         ];
     }
 
     #[DataProvider('validInputs')]
-    public function testAValidInputBecomesARequest(FakeImageInspector $inspector, ResizeInput $input, ResizeRequest $expected): void
+    public function testAValidInputBecomesARequest(ResizeInput $input, FakeImageInspector $inspector, ResizeRequest $expected): void
     {
         $this->assertEquals($expected, $this->validator($inspector)->validate($input));
     }
 
     /**
-     * @return iterable<string, array{FakeImageInspector, ResizeInput, list<array{Field, ErrorCode}>}>
+     * @return iterable<string, array{ResizeInput, FakeImageInspector, list<array{Field, ErrorCode}>}>
      */
     public static function invalidInputs(): iterable
     {
-        $file = static fn(string $name, string $width = '60', string $height = '40'): ResizeInput => new ResizeInput(self::upload($name), $width, $height);
-
-        yield 'empty file' => [new FakeImageInspector(0), $file('photo.jpg'), [[Field::File, ErrorCode::Empty]]];
-        yield 'one byte over 5 MB' => [new FakeImageInspector(5 * 1024 * 1024 + 1, new ImageInfo('image/jpeg', 300, 200)), $file('photo.jpg'), [[Field::File, ErrorCode::TooLarge]]];
-        yield 'refused by PHP as too large' => [self::inspector('image/jpeg'), new ResizeInput(SourceFile::tooLarge('photo.jpg'), '60', '40'), [[Field::File, ErrorCode::TooLarge]]];
-        yield 'not an image' => [new FakeImageInspector(), $file('photo.jpg'), [[Field::File, ErrorCode::UnsupportedType]]];
-        yield 'GIF' => [self::inspector('image/gif'), $file('photo.gif'), [[Field::File, ErrorCode::UnsupportedType]]];
-        yield 'extension of another format' => [self::inspector('image/png'), $file('photo.jpg'), [[Field::File, ErrorCode::ExtensionMismatch]]];
-        yield 'over 5000 px high' => [self::inspector('image/png', 300, 5001), $file('photo.png'), [[Field::File, ErrorCode::DimensionsTooLarge]]];
-        yield 'narrower than the frame' => [self::inspector('image/png', 59), $file('photo.png'), [[Field::File, ErrorCode::SmallerThanFrame]]];
-        yield 'lower than the frame' => [self::inspector('image/png', 300, 39), $file('photo.png'), [[Field::File, ErrorCode::SmallerThanFrame]]];
-        yield 'does not decode' => [new FakeImageInspector(1000, new ImageInfo('image/webp', 300, 200), decodes: false), $file('photo.webp'), [[Field::File, ErrorCode::UnsupportedType]]];
-        yield 'not compared with an invalid frame' => [self::inspector('image/png', 50, 50), $file('photo.png', '6000'), [[Field::MaxWidth, ErrorCode::OutOfRange]]];
-        yield 'negative width' => [self::inspector('image/png'), $file('photo.png', '-1'), [[Field::MaxWidth, ErrorCode::OutOfRange]]];
-        yield 'negative height' => [self::inspector('image/png'), $file('photo.png', '60', '-1'), [[Field::MaxHeight, ErrorCode::OutOfRange]]];
-        yield 'minus zero' => [self::inspector('image/png'), $file('photo.png', '-0'), [[Field::MaxWidth, ErrorCode::OutOfRange]]];
-        yield 'huge negative number' => [self::inspector('image/png'), $file('photo.png', '60', '-99999999999999999999999'), [[Field::MaxHeight, ErrorCode::OutOfRange]]];
-        yield 'huge number does not overflow' => [self::inspector('image/png'), $file('photo.png', '60', '99999999999999999999999'), [[Field::MaxHeight, ErrorCode::OutOfRange]]];
+        yield 'empty file' => [self::input(), self::inspector(bytes: 0), [[Field::File, ErrorCode::Empty]]];
+        yield 'one byte over 5 MB' => [self::input(), self::inspector(bytes: 5 * 1024 * 1024 + 1), [[Field::File, ErrorCode::TooLarge]]];
+        yield 'refused by PHP as too large' => [self::input(refusedByPhp: true), self::inspector(), [[Field::File, ErrorCode::TooLarge]]];
+        yield 'not an image' => [self::input(), self::inspector(null), [[Field::File, ErrorCode::UnsupportedType]]];
+        yield 'GIF' => [self::input('photo.gif'), self::inspector('image/gif'), [[Field::File, ErrorCode::UnsupportedType]]];
+        yield 'extension of another format' => [self::input('photo.jpg'), self::inspector(), [[Field::File, ErrorCode::ExtensionMismatch]]];
+        yield 'over 5000 px high' => [self::input(), self::inspector(height: 5001), [[Field::File, ErrorCode::DimensionsTooLarge]]];
+        yield 'narrower than the frame' => [self::input(), self::inspector(width: 59), [[Field::File, ErrorCode::SmallerThanFrame]]];
+        yield 'lower than the frame' => [self::input(), self::inspector(height: 39), [[Field::File, ErrorCode::SmallerThanFrame]]];
+        yield 'does not decode' => [self::input(), self::inspector(decodes: false), [[Field::File, ErrorCode::UnsupportedType]]];
+        yield 'not compared with an invalid frame' => [self::input(width: '6000'), self::inspector(width: 50, height: 50), [[Field::MaxWidth, ErrorCode::OutOfRange]]];
+        yield 'negative width' => [self::input(width: '-1'), self::inspector(), [[Field::MaxWidth, ErrorCode::OutOfRange]]];
+        yield 'negative height' => [self::input(height: '-1'), self::inspector(), [[Field::MaxHeight, ErrorCode::OutOfRange]]];
+        yield 'minus zero' => [self::input(width: '-0'), self::inspector(), [[Field::MaxWidth, ErrorCode::OutOfRange]]];
+        yield 'huge negative number' => [self::input(height: '-99999999999999999999999'), self::inspector(), [[Field::MaxHeight, ErrorCode::OutOfRange]]];
+        yield 'huge number does not overflow' => [self::input(height: '99999999999999999999999'), self::inspector(), [[Field::MaxHeight, ErrorCode::OutOfRange]]];
         yield 'trailing newline' => [
-            self::inspector('image/png'),
-            new ResizeInput(self::upload('photo.png'), "60\n", '40', null, "thumbnail\n"),
+            self::input(width: "60\n", output: "thumbnail\n"),
+            self::inspector(),
             [[Field::MaxWidth, ErrorCode::NotInteger], [Field::OutputFilename, ErrorCode::InvalidCharacters]],
         ];
-        yield 'image missing from the input directory' => [
-            self::inspector('image/png'),
-            new ResizeInput(null, '60', '40', image: 'missing.png'),
-            [[Field::Image, ErrorCode::NotFound]],
-        ];
+        yield 'image missing from the input directory' => [self::input(null, image: 'missing.png'), self::inspector(), [[Field::Image, ErrorCode::NotFound]]];
         yield 'file and image together, alongside other errors' => [
-            self::inspector('image/png'),
-            new ResizeInput(self::upload('photo.png'), '39', '40', image: 'portrait.png'),
+            self::input(width: '39', image: 'portrait.png'),
+            self::inspector(),
             [[Field::Image, ErrorCode::ConflictsWithFile], [Field::MaxWidth, ErrorCode::OutOfRange]],
         ];
-        yield 'file rules reported for the image field' => [
-            self::inspector('image/png', 30, 20),
-            new ResizeInput(null, '60', '40', image: 'tiny.png'),
-            [[Field::Image, ErrorCode::SmallerThanFrame]],
-        ];
+        yield 'file rules reported for the image field' => [self::input(null, image: 'tiny.png'), self::inspector(width: 30, height: 20), [[Field::Image, ErrorCode::SmallerThanFrame]]];
         yield 'every invalid field, in the order of the fields' => [
-            new FakeImageInspector(),
-            new ResizeInput(null, null, '4.5', 'S3', str_repeat('a', 101)),
+            self::input(null, null, '4.5', 'S3', str_repeat('a', 101)),
+            self::inspector(null),
             [
                 [Field::File, ErrorCode::Required],
                 [Field::MaxWidth, ErrorCode::Required],
@@ -121,19 +111,30 @@ final class ResizeRequestValidatorTest extends TestCase
      * @param list<array{Field, ErrorCode}> $expected
      */
     #[DataProvider('invalidInputs')]
-    public function testAnInvalidInputFailsWithEveryError(FakeImageInspector $inspector, ResizeInput $input, array $expected): void
+    public function testAnInvalidInputFailsWithEveryError(ResizeInput $input, FakeImageInspector $inspector, array $expected): void
     {
         $this->assertValidationFails($expected, fn() => $this->validator($inspector)->validate($input));
     }
 
-    private static function inspector(string $mimeType, int $width = 300, int $height = 200): FakeImageInspector
-    {
-        return new FakeImageInspector(1000, new ImageInfo($mimeType, $width, $height));
+    // A valid input but for what the row names: an uploaded photo.png and the 60 × 40 frame
+    private static function input(
+        ?string $file = 'photo.png',
+        ?string $width = '60',
+        ?string $height = '40',
+        ?string $service = null,
+        ?string $output = null,
+        ?string $image = null,
+        bool $refusedByPhp = false,
+    ): ResizeInput {
+        $source = $refusedByPhp ? SourceFile::tooLarge((string) $file) : ($file === null ? null : SourceFile::at('/tmp/upload', $file));
+
+        return new ResizeInput($source, $width, $height, $service, $output, $image);
     }
 
-    private static function upload(string $name): SourceFile
+    // A 300 × 200 PNG of 1000 bytes that decodes, but for what the row names; a null type is a file that is no image
+    private static function inspector(?string $mimeType = 'image/png', int $width = 300, int $height = 200, int $bytes = 1000, bool $decodes = true): FakeImageInspector
     {
-        return SourceFile::at('/tmp/upload', $name);
+        return new FakeImageInspector($bytes, $mimeType === null ? null : new ImageInfo($mimeType, $width, $height), $decodes);
     }
 
     private function validator(FakeImageInspector $inspector): ResizeRequestValidator

@@ -114,17 +114,6 @@ final class DropboxImageStorageTest extends AppTestCase
         }
     }
 
-    public function testTheTokenGoesOnlyIntoTheAuthorizationHeader(): void
-    {
-        $http = new MockHttpClient(function (string $method, string $url, array $options): MockResponse {
-            $this->assertSame('Bearer secret-token', self::header($options, 'Authorization'));
-
-            return self::answer(['url' => 'https://www.dropbox.com/s/abc/thumb_v1.jpg?dl=0']);
-        });
-
-        (new DropboxImageStorage($http, 'secret-token', self::FOLDER))->publicUrlFor('thumb_v1.jpg');
-    }
-
     /**
      * @param array<mixed> $options the request options MockHttpClient passes on
      */
@@ -165,13 +154,14 @@ final class DropboxImageStorageTest extends AppTestCase
     }
 
     /**
-     * Dropbox answering each endpoint, to the parameters of the stored file only.
+     * Dropbox answering each endpoint, to the token and the parameters of the stored file only.
      *
      * @param array<string, MockResponse> $answers
      */
     private function answering(array $answers): MockHttpClient
     {
         return new MockHttpClient(function (string $method, string $url, array $options) use ($answers): MockResponse {
+            $this->assertSame('Bearer test-token', self::header($options, 'Authorization'));
             $this->assertSame(self::PARAMS[$url], json_decode(self::body($options), true));
 
             return $answers[$url];

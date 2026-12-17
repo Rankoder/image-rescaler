@@ -11,6 +11,7 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\AppTestCase;
+use Tests\Support\HttpTestHelpers;
 use Tests\Support\SharedData;
 use Tests\Support\TestFiles;
 
@@ -20,78 +21,60 @@ use Tests\Support\TestFiles;
  */
 final class UploadContractTest extends AppTestCase
 {
-    use MatchesContract;
-
-    private const string BASE_URL = 'http://localhost:8080';
+    use HttpTestHelpers;
 
     /**
      * @return iterable<string, array<string, mixed>>
      */
-    public static function croppedImages(): iterable
+    public static function acceptedRequests(): iterable
     {
-        yield 'the valid request is cropped to the frame' => ['size' => [60, 40]];
-        yield 'the largest frame side' => ['size' => [5000, 40], 'fields' => ['max_width' => '5000'], 'content' => TestFiles::image('jpeg', 5000, 40)];
+        yield 'the valid request is cropped to the frame' => [];
+        yield 'the largest frame side' => ['fields' => ['max_width' => '5000'], 'content' => TestFiles::image('jpeg', 5000, 40), 'size' => [5000, 40]];
         yield 'JPEG orientation is applied before the frame' => [
-            'size' => [200, 300],
             'fields' => ['max_width' => '200', 'max_height' => '300'],
             'content' => TestFiles::rotatedJpeg(300, 200, 6),
+            'size' => [200, 300],
         ];
-        yield 'an uppercase extension is accepted' => ['size' => [60, 40], 'clientFilename' => 'PHOTO.JPG'];
+        yield 'an uppercase extension is accepted' => ['clientFilename' => 'PHOTO.JPG'];
+        yield 'an empty image field is ignored' => ['fields' => ['image' => '']];
+        yield 'another host and port' => ['uri' => 'http://images.test:8081/upload'];
+        yield 'a forwarded host does not change the url' => ['uri' => 'http://images.test:8081/upload', 'headers' => ['X-Forwarded-Host' => 'evil.test']];
+        yield 'a client filename with a path only shapes a safe name in storage' => [
+            'fields' => ['output_filename' => ''],
+            'clientFilename' => '../public/shell.jpg',
+            'path' => '/^resized_shell_\w+_v1\.jpg$/',
+        ];
     }
 
     /**
-     * @param array{int, int} $size
      * @param array<string, string> $fields
-     */
-    #[DataProvider('croppedImages')]
-    public function testCropsTheImage(array $size, array $fields = [], ?string $content = null, string $clientFilename = 'photo.jpg'): void
-    {
-        $response = $this->send($this->validRequest($fields, $content, $clientFilename));
-
-        $stored = getimagesize($this->storage . '/thumbnail_v1.jpg');
-        $this->assertSame(200, $response->getStatusCode());
-        $this->assertSame('thumbnail_v1.jpg', $this->json($response)['path']);
-        $this->assertNotFalse($stored);
-        $this->assertSame([$size[0], $size[1], IMAGETYPE_JPEG], [$stored[0], $stored[1], $stored[2]]);
-    }
-
-    /**
-     * @return iterable<string, array{string, array<string, string>, string}>
-     */
-    public static function requestAddresses(): iterable
-    {
-        yield 'the default address' => [self::BASE_URL . '/upload', [], self::BASE_URL];
-        yield 'another host and port' => ['http://images.test:8081/upload', [], 'http://images.test:8081'];
-        yield 'a forwarded host does not change the url' => ['http://images.test:8081/upload', ['X-Forwarded-Host' => 'evil.test'], 'http://images.test:8081'];
-    }
-
-    /**
      * @param array<string, string> $headers
+     * @param array{int, int} $size
      */
-    #[DataProvider('requestAddresses')]
-    public function testTheUrlFollowsTheAddressOfTheRequest(string $uri, array $headers, string $origin): void
-    {
-        $request = $this->validRequest(uri: $uri);
+    #[DataProvider('acceptedRequests')]
+    public function testStoresTheImageCroppedToTheFrameAndAnswersWithItsUrl(
+        array $fields = [],
+        ?string $content = null,
+        string $clientFilename = 'photo.jpg',
+        string $uri = 'http://localhost:8080/upload',
+        array $headers = [],
+        array $size = [60, 40],
+        string $path = '/^thumbnail_v1\.jpg$/',
+    ): void {
+        $publicBefore = scandir(__DIR__ . '/../../public/');
+        $request = $this->validRequest($fields, $content, $clientFilename, uri: $uri);
         $request->headers->add($headers);
 
         $response = $this->send($request);
 
+        $stored = $this->json($response)['path'] ?? null;
         $this->assertSame(200, $response->getStatusCode());
-        $this->assertStringContainsString('"url":"' . $origin . '/files/thumbnail_v1.jpg"', $this->body($response));
+        $this->assertIsString($stored);
+        $this->assertMatchesRegularExpression($path, $stored);
+        $this->assertSame(str_replace('/upload', '/files/', $uri) . $stored, $this->json($response)['url'] ?? null);
         $this->assertStringNotContainsString('\/', $this->body($response));
-    }
-
-    public function testAClientFilenameWithAPathOnlyShapesASafeNameInStorage(): void
-    {
-        $publicBefore = scandir(__DIR__ . '/../../public/');
-
-        $response = $this->send($this->validRequest(['output_filename' => ''], clientFilename: '../public/shell.jpg'));
-
-        $path = $this->json($response)['path'] ?? null;
-        $this->assertSame(200, $response->getStatusCode());
-        $this->assertIsString($path);
-        $this->assertMatchesRegularExpression('/^resized_shell_\w+_v1\.jpg$/', $path);
-        $this->assertSame([$path], $this->storedFiles());
+        $this->assertSame([$stored], $this->storedFiles());
+        $this->assertSame([$size[0], $size[1], IMAGETYPE_JPEG], array_slice(getimagesize($this->storage . '/' . $stored) ?: [], 0, 3));
         $this->assertSame($publicBefore, scandir(__DIR__ . '/../../public/'));
     }
 
@@ -107,6 +90,7 @@ final class UploadContractTest extends AppTestCase
             'fields' => ['max_width' => '39', 'service' => ['s3']],
             'errors' => [['max_width', 'out_of_range'], ['service', 'unsupported']],
         ];
+        yield 'an image name conflicts with the file' => ['fields' => ['image' => 'landscape.jpg'], 'errors' => [['image', 'conflicts_with_file']]];
         yield 'image sent as an array with a file conflicts with the file' => ['fields' => ['image' => ['landscape.jpg']], 'errors' => [['image', 'conflicts_with_file']]];
         yield 'errors of different fields come together' => [
             'content' => TestFiles::image('gif'),
@@ -151,7 +135,8 @@ final class UploadContractTest extends AppTestCase
 
     /**
      * What is left of a request that PHP cut short or that never had a file part: the upload errors of the file
-     * parts, the fields, and the headers of the request.
+     * parts, the fields, and the headers of the request. The input directory holds landscape.jpg (300 × 200) and
+     * linked.jpg, a symlink to a file outside it.
      *
      * @return iterable<string, array<string, mixed>>
      */
@@ -172,10 +157,16 @@ final class UploadContractTest extends AppTestCase
             'errors' => [['file', 'too_large']],
             'headers' => ['Content-Length' => (string) (ini_parse_quantity((string) ini_get('post_max_size')) + 1)],
         ];
+        $frame = ['max_width' => '60', 'max_height' => '40'];
         yield 'an image sent as an array without a file is not found' => [
             'errors' => [['image', 'not_found']],
-            'fields' => ['max_width' => '60', 'max_height' => '40', 'service' => 'local', 'output_filename' => 'thumbnail', 'image' => ['landscape.jpg']],
+            'fields' => $frame + ['service' => 'local', 'output_filename' => 'thumbnail', 'image' => ['landscape.jpg']],
         ];
+        yield 'image field: missing' => ['errors' => [['image', 'not_found']], 'fields' => $frame + ['image' => 'missing.jpg']];
+        yield 'image field: outside the directory' => ['errors' => [['image', 'not_found']], 'fields' => $frame + ['image' => '../../README.md']];
+        yield 'image field: absolute path' => ['errors' => [['image', 'not_found']], 'fields' => $frame + ['image' => '/etc/passwd']];
+        yield 'image field: symlink pointing outside the directory' => ['errors' => [['image', 'not_found']], 'fields' => $frame + ['image' => 'linked.jpg']];
+        yield 'image field: smaller than the frame' => ['errors' => [['image', 'smaller_than_frame']], 'fields' => ['max_width' => '400'] + $frame + ['image' => 'landscape.jpg']];
     }
 
     /**
@@ -192,12 +183,17 @@ final class UploadContractTest extends AppTestCase
         array $fields = [],
         array $headers = [],
     ): void {
+        $this->files->add('storage/input/landscape.jpg', TestFiles::image('jpeg', 300, 200));
+        symlink($this->files->add('secret.jpg', 'secret'), $this->input . '/linked.jpg');
         $files = array_map(fn(int $error): UploadedFile => $this->uploadedFile('', 'photo.jpg', $error), $uploadErrors);
         $request = $this->multipartRequest('/upload', $files, $fields);
         $request->headers->add($headers);
 
-        $this->assertErrorEnvelope($status, $errors, $this->send($request));
+        $response = $this->send($request);
+
+        $this->assertErrorEnvelope($status, $errors, $response);
         $this->assertSame([], $this->storedFiles());
+        $this->assertStringNotContainsString($this->files->directory(), $this->body($response));
     }
 
     public function testAStorageFailureReturnsTheErrorEnvelope(): void
@@ -218,7 +214,7 @@ final class UploadContractTest extends AppTestCase
         ?string $content = null,
         string $clientFilename = 'photo.jpg',
         int $uploadError = UPLOAD_ERR_OK,
-        string $uri = self::BASE_URL . '/upload',
+        string $uri = 'http://localhost:8080/upload',
     ): Request {
         return $this->multipartRequest(
             $uri,

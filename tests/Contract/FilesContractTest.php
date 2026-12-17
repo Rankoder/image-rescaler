@@ -6,11 +6,12 @@ namespace Tests\Contract;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\AppTestCase;
+use Tests\Support\HttpTestHelpers;
 use Tests\Support\TestFiles;
 
 final class FilesContractTest extends AppTestCase
 {
-    use MatchesContract;
+    use HttpTestHelpers;
 
     /**
      * @return iterable<string, array{'jpeg'|'png'|'webp', string, string}>

@@ -4,16 +4,22 @@ declare(strict_types=1);
 
 namespace Tests\Support;
 
+use League\OpenAPIValidation\PSR7\OperationAddress;
+use League\OpenAPIValidation\PSR7\ResponseValidator;
+use League\OpenAPIValidation\PSR7\ValidatorBuilder;
+use Nyholm\Psr7\Factory\Psr17Factory;
+use Psr\Http\Message\ResponseInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Requests to the kernel of an AppTestCase and what its answers send.
+ * Requests to the kernel of an AppTestCase, what its answers send, and whether they match openapi.yaml.
  */
 trait HttpTestHelpers
 {
+    private static ?ResponseValidator $contract = null;
     private SpyLogger $logger;
 
     /**
@@ -99,5 +105,37 @@ trait HttpTestHelpers
             $payload['errors'],
         ));
         $this->assertSame($status < 500 ? [] : ['error'], array_column($this->logger->records, 0));
+    }
+
+    private function assertMatchesContract(string $method, string $path, Response $response): void
+    {
+        self::$contract ??= (new ValidatorBuilder())->fromYamlFile(__DIR__ . '/../../openapi.yaml')->getResponseValidator();
+        self::$contract->validate(new OperationAddress($path, $method), $this->toPsr($response));
+        $this->addToAssertionCount(1);
+    }
+
+    /**
+     * @param list<array{?string, string}> $expected field and code of every error
+     */
+    private function assertErrors(int $status, array $expected, string $method, string $path, Response $response): void
+    {
+        $this->assertMatchesContract($method, $path, $response);
+        $this->assertErrorEnvelope($status, $expected, $response);
+    }
+
+    // The OpenAPI validator reads PSR-7 messages, so the answer is copied into one
+    private function toPsr(Response $response): ResponseInterface
+    {
+        $factory = new Psr17Factory();
+        $psr = $factory->createResponse($response->getStatusCode());
+        /** @var array<string, list<string|null>> $headers */
+        $headers = $response->headers->allPreserveCase();
+        foreach ($headers as $name => $values) {
+            foreach ($values as $value) {
+                $psr = $psr->withAddedHeader($name, $value ?? '');
+            }
+        }
+
+        return $psr->withBody($factory->createStream($this->body($response)));
     }
 }

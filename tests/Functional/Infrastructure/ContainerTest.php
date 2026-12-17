@@ -24,15 +24,6 @@ use Throwable;
  */
 final class ContainerTest extends AppTestCase
 {
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        foreach (['AWS_ACCESS_KEY_ID_FILE', 'AWS_SECRET_ACCESS_KEY_FILE', 'DROPBOX_ACCESS_TOKEN_FILE'] as $variable) {
-            unset($_ENV[$variable], $_SERVER[$variable]);
-        }
-    }
-
     /**
      * @return iterable<string, array{StorageType, class-string, 2?: array<string, string>, 3?: array<string, string>}>
      */

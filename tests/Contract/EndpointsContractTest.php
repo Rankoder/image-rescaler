@@ -6,10 +6,11 @@ namespace Tests\Contract;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\AppTestCase;
+use Tests\Support\HttpTestHelpers;
 
 final class EndpointsContractTest extends AppTestCase
 {
-    use MatchesContract;
+    use HttpTestHelpers;
 
     /**
      * @return iterable<string, array{string, string, string, int, array<string, string>}>

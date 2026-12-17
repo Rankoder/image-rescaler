@@ -6,9 +6,9 @@ namespace Tests\Contract;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\DataProviderExternal;
-use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\AppTestCase;
+use Tests\Support\HttpTestHelpers;
 use Tests\Support\SharedData;
 use Tests\Support\TestFiles;
 
@@ -17,7 +17,7 @@ use Tests\Support\TestFiles;
  */
 final class ImagesContractTest extends AppTestCase
 {
-    use MatchesContract;
+    use HttpTestHelpers;
 
     protected function setUp(): void
     {
@@ -137,7 +137,7 @@ final class ImagesContractTest extends AppTestCase
 
     public function testUploadCropsAnImageFromTheInputDirectory(): void
     {
-        $response = $this->upload(['image' => 'portrait.png', 'output_filename' => 'thumbnail']);
+        $response = $this->handle($this->multipartRequest('/upload', [], ['image' => 'portrait.png', 'max_width' => '60', 'max_height' => '40', 'output_filename' => 'thumbnail']));
 
         $size = getimagesize($this->storage . '/thumbnail_v1.png');
         $this->assertMatchesContract('post', '/upload', $response);
@@ -148,56 +148,6 @@ final class ImagesContractTest extends AppTestCase
     }
 
     /**
-     * @return iterable<string, array{array<string, string>, string}>
-     */
-    public static function rejectedImageUploads(): iterable
-    {
-        yield 'missing' => [['image' => 'missing.jpg'], 'not_found'];
-        yield 'outside the directory' => [['image' => '../../README.md'], 'not_found'];
-        yield 'absolute path' => [['image' => '/etc/passwd'], 'not_found'];
-        yield 'symlink pointing outside the directory' => [['image' => 'linked.jpg'], 'not_found'];
-        yield 'smaller than the frame' => [['image' => 'landscape.jpg', 'max_width' => '400'], 'smaller_than_frame'];
-    }
-
-    /**
-     * @param array<string, string> $fields
-     */
-    #[DataProvider('rejectedImageUploads')]
-    public function testUploadRejectsAnImageFromTheDirectory(array $fields, string $code): void
-    {
-        $target = $this->files->add('secret.jpg', 'secret');
-        symlink($target, $this->input . '/linked.jpg');
-
-        $response = $this->upload($fields);
-
-        $this->assertErrors(422, [['image', $code]], 'post', '/upload', $response);
-        $this->assertStringNotContainsString($target, $this->body($response));
-    }
-
-    /**
-     * @return iterable<string, array{string, int, list<string>}> the image field, the status and the error codes
-     */
-    public static function imageFieldsNextToAFile(): iterable
-    {
-        yield 'an empty image field is ignored' => ['', 200, []];
-        yield 'an image name conflicts with the file' => ['landscape.jpg', 422, ['conflicts_with_file']];
-    }
-
-    /**
-     * @param list<string> $codes
-     */
-    #[DataProvider('imageFieldsNextToAFile')]
-    public function testUploadTakesAFileOrAnImageButNotBoth(string $image, int $status, array $codes): void
-    {
-        $response = $this->upload(['image' => $image, 'output_filename' => 'thumbnail'], ['file' => $this->uploadedFile(TestFiles::image(), 'photo.jpg')]);
-
-        $errors = $this->json($response)['errors'] ?? [];
-        $this->assertMatchesContract('post', '/upload', $response);
-        $this->assertSame($status, $response->getStatusCode());
-        $this->assertSame($codes, array_column(is_array($errors) ? $errors : [], 'code'));
-    }
-
-    /**
      * @param array<string, string|list<string>> $fields
      */
     private function addImage(array $fields, ?string $content = null, string $clientFilename = 'photo.jpg', int $uploadError = UPLOAD_ERR_OK): Response
@@ -205,15 +155,6 @@ final class ImagesContractTest extends AppTestCase
         $file = $this->uploadedFile($content ?? TestFiles::image(), $clientFilename, $uploadError);
 
         return $this->handle($this->multipartRequest('/images', ['file' => $file], $fields));
-    }
-
-    /**
-     * @param array<string, string> $fields
-     * @param array<string, UploadedFile> $files
-     */
-    private function upload(array $fields, array $files = []): Response
-    {
-        return $this->handle($this->multipartRequest('/upload', $files, $fields + ['max_width' => '60', 'max_height' => '40']));
     }
 
     /**
