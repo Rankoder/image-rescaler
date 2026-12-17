@@ -213,7 +213,7 @@ docker compose exec web bin/console app:image:resize -f landscape.jpg --mw 200 -
 | `-s`, `--service` | `local` (default), `s3` or `dropbox` |
 | `-o`, `--output` | name of the stored file, as `output_filename` in the API |
 
-A negative number needs an equals sign (`--mw=-1`); a repeated option takes its last value. `bin/console list` and `bin/console app:image:resize --help` show the rest.
+A negative number needs an equals sign (`--mw=-1`); a repeated option takes its last value. A short option takes its value after a space (`-o thumbnail`) or a long option with `=` (`--output=thumbnail`); `-o=thumbnail` and `-o -thumb` are not accepted. `-h` is the console help, not the height: the old `-w 200 -h 150` prints the help and exits `0` without storing anything, so use `--mw` and `--mh`. `bin/console list` and `bin/console app:image:resize --help` show the rest.
 
 Exit codes: `0` when the image is stored; `1` when options are invalid: the validation reports one line per invalid option on stderr, followed by the usage line, and Symfony's own text reports an unknown option, an unexpected argument or a missing value; `2` when processing or storage fails: `Error: The image could not be processed or stored.` on stderr, while the exception details go to `var/log/cli.log`, not to stderr.
 

@@ -18,6 +18,10 @@ use Symfony\Component\Console\Output\ConsoleOutputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
+/**
+ * The command-line entry point of the resize use case: reads the options, runs ResizeAndStoreImage and turns its
+ * outcome into one line on stdout or stderr and an exit code. The rules of a resize stay in the Application layer.
+ */
 #[AsCommand(name: 'app:image:resize', description: 'Crops an image to a frame and stores it')]
 final class ResizeCommand extends Command
 {
@@ -57,7 +61,7 @@ final class ResizeCommand extends Command
         } catch (Throwable $failure) {
             // Write the error line before logging: in the CLI SAPI error_log() also writes to stderr
             $errorOutput->writeln('Error: The image could not be processed or stored.', OutputInterface::VERBOSITY_QUIET);
-            $this->logger->error('Resize failed', ['exception' => $failure]);
+            $this->logFailure($failure);
 
             return self::EXIT_FAILURE;
         }
@@ -65,6 +69,17 @@ final class ResizeCommand extends Command
         $output->writeln(sprintf('Stored %s', $stored->path), OutputInterface::VERBOSITY_QUIET);
 
         return Command::SUCCESS;
+    }
+
+    /**
+     * A log file that cannot be written must not change the exit code: the error line is already out.
+     */
+    private function logFailure(Throwable $failure): void
+    {
+        try {
+            $this->logger->error('Resize failed', ['exception' => $failure]);
+        } catch (Throwable) {
+        }
     }
 
     private function resizeInput(InputInterface $input): ResizeInput
