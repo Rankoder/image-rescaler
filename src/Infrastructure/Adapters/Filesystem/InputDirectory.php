@@ -4,31 +4,33 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Adapters\Filesystem;
 
-use App\Application\Validation\NameRule;
+use App\Application\Validation\FileNames;
 use App\Domain\Enums\ImageAddOutcome;
 use App\Domain\Interfaces\ImageLibrary;
 use App\Infrastructure\Helpers\ExclusiveCopy;
+use App\Infrastructure\Helpers\LocalDisk;
 use RuntimeException;
 
 /**
- * The input directory: where the CLI and GET/POST /images read and add images. A name that resolves outside it is rejected.
+ * The input directory on the local disk. Adding takes an exclusive lock on its .lock file, so the limit holds for
+ * parallel requests.
  */
 final readonly class InputDirectory implements ImageLibrary
 {
     public function __construct(
-        private string $path,
+        private string $directory,
         private ExclusiveCopy $copy,
-        private NameRule $names,
+        private FileNames $names,
     ) {}
 
     public function names(): array
     {
-        if (!is_dir($this->path)) {
+        if (!is_dir($this->directory)) {
             return [];
         }
 
         $names = array_values(array_filter(
-            scandir($this->path) ?: [],
+            scandir($this->directory) ?: [],
             fn(string $name): bool => $this->path($name) !== null,
         ));
         sort($names);
@@ -46,7 +48,7 @@ final readonly class InputDirectory implements ImageLibrary
      */
     private function resolvedInside(string $name): ?string
     {
-        $root = realpath($this->path);
+        $root = realpath($this->directory);
         $path = $root !== false ? realpath("{$root}/{$name}") : false;
 
         return ($path !== false && dirname($path) === $root && is_file($path))
@@ -57,7 +59,7 @@ final readonly class InputDirectory implements ImageLibrary
     public function addWithinLimit(string $sourcePath, string $name, int $limit): ImageAddOutcome
     {
         try {
-            $this->ensureDirectory();
+            LocalDisk::ensureDirectory($this->directory);
             $lock = $this->lock();
 
             try {
@@ -66,14 +68,7 @@ final readonly class InputDirectory implements ImageLibrary
                 $this->unlock($lock);
             }
         } finally {
-            $this->removeTemporary($sourcePath);
-        }
-    }
-
-    private function ensureDirectory(): void
-    {
-        if (!is_dir($this->path) && !mkdir($this->path, 0777, true) && !is_dir($this->path)) {
-            throw new RuntimeException(sprintf('Directory "%s" was not created', $this->path));
+            LocalDisk::removeFile($sourcePath);
         }
     }
 
@@ -82,13 +77,13 @@ final readonly class InputDirectory implements ImageLibrary
      */
     private function lock()
     {
-        $lock = fopen($this->path . '/.lock', 'c');
+        $lock = fopen($this->directory . '/.lock', 'c');
         if ($lock === false) {
-            throw new RuntimeException(sprintf('Cannot open lock file in "%s"', $this->path));
+            throw new RuntimeException(sprintf('Cannot open lock file in "%s"', $this->directory));
         }
         if (!flock($lock, LOCK_EX)) {
             fclose($lock);
-            throw new RuntimeException(sprintf('Cannot lock directory "%s"', $this->path));
+            throw new RuntimeException(sprintf('Cannot lock directory "%s"', $this->directory));
         }
 
         return $lock;
@@ -100,7 +95,7 @@ final readonly class InputDirectory implements ImageLibrary
             return ImageAddOutcome::LimitReached;
         }
 
-        return $this->copy->create($sourcePath, $this->path, $name)
+        return $this->copy->create($sourcePath, $this->directory, $name)
             ? ImageAddOutcome::Added
             : ImageAddOutcome::AlreadyExists;
     }
@@ -112,12 +107,5 @@ final readonly class InputDirectory implements ImageLibrary
     {
         flock($lock, LOCK_UN);
         fclose($lock);
-    }
-
-    private function removeTemporary(string $sourcePath): void
-    {
-        if (is_file($sourcePath)) {
-            unlink($sourcePath);
-        }
     }
 }

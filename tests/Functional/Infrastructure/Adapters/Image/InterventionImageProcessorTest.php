@@ -6,46 +6,29 @@ namespace Tests\Functional\Infrastructure\Adapters\Image;
 
 use App\Domain\Enums\ImageFormat;
 use App\Infrastructure\Adapters\Image\InterventionImageProcessor;
-use Closure;
+use GdImage;
 use Intervention\Image\Drivers\Gd\Driver as GdDriver;
 use Intervention\Image\ImageManager;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\TestCase;
+use Tests\Support\AppTestCase;
 use Tests\Support\TestFiles;
 
-final class InterventionImageProcessorTest extends TestCase
+final class InterventionImageProcessorTest extends AppTestCase
 {
-    private TestFiles $files;
-    private InterventionImageProcessor $processor;
-
-    protected function setUp(): void
-    {
-        $this->files = new TestFiles();
-        $this->processor = new InterventionImageProcessor(new ImageManager(new GdDriver()), $this->files->directory());
-    }
-
-    protected function tearDown(): void
-    {
-        $this->files->remove();
-    }
-
     /**
-     * @return iterable<string, array{ImageFormat, int, Closure(TestFiles): string}>
+     * @return iterable<string, array{ImageFormat, int}>
      */
     public static function formats(): iterable
     {
-        yield 'JPEG' => [ImageFormat::Jpeg, IMAGETYPE_JPEG, static fn(TestFiles $files): string => $files->jpeg(150, 100)];
-        yield 'PNG' => [ImageFormat::Png, IMAGETYPE_PNG, static fn(TestFiles $files): string => $files->png(150, 100)];
-        yield 'WebP' => [ImageFormat::Webp, IMAGETYPE_WEBP, static fn(TestFiles $files): string => $files->webp(150, 100)];
+        yield 'JPEG' => [ImageFormat::Jpeg, IMAGETYPE_JPEG];
+        yield 'PNG' => [ImageFormat::Png, IMAGETYPE_PNG];
+        yield 'WebP' => [ImageFormat::Webp, IMAGETYPE_WEBP];
     }
 
-    /**
-     * @param Closure(TestFiles): string $source
-     */
     #[DataProvider('formats')]
-    public function testCoverFillsTheFrameExactlyInTheRequestedFormat(ImageFormat $format, int $imageType, Closure $source): void
+    public function testCoverFillsTheFrameExactlyInTheRequestedFormat(ImageFormat $format, int $imageType): void
     {
-        $size = getimagesize($this->processor->cover($source($this->files), 40, 60, $format));
+        $size = getimagesize($this->processor()->cover($this->files->add('source.png', TestFiles::image('png', 150, 100)), 40, 60, $format));
 
         $this->assertNotFalse($size);
         $this->assertSame([40, 60, $imageType], [$size[0], $size[1], $size[2]]);
@@ -54,7 +37,7 @@ final class InterventionImageProcessorTest extends TestCase
     public function testCoverCutsTheOverflowEvenlyFromBothSides(): void
     {
         // 300 × 100, left half red, right half blue; scaled to 120 × 40, then 40 px cut from each side
-        $image = imagecreatefrompng($this->processor->cover($this->files->png(300, 100), 40, 40, ImageFormat::Png));
+        $image = imagecreatefrompng($this->processor()->cover($this->files->add('source.png', TestFiles::image('png', 300, 100)), 40, 40, ImageFormat::Png));
         $this->assertNotFalse($image);
 
         $this->assertSame([255, 0, 0], $this->rgb($image, 5, 20));
@@ -63,10 +46,10 @@ final class InterventionImageProcessorTest extends TestCase
 
     public function testEveryCallWritesItsOwnTemporaryFile(): void
     {
-        $source = $this->files->png(100, 100);
+        $source = $this->files->add('source.png', TestFiles::image('png', 100, 100));
 
-        $first = $this->processor->cover($source, 40, 40, ImageFormat::Png);
-        $second = $this->processor->cover($source, 40, 40, ImageFormat::Png);
+        $first = $this->processor()->cover($source, 40, 40, ImageFormat::Png);
+        $second = $this->processor()->cover($source, 40, 40, ImageFormat::Png);
 
         $this->assertNotSame($first, $second);
         $this->assertStringEndsWith('.png', $first);
@@ -75,57 +58,46 @@ final class InterventionImageProcessorTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{Closure(TestFiles): string, ImageFormat, string, list<string>}>
+     * @return iterable<string, array{'jpeg'|'png'|'webp', ImageFormat, list<string>}>
      */
     public static function metadataSources(): iterable
     {
-        yield 'JPEG with EXIF and GPS' => [
-            static fn(TestFiles $files): string => $files->jpegWithExif(120, 80),
-            ImageFormat::Jpeg,
-            'image/jpeg',
-            ["Exif\x00\x00", 'GPSLatitude'],
-        ];
-        yield 'PNG with a text chunk' => [
-            static fn(TestFiles $files): string => $files->pngWithText(120, 80),
-            ImageFormat::Png,
-            'image/png',
-            ['tEXt', 'GPSLatitude'],
-        ];
-        yield 'WebP with EXIF' => [
-            static fn(TestFiles $files): string => $files->webpWithExif(120, 80),
-            ImageFormat::Webp,
-            'image/webp',
-            ['EXIF', 'GPSLatitude'],
-        ];
+        yield 'JPEG with EXIF and GPS' => ['jpeg', ImageFormat::Jpeg, ["Exif\x00\x00", 'GPSLatitude']];
+        yield 'PNG with a text chunk' => ['png', ImageFormat::Png, ['tEXt', 'GPSLatitude']];
+        yield 'WebP with EXIF' => ['webp', ImageFormat::Webp, ['EXIF', 'GPSLatitude']];
     }
 
     /**
-     * @param Closure(TestFiles): string $source
+     * @param 'jpeg'|'png'|'webp' $type
      * @param list<string> $markers metadata the source carries and the re-encoded file must not
      */
     #[DataProvider('metadataSources')]
-    public function testReencodeDropsTheMetadataOfEachFormat(Closure $source, ImageFormat $format, string $mimeType, array $markers): void
+    public function testReencodeDropsTheMetadataOfEachFormat(string $type, ImageFormat $format, array $markers): void
     {
-        $path = $source($this->files);
+        $source = TestFiles::withMetadata($type, 120, 80);
         foreach ($markers as $marker) {
-            $this->assertStringContainsString($marker, (string) file_get_contents($path));
+            $this->assertStringContainsString($marker, $source);
         }
 
-        $result = $this->processor->reencode($path, $format);
+        $result = $this->processor()->reencode($this->files->add('source', $source), $format);
 
         $size = getimagesize($result);
         $this->assertNotFalse($size);
-        $this->assertSame([120, 80, $mimeType], [$size[0], $size[1], $size['mime']]);
-        $bytes = (string) file_get_contents($result);
+        $this->assertSame([120, 80, $format->value], [$size[0], $size[1], $size['mime']]);
         foreach ($markers as $marker) {
-            $this->assertStringNotContainsString($marker, $bytes);
+            $this->assertStringNotContainsString($marker, (string) file_get_contents($result));
         }
+    }
+
+    private function processor(): InterventionImageProcessor
+    {
+        return new InterventionImageProcessor(new ImageManager(new GdDriver()), $this->files->directory());
     }
 
     /**
      * @return array{int, int, int}
      */
-    private function rgb(\GdImage $image, int $x, int $y): array
+    private function rgb(GdImage $image, int $x, int $y): array
     {
         $color = (int) imagecolorat($image, $x, $y);
 

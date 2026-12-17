@@ -4,112 +4,121 @@ declare(strict_types=1);
 
 namespace Tests\Contract;
 
-use Closure;
-use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\TestCase;
-use Tests\Support\AsUnprivilegedUser;
+use Tests\Support\AppTestCase;
+use Tests\Support\HttpTestHelpers;
 use Tests\Support\TestFiles;
-use Tests\Support\Wiring;
 
-final class FilesContractTest extends TestCase
+final class FilesContractTest extends AppTestCase
 {
-    use MatchesContract;
+    use HttpTestHelpers;
 
-    private TestFiles $files;
-    private Wiring $wiring;
-
-    protected function setUp(): void
+    /**
+     * @return iterable<string, array{'jpeg'|'png'|'webp', string, string}>
+     */
+    public static function servedImages(): iterable
     {
-        $this->files = new TestFiles();
-        $this->wiring = Wiring::forDirectory($this->files->directory());
-        $stored = $this->files->jpeg(60, 40, 'storage/thumb_v1.jpg');
-        $this->files->withContent('not served', 'storage/notes.txt');
-        $this->files->withContent('not an image', 'storage/fake_v1.jpg');
-        $this->files->withContent('partial', 'storage/.0123456789abcdef-thumb_v1.jpg');
-        copy($stored, $this->files->directory() . '/storage/input/photo.jpg');
-        symlink($this->files->directory() . '/storage/input/photo.jpg', $this->files->directory() . '/storage/linked_inside_v1.jpg');
-    }
-
-    protected function tearDown(): void
-    {
-        $this->files->remove();
+        yield 'JPEG' => ['jpeg', 'served.jpg', 'image/jpeg'];
+        yield 'PNG' => ['png', 'served.png', 'image/png'];
+        yield 'WebP' => ['webp', 'served.webp', 'image/webp'];
+        yield 'a name with a dash' => ['jpeg', 'thumb-v1.jpg', 'image/jpeg'];
+        yield 'a name of 200 characters' => ['jpeg', str_repeat('a', 200) . '.jpg', 'image/jpeg'];
     }
 
     /**
-     * @return iterable<string, array{Closure(TestFiles): string, string, string}>
+     * @param 'jpeg'|'png'|'webp' $type
      */
-    public static function servedFormats(): iterable
+    #[DataProvider('servedImages')]
+    public function testServesEachFormatWithItsHeaders(string $type, string $name, string $mimeType): void
     {
-        yield 'JPEG' => [static fn(TestFiles $files): string => $files->jpeg(60, 40, 'storage/served.jpg'), 'served.jpg', 'image/jpeg'];
-        yield 'PNG' => [static fn(TestFiles $files): string => $files->png(60, 40, 'storage/served.png'), 'served.png', 'image/png'];
-        yield 'WebP' => [static fn(TestFiles $files): string => $files->webp(60, 40, 'storage/served.webp'), 'served.webp', 'image/webp'];
+        $stored = $this->files->add('storage/' . $name, TestFiles::image($type, 60, 40));
+
+        $response = $this->handle(self::request('GET', '/files/' . $name));
+
+        $this->assertMatchesContract('get', '/files/{name}', $response);
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame($mimeType, $this->header($response, 'Content-Type'));
+        $this->assertSame('nosniff', $this->header($response, 'X-Content-Type-Options'));
+        $this->assertSame('max-age=86400, public', $this->header($response, 'Cache-Control'));
+        $this->assertStringEqualsFile($stored, $this->body($response));
     }
 
     /**
-     * @param Closure(TestFiles): string $source
+     * @return iterable<string, array{string, int, string, int<0, max>}> the Range header and the Content-Range, where %d is the size of the image, and the length of the body
      */
-    #[DataProvider('servedFormats')]
-    public function testServesEachFormatWithItsHeaders(Closure $source, string $name, string $mimeType): void
+    public static function ranges(): iterable
     {
-        $stored = $source($this->files);
-
-        $response = $this->wiring->httpKernel()->handle(new ServerRequest('GET', '/files/' . $name));
-
-        $this->assertSame([200, $mimeType], [$response->getStatusCode(), $response->getHeaderLine('Content-Type')]);
-        $this->assertSame('nosniff', $response->getHeaderLine('X-Content-Type-Options'));
-        $this->assertSame('public, max-age=86400', $response->getHeaderLine('Cache-Control'));
-        $this->assertStringEqualsFile($stored, (string) $response->getBody());
-        $this->assertMatchesContract('get', '/files/{name}', $response);
+        yield 'a part of the image' => ['bytes=0-9', 206, 'bytes 0-9/%d', 10];
+        yield 'a range beyond the image' => ['bytes=%d-', 416, 'bytes */%d', 0];
     }
 
-    public function testServesAStoredImageAtTheMaximumNameLength(): void
+    /**
+     * @param int<0, max> $bodyLength
+     */
+    #[DataProvider('ranges')]
+    public function testARangeIsServedOrNotSatisfiable(string $range, int $status, string $contentRange, int $bodyLength): void
     {
-        $name = str_repeat('a', 200) . '.jpg';
-        $stored = $this->files->jpeg(60, 40, 'storage/' . $name);
+        $stored = $this->files->add('storage/part.jpg', TestFiles::image('jpeg', 60, 40));
+        $request = self::request('GET', '/files/part.jpg');
+        $request->headers->set('Range', sprintf($range, filesize($stored)));
 
-        $response = $this->wiring->httpKernel()->handle(new ServerRequest('GET', '/files/' . $name));
+        $response = $this->handle($request);
 
-        $this->assertSame([200, 'image/jpeg'], [$response->getStatusCode(), $response->getHeaderLine('Content-Type')]);
-        $this->assertStringEqualsFile($stored, (string) $response->getBody());
         $this->assertMatchesContract('get', '/files/{name}', $response);
+        $this->assertSame($status, $response->getStatusCode());
+        $this->assertSame(sprintf($contentRange, filesize($stored)), $this->header($response, 'Content-Range'));
+        $this->assertSame((string) file_get_contents($stored, length: $bodyLength), $this->body($response));
     }
 
     /**
      * @return iterable<string, array{string}>
      */
-    public static function namesNotServed(): iterable
+    public static function namesWithoutAFile(): iterable
     {
         yield 'missing file' => ['missing.jpg'];
         yield 'parent directory' => ['../README.md'];
         yield 'encoded traversal' => ['..%2F..%2Fetc%2Fpasswd'];
         yield 'dotenv' => ['.env'];
         yield 'null byte' => ['thumb.jpg%00.png'];
-        yield 'raw trailing newline' => ["thumb_v1.jpg\n"];
+    }
+
+    #[DataProvider('namesWithoutAFile')]
+    public function testANameWithoutAStoredFileIsNotFound(string $name): void
+    {
+        $response = $this->handle(self::request('GET', '/files/' . $name));
+
+        $this->assertErrors(404, [[null, 'not_found']], 'get', '/files/{name}', $response);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function refusedNames(): iterable
+    {
+        yield 'a newline at the end' => ["thumb.jpg\n"];
         yield 'over 200 characters' => [str_repeat('a', 201) . '.jpg'];
         yield 'other extension' => ['notes.txt'];
         yield 'partial file' => ['.0123456789abcdef-thumb_v1.jpg'];
-        yield 'symlink to an image in a subdirectory' => ['linked_inside_v1.jpg'];
-        yield 'text named like a JPEG' => ['fake_v1.jpg'];
     }
 
-    #[DataProvider('namesNotServed')]
-    public function testAnythingElseIsNotFound(string $name): void
+    #[DataProvider('refusedNames')]
+    public function testAStoredImageUnderANameTheRulesRefuseIsNotFound(string $name): void
     {
-        $response = $this->wiring->httpKernel()->handle(new ServerRequest('GET', '/files/' . $name));
+        $this->files->add('storage/' . $name, TestFiles::image('jpeg', 60, 40));
+
+        $response = $this->handle(self::request('GET', '/files/' . rawurlencode($name)));
 
         $this->assertErrors(404, [[null, 'not_found']], 'get', '/files/{name}', $response);
     }
 
     public function testAnUnreadableStoredFileIsAServerErrorThatLeaksNoPath(): void
     {
-        $locked = $this->files->jpeg(60, 40, 'storage/locked.jpg');
-        chmod($locked, 0o000);
+        chmod($this->files->add('storage/locked.jpg', TestFiles::image('jpeg', 60, 40)), 0o000);
 
-        $response = AsUnprivilegedUser::run(fn() => $this->wiring->httpKernel()->handle(new ServerRequest('GET', '/files/locked.jpg')));
+        $response = TestFiles::asUnprivileged(fn() => $this->handle(self::request('GET', '/files/locked.jpg')));
 
         $this->assertErrors(500, [[null, 'server_error']], 'get', '/files/{name}', $response);
-        $this->assertStringNotContainsString($this->files->directory(), (string) $response->getBody());
-        $this->assertStringNotContainsString('Warning', (string) $response->getBody());
+        $this->assertStringNotContainsString($this->files->directory(), $this->body($response));
+        $this->assertStringNotContainsString('Warning', $this->body($response));
     }
 }

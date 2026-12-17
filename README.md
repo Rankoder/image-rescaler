@@ -1,6 +1,6 @@
 # Image Rescaler
 
-A plain-PHP REST API and CLI tool that crops an image to a thumbnail of exactly the requested size and stores it in the chosen storage: local filesystem, Amazon S3 or Dropbox.
+A Symfony REST API and CLI tool that crops an image to a thumbnail of exactly the requested size and stores it in the chosen storage: local filesystem, Amazon S3 or Dropbox.
 
 ## How this was built
 
@@ -57,16 +57,14 @@ docker compose logs -f web
 
 ## A second copy next to this one
 
-Several copies of the project, e.g. clones or worktrees, can run on one machine at the same time. In each copy's `.env` set its own host port and its own Compose project name:
+Several copies of the project, e.g. clones or worktrees, can run on one machine at the same time. In each additional copy's `.env` uncomment and set its own Compose project name and host port:
 
 ```sh
 APP_PORT=8090
 COMPOSE_PROJECT_NAME=image-rescaler-copy2
 ```
 
-Without the project name, two copies in directories with the same name would share containers and replace each other. With these two lines `docker compose up --build -d` in that copy serves `http://localhost:8090`, and `docker compose exec web …` there runs in its own container.
-
-`compose.prod.yaml` names its project `image-rescaler-prod`, but only when `.env` has no `COMPOSE_PROJECT_NAME`; with it, the production setup takes the name from `.env` like the development one. So every copy that runs the production image needs its own `COMPOSE_PROJECT_NAME` and its own `APP_PORT`; copies without the variable, or with the same value, collide even on different ports. For the same reason the production and development setups of one copy share a project name, and `docker compose -f compose.prod.yaml up` replaces that copy's development container.
+Then `docker compose up --build -d` serves `http://localhost:8090`, and `docker compose exec web …` runs in that copy's container. Without `COMPOSE_PROJECT_NAME`, the development setup takes the directory name as its project and `compose.prod.yaml` takes `image-rescaler-prod`.
 
 The `curl` examples in this README assume the default port `8080`; with another `APP_PORT`, replace the port in the URL.
 
@@ -79,33 +77,36 @@ docker compose -f compose.prod.yaml up --build -d
 docker compose -f compose.prod.yaml ps      # STATUS shows (healthy)
 ```
 
-It publishes the same host port as the development container, `APP_PORT` from `.env`, so stop that one first (`docker compose stop`). Settings come from the same `.env`; files stored with the `local` service and the input directory live in the `storage` volume, which starts with the sample images when it is created.
+Both `compose.yaml` and `compose.prod.yaml` read the same `.env`: with the same `APP_PORT`, stop the development container first (`docker compose stop`), or, with `COMPOSE_PROJECT_NAME` commented out, change `APP_PORT` before starting `prod` to run both side by side. In `prod`, files stored with the `local` service and the input directory live in the `storage` volume, which starts with the sample images when it is created.
 
 ## Configuration
 
-All settings come from `.env`: Compose passes them to the container as environment variables, and the application reads them once at startup (`AppConfig`). Tests take theirs from `phpunit.xml`.
+All settings come from `.env`: Compose passes them to the container as environment variables, and the DI container resolves them at runtime. Tests take theirs from `phpunit.xml`.
 
 | Variable | Description |
 |----------|-------------|
-| `APP_PORT` | host port of the development container, `8080` by default |
+| `APP_PORT` | host port of the container, `8080` by default |
+| `DEFAULT_URI` | base URI with its scheme, used for `local` file URLs outside an HTTP request, e.g. `https://images.example.com`; empty means `http://localhost:<APP_PORT>`. The CLI builds the URL internally but prints only the stored path |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | S3 credentials |
 | `AWS_REGION` | S3 region, e.g. `eu-central-1` |
 | `AWS_BUCKET_NAME` | target bucket |
-| `DROPBOX_ACCESS_TOKEN` | Dropbox API token; the app needs the `files.content.write`, `files.metadata.read` and `sharing.write` scopes, the last one for the returned link |
-| `DROPBOX_DIRECTORY` | Dropbox folder the images go to, `/Aplikacje/image-rescaler` by default; must start with `/` |
+| `DROPBOX_ACCESS_TOKEN` | Dropbox API token; the app needs the `files.content.write`, `files.metadata.read`, `sharing.write` and `sharing.read` scopes, the last two for the returned link (`sharing.read` to reuse a link the file already has) |
+| `DROPBOX_DIRECTORY` | Dropbox folder the images go to, `/Apps/image-rescaler` by default; must start with `/` |
 | `INPUT_DIR` | input directory inside the container (used by `GET /images`, `POST /images` and the CLI); relative paths are resolved from the project root, `storage/input` when empty |
 
-The limits of the API (types, size, dimensions) are fixed by the contract, not by configuration. Only the variables of the storage you use need real values; missing or invalid Dropbox settings (`DROPBOX_ACCESS_TOKEN` or `DROPBOX_DIRECTORY`) fail only uploads to `dropbox` (`500` over HTTP, exit code `2` in the CLI, details in the log), not startup, `/health`, `local` or `s3`.
+For each secret (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `DROPBOX_ACCESS_TOKEN`), a non-empty `<NAME>_FILE` variable pointing at a secret file takes precedence over the plain variable; trailing `\r\n` is trimmed, and an unreadable or empty file is an error.
+
+Only the variables of the storage you use need real values: S3 and Dropbox are built on demand, so missing or invalid settings fail only uploads to that storage (`500` over HTTP, exit code `2` in the CLI, details in the log), not startup, `/health` or `local`. The limits of the API are fixed by the contract, not by configuration.
+
+A `local` file URL in an HTTP response takes its scheme, host and port from the request: behind a reverse proxy, the proxy must pass the original `Host` header through, and since `X-Forwarded-*` headers are ignored, a proxy that terminates TLS leaves the `url` on `http`. A request without a `Host` header (HTTP/1.0) gets `localhost` with port `8080`, whatever `APP_PORT` is.
 
 ## API
 
-The contract is [openapi.yaml](openapi.yaml) (OpenAPI 3.0): fields, limits, responses and error codes. Contract tests check the responses against it.
-
-Any other path returns `404` with `{"status": "error", "errors": [{"field": null, "code": "not_found", "message": "Not found."}]}`. Any HTTP method other than `GET`, `POST` and `HEAD` returns `405` with `Allow: GET, POST, HEAD` and `{"status": "error", "errors": [{"field": null, "code": "method_not_allowed", "message": "Method not allowed."}]}`.
+The contract is [openapi.yaml](openapi.yaml) (OpenAPI 3.0): fields, limits, responses and error codes, including the `404` for any other path and the `405` for a method other than `GET`, `POST` and `HEAD`. Contract tests check the responses against it; this section shows how to use it.
 
 ### `GET /health`
 
-Tells whether the application is up; meant for container health checks and monitoring. Returns `200` with `Cache-Control: no-store`:
+Tells whether the application is up; meant for container health checks and monitoring:
 
 ```json
 {"status": "ok"}
@@ -113,16 +114,15 @@ Tells whether the application is up; meant for container health checks and monit
 
 ### `POST /upload`
 
-`multipart/form-data` fields:
+Crops an image to a frame and stores it. `multipart/form-data` fields:
 
-| Field | Required | Description |
-|-------|----------|-------------|
-| `file` | `file` or `image` | JPEG, PNG or WebP, at most 5 MB and 5000 × 5000 px (for JPEG, after EXIF orientation); the type is read from the content and the extension must match it |
-| `image` | `file` or `image` | name of an image in the input directory (see `GET /images`) instead of sending a file; the same rules apply |
-| `max_width` | yes | width of the frame, 40–5000 px |
-| `max_height` | yes | height of the frame, 40–5000 px |
-| `service` | no | `local` (default), `s3` or `dropbox` |
-| `output_filename` | no | letters, digits, `-` and `_`, up to 100 characters; a `_v<n>` suffix keeps names unique |
+| Field | Description |
+|-------|-------------|
+| `file` | the image: JPEG, PNG or WebP |
+| `image` | instead of `file`: the name of an image in the input directory (see `GET /images`) |
+| `max_width`, `max_height` | the frame in px (required) |
+| `service` | `local` (default), `s3` or `dropbox` |
+| `output_filename` | name of the stored file without extension; a `_v<n>` suffix keeps names unique |
 
 The image is scaled down until it covers the frame and the overflow is cut off evenly, so the result has exactly the frame's size and the source's format. An image smaller than the frame is rejected rather than enlarged.
 
@@ -141,7 +141,7 @@ Success (`200`):
 {"status": "success", "path": "thumbnail_v1.jpg", "url": "http://localhost:8080/files/thumbnail_v1.jpg"}
 ```
 
-Invalid fields return `422` with all errors at once; a request that is not `multipart/form-data`, or whose file was only partly uploaded, returns `400` in the same shape:
+Invalid fields return `422` with all errors at once, an unreadable request `400`, in the same shape:
 
 ```json
 {"status": "error", "errors": [
@@ -150,13 +150,13 @@ Invalid fields return `422` with all errors at once; a request that is not `mult
 ]}
 ```
 
-The codes are listed in [openapi.yaml](openapi.yaml). Processing and storage failures return `500` with `{"status": "error", "errors": [{"field": null, "code": "server_error", "message": "The image could not be processed or stored."}]}`; the details go to the container log (`docker compose logs web`).
+A processing or storage failure returns `500` (`server_error`); the details go to the container log (`docker compose logs web`).
 
 `url` points to the stored file: for `local` it is served by `GET /files/{name}` below, for `s3` it is the object's URL, for `dropbox` a shared link.
 
 ### `GET /images`
 
-Lists the images in the input directory, `storage/input/`: the samples shipped in `resources/images/` (put there when the container starts, without replacing a file of the same name) and the ones added with `POST /images`.
+Lists the images in the input directory, `storage/input/`: the samples shipped in `resources/images/` (put there when the container starts) and the ones added with `POST /images`.
 
 ```sh
 curl http://localhost:8080/images
@@ -171,7 +171,7 @@ curl -X POST http://localhost:8080/upload -F "image=landscape.jpg" -F "max_width
 
 ### `POST /images`
 
-Adds an image to the input directory. `file` follows the same rules as in `POST /upload`, without the frame; it is re-encoded in its own format (applying JPEG EXIF orientation) to strip embedded metadata (EXIF/GPS). The optional `name` (letters, digits, `-` and `_`, up to 100 characters) sets its name, otherwise the file's own name reduced to those characters is used, and the extension comes from the type. The input directory holds at most 10 images (including the sample ones), returning `422` `limit_reached` when full. A name that is taken is `422` `already_exists`: nothing is replaced.
+Adds an image to the input directory under `name`, or under the file's own name reduced to safe characters. The image is re-encoded to strip embedded metadata (EXIF/GPS), an existing image is never replaced, and the directory holds a limited number of images.
 
 ```sh
 curl -X POST http://localhost:8080/images -F "file=@/path/to/photo.jpg" -F "name=holiday"
@@ -180,35 +180,49 @@ curl -X POST http://localhost:8080/images -F "file=@/path/to/photo.jpg" -F "name
 
 ### `GET /files/{name}`
 
-Serves an image stored with the `local` service, under the name `POST /upload` returned:
+Serves an image stored with the `local` service, under the name `POST /upload` returned; `Range` requests get part of it:
 
 ```sh
 curl -o thumbnail.jpg http://localhost:8080/files/thumbnail_v1.jpg
 ```
 
-Only plain names of JPEG, PNG and WebP files directly in `storage/` are served; anything else, `storage/input/` included, is `404`.
-
 To send these requests from PhpStorm, with ready examples and checks of the responses, follow [docs/phpstorm-http-client.md](docs/phpstorm-http-client.md).
 
 ## CLI
 
-The CLI reads images only from the input directory, `storage/input/` (`INPUT_DIR` overrides it), the same one `GET /images` lists, and goes through the same validation and processing as the API:
+The CLI is `bin/console` with three commands: `app:image:resize`, described here, and the two storage commands below. `app:image:resize` reads images only from the input directory, `storage/input/` (`INPUT_DIR` overrides it), the same one `GET /images` lists, and goes through the same validation and processing as the API:
 
 ```sh
 cp photo.jpg storage/input/
-docker compose exec web bin/resize -f photo.jpg -w 200 -h 150 -o thumbnail
+docker compose exec web bin/console app:image:resize -f photo.jpg --mw 200 --mh 150 -o thumbnail
 # Stored thumbnail_v1.jpg
-docker compose exec web bin/resize -f landscape.jpg -w 200 -h 150   # a sample image
+docker compose exec web bin/console app:image:resize -f landscape.jpg --mw 200 --mh 150   # a sample image
 ```
 
 | Option | Description |
 |--------|-------------|
-| `-f` | name of an image in the input directory, the same names as `image` in `POST /upload` and `GET /images` lists; a name leading outside it (`../`, an absolute path, a symlink pointing outside) is reported as not existing |
-| `-w`, `-h` | width and height of the frame in px, as `max_width` and `max_height` in the API |
-| `-s` | `local` (default), `s3` or `dropbox` |
-| `-o` | name of the stored file, as `output_filename` in the API |
+| `-f`, `--file` | name of an image in the input directory, as `image` in `POST /upload` |
+| `--mw`, `--mh` | width and height of the frame in px, as `max_width` and `max_height`; no short names, since `-h` is the help |
+| `-s`, `--service` | `local` (default), `s3` or `dropbox` |
+| `-o`, `--output` | name of the stored file, as `output_filename` |
 
-Exit codes: `0` when the image is stored; `1` when options are invalid (all reported on stderr, one line per option, followed by the usage line); `2` when processing or storage fails (`Error: The image could not be processed or stored.` on stderr, with the exception details written to PHP's error log — on the CLI SAPI, process stderr).
+A negative number needs an equals sign (`--mw=-1`); a repeated option takes its last value. A short option takes its value after a space (`-o thumbnail`), a long one also with `=` (`--output=thumbnail`); `-o=thumbnail` is not accepted. `-h` is the console help, not the height: `-w 200 -h 150` prints the help and exits `0` without storing anything. `bin/console list` and `bin/console app:image:resize --help` show the rest.
+
+Exit codes: `0` when the image is stored; `1` when options are invalid, with one line per invalid option and the usage line on stderr (Symfony's own text for an unknown option, an unexpected argument or a missing value); `2` when processing or storage fails, with `Error: The image could not be processed or stored.` on stderr and the details in `var/log/cli.log`.
+
+### Storage commands
+
+| Command | What it does |
+|---------|--------------|
+| `app:storage:remove-partials` | removes the partial files a killed process left in the storage and input directories; prints nothing. Both containers run it on start, and a failure there is a warning, not a reason to stop the container |
+| `app:storage:clean` | not available in `prod`; brings the storage and input directories back to their initial state with the sample images and prints how many files it removed. An input directory outside the storage directory may hold someone's own images, so it is left alone. S3 and Dropbox are not touched |
+
+```sh
+docker compose exec web bin/console app:storage:clean
+# Removed 3 files.
+```
+
+Both exit with `0` on success, also when a directory does not exist, and with `2` on a failure, reported like in `app:image:resize`.
 
 ## Development
 
@@ -223,30 +237,31 @@ docker compose exec web composer check               # cs, phpstan and test in o
 
 `docker compose exec web composer list` shows them with descriptions. PHPStan runs at level max without a baseline: the code has no recorded errors left.
 
-The architecture rules are PHPStan rules from phpat, written as methods of one class in `tests/Architecture`, one rule per method, each stating its reason in `because()`. Calls to I/O functions (`file_put_contents`, `getenv`) and scripts without a class (`bin/resize`, `routes.php`) are out of their reach and stay with code review.
+The architecture rules are PHPStan rules from phpat, written as methods of one class in `tests/Architecture`, one rule per method, each stating its reason in `because()`. Calls to I/O functions (`file_put_contents`, `getenv`) and scripts without a class (`bin/console`, `public/index.php`) are out of their reach and stay with code review.
 
-The tests are in four suites, each run by its own Composer script: unit (`test:unit`) covers single classes; functional (`test:functional`) covers HTTP routing (`HttpKernel`) or a service with its external client mocked; integration (`test:integration`) covers parallel uploads, the image limit under a race, the largest images processed in their own processes, and the CLI, in a temporary directory without mocks (`bin/resize` is run with invalid options only, so the project's `storage/` stays untouched); contract (`test:contract`) sends one request per rule of `openapi.yaml` and checks every response against it. `tests/Architecture` holds the phpat rules above, which run inside PHPStan, not PHPUnit. `tests/Support` holds shared helpers, not tests. S3 and Dropbox have no integration tests, since they need real accounts.
+The tests are in four suites, each run by its own Composer script: unit (`test:unit`) covers single classes; functional (`test:functional`) covers HTTP routing (the Symfony routes and `JsonErrorListener`), container/env resolution (`ContainerTest`) or a service with its external client mocked; integration (`test:integration`) covers parallel uploads, the image limit under a race, the largest images processed in their own processes, the CLI (the three commands through the kernel, and `bin/console` as a process with its own environment, both in a temporary directory without mocks); contract (`test:contract`) sends one request per rule of `openapi.yaml` and checks every response against it. `tests/Architecture` holds the phpat rules above, which run inside PHPStan, not PHPUnit. `tests/Support` holds shared helpers, not tests. S3 and Dropbox have no integration tests, since they need real accounts.
 
 Tests take their environment variables from `phpunit.xml`, not from `.env`, and run in random order, so they cannot lean on each other. PHPUnit prints the seed; `docker compose exec web vendor/bin/phpunit --random-seed <seed>` repeats that order.
 
 To run and debug tests from PhpStorm (Docker interpreter, Xdebug), follow [docs/phpstorm-xdebug.md](docs/phpstorm-xdebug.md).
 
-CI runs `composer check` and the production image health check on every push.
+CI runs `composer check`, `composer audit --locked` (the `audit` job) and the production image health check on every push.
 
 ## Project structure
 
 ```
 src/
 ├── Domain/                enums, value objects and interfaces (ports)
-├── Application/           the resize use case and its validation
-└── Infrastructure/        container, config, HTTP controllers, CLI, adapters and helpers (see its README)
-public/index.php           HTTP entry point → routes.php → HttpKernel → controllers
-bin/resize                 CLI entry point
+├── Application/           the resize and input-library (`InputImages`) use cases and validation
+└── Infrastructure/        Symfony kernel, config, HTTP controllers, CLI, adapters and helpers (see its README)
+config/                    Symfony bundles, Monolog and DI service definitions
+public/index.php           HTTP entry point → Kernel → routing (config/routes.yaml) → controllers
+bin/console                Symfony console: the CLI entry point (`app:image:resize`, `app:storage:remove-partials`, `app:storage:clean`)
 openapi.yaml               API contract
 resources/images/          sample images, copied into the input directory on start
-docker/entrypoint.sh       dev container start: dependencies, storage and input dirs, Apache
-docker/entrypoint-prod.sh  prod container start: partial cleanup, Apache
-docker/remove-partials.sh  removes orphaned partial files from storage on start
+docker/entrypoint.sh       dev container start: dependencies, storage and input dirs, partial cleanup, sample images, Apache
+docker/entrypoint-prod.sh  prod container start: partial cleanup (`app:storage:remove-partials`), Apache
+docker/apache.conf         Apache: the errors it answers itself (404, TRACE 405) as the API's JSON, ServerName
 docker/php.ini             PHP settings: errors to the log, not to responses
 docker/xdebug.ini          Xdebug settings, dev image only
 docs/                      step-by-step guides, linked from this README

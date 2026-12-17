@@ -1,9 +1,13 @@
 /storage/
+/var/
 /vendor/
 .env
+.phpunit.cache/
 .phpunit.result.cache
 .idea/
 .claude/settings.local.json
 .php-cs-fixer.cache
 .DS_Store
 http/http-client.private.env.json
+/config/reference.php
+/config/schema.json

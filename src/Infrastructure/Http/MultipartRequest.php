@@ -8,10 +8,11 @@ use App\Application\Validation\ErrorCode;
 use App\Application\Validation\Field;
 use App\Application\Validation\SourceFile;
 use App\Application\Validation\ValidationError;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
-use Psr\Http\Message\UploadedFileInterface;
+use App\Application\Validation\ValidationFailed;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 
 /**
  * Reads a multipart/form-data request the way PHP hands it over: its fields, its file, and the problems of either.
@@ -19,36 +20,34 @@ use RuntimeException;
 final readonly class MultipartRequest
 {
     public function __construct(
-        private ServerRequestInterface $request,
+        private Request $request,
         private int $postMaxSize,
     ) {}
 
     /**
-     * The response for a request whose form cannot be read at all; null when it can.
+     * @throws BadRequestHttpException when the form cannot be read at all
+     * @throws ValidationFailed when the request is larger than post_max_size, or a chunked request carries a file over
+     *                          upload_max_filesize; a larger file with a Content-Length comes back from file() instead
      */
-    public function unreadable(JsonResponses $responses): ?ResponseInterface
+    public function assertReadable(): void
     {
-        if (!str_starts_with(strtolower($this->request->getHeaderLine('Content-Type')), 'multipart/form-data')) {
-            return $responses->malformedRequest('The request must be multipart/form-data.');
-        }
-        // PHP drops the whole body of a request over post_max_size and only logs a warning
-        if ($this->postMaxSize > 0 && (int) $this->request->getHeaderLine('Content-Length') > $this->postMaxSize) {
-            return $responses->validationFailed([
-                new ValidationError(Field::File, ErrorCode::TooLarge, 'The request is larger than the server accepts.'),
-            ]);
-        }
-        if ($this->uploadedFile()?->getError() === UPLOAD_ERR_PARTIAL) {
-            return $responses->malformedRequest('The file was only partly uploaded.');
-        }
-
-        return null;
+        $this->assertMultipart();
+        $this->assertWithinPostLimit();
+        $this->assertChunkedOversizeIsAlone();
+        $this->assertFullyUploaded();
     }
 
-    public function field(string $name): ?string
+    public function field(Field $field): ?string
     {
-        $fields = $this->request->getParsedBody();
+        // $request->request->get() throws on an array, so read the bag as a plain array
+        $value = $this->request->request->all()[$field->value] ?? null;
 
-        return is_array($fields) && is_string($fields[$name] ?? null) ? $fields[$name] : null;
+        // A field sent as an array (service[]=s3) becomes text its rule rejects, so it is never silently dropped
+        if (is_array($value)) {
+            return '[]';
+        }
+
+        return is_string($value) ? $value : null;
     }
 
     /**
@@ -60,30 +59,74 @@ final readonly class MultipartRequest
         if ($file === null) {
             return null;
         }
-        $name = $file->getClientFilename() ?? '';
+        $name = $file->getClientOriginalName();
 
         return match ($file->getError()) {
-            UPLOAD_ERR_OK => SourceFile::at($this->temporaryPath($file), $name),
+            UPLOAD_ERR_OK => SourceFile::at($file->getPathname(), $name),
             UPLOAD_ERR_NO_FILE => null,
-            UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE => SourceFile::rejected(ErrorCode::TooLarge, $name, Field::File),
+            UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE => SourceFile::tooLarge($name),
             default => throw new RuntimeException('The uploaded file could not be stored on the server.'),
         };
     }
 
-    private function uploadedFile(): ?UploadedFileInterface
+    /**
+     * @throws BadRequestHttpException
+     */
+    private function assertMultipart(): void
     {
-        $file = $this->request->getUploadedFiles()['file'] ?? null;
-
-        return $file instanceof UploadedFileInterface ? $file : null;
+        if (!str_starts_with(strtolower((string) $this->request->headers->get('Content-Type')), 'multipart/form-data')) {
+            throw new BadRequestHttpException('The request must be multipart/form-data.');
+        }
     }
 
-    private function temporaryPath(UploadedFileInterface $file): string
+    /**
+     * PHP drops the whole body of a request over post_max_size and only logs a warning.
+     *
+     * @throws ValidationFailed
+     */
+    private function assertWithinPostLimit(): void
     {
-        $path = $file->getStream()->getMetadata('uri');
-        if (!is_string($path)) {
-            throw new RuntimeException('The uploaded file has no temporary path.');
+        if ($this->postMaxSize > 0 && (int) $this->request->headers->get('Content-Length') > $this->postMaxSize) {
+            throw new ValidationFailed([
+                new ValidationError(Field::File, ErrorCode::TooLarge, 'The request is larger than the server accepts.'),
+            ]);
+        }
+    }
+
+    /**
+     * Without Content-Length, PHP may have dropped the fields sent after the file, which happens once the whole chunked body
+     * is over post_max_size. An oversized file is then reported alone, whatever the size of the body.
+     *
+     * @throws ValidationFailed
+     */
+    private function assertChunkedOversizeIsAlone(): void
+    {
+        if ($this->request->headers->has('Content-Length')) {
+            return;
         }
 
-        return $path;
+        if ($this->uploadedFile()?->getError() === UPLOAD_ERR_INI_SIZE) {
+            throw new ValidationFailed([
+                new ValidationError(Field::File, ErrorCode::TooLarge, 'The file is larger than the server accepts.'),
+            ]);
+        }
+    }
+
+    /**
+     * @throws BadRequestHttpException
+     */
+    private function assertFullyUploaded(): void
+    {
+        if ($this->uploadedFile()?->getError() === UPLOAD_ERR_PARTIAL) {
+            throw new BadRequestHttpException('The file was only partly uploaded.');
+        }
+    }
+
+    private function uploadedFile(): ?UploadedFile
+    {
+        // A file sent as an array (file[]) counts as missing
+        $file = $this->request->files->get(Field::File->value);
+
+        return $file instanceof UploadedFile ? $file : null;
     }
 }

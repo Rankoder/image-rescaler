@@ -4,11 +4,11 @@ includes:
 parameters:
     level: max
     paths:
+        - config/bundles.php
         - public
         - src
         - tests
-        - routes.php
-        - bin/resize
+        - bin/console
     phpat:
         show_rule_names: true
 

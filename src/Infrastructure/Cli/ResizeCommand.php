@@ -9,136 +9,98 @@ use App\Application\Validation\Field;
 use App\Application\Validation\ResizeInput;
 use App\Application\Validation\ValidationError;
 use App\Application\Validation\ValidationFailed;
-use Psr\Log\LoggerInterface;
+use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Input\InputOption;
+use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
-final readonly class ResizeCommand
+/**
+ * The resize use case on the command line: options in, one line and an exit code out; it validates nothing itself.
+ * The options and exit codes are described in README.md (CLI).
+ */
+#[AsCommand(name: 'app:image:resize', description: 'Crops an image to a frame and stores it')]
+final class ResizeCommand extends Command
 {
-    public const int EXIT_SUCCESS = 0;
     public const int EXIT_INVALID = 1;
-    public const int EXIT_FAILURE = 2;
-    public const string USAGE = 'Usage: bin/resize -f <file in the input directory> -w <max_width> -h <max_height> [-s <service>] [-o <output_filename>]';
-    private const array OPTIONS = ['f', 'w', 'h', 's', 'o'];
+    public const int EXIT_FAILURE = FailureReport::EXIT_FAILURE;
 
     public function __construct(
-        private ResizeAndStoreImage $resizeAndStoreImage,
-        private LoggerInterface $logger,
-    ) {}
+        private readonly ResizeAndStoreImage $resizeAndStoreImage,
+        private readonly FailureReport $failure,
+    ) {
+        parent::__construct();
+    }
 
-    /**
-     * @param array<string, mixed> $options as returned by getopt('f:w:h:s:o:')
-     * @param resource $output
-     * @param resource $errorOutput
-     * @param list<string> $argv
-     */
-    public function run(array $options, $output, $errorOutput, array $argv = []): int
+    protected function configure(): void
     {
-        $argumentErrors = $this->argumentErrors($argv);
-        if ($argumentErrors !== []) {
-            return $this->writeInvalid($errorOutput, $argumentErrors);
-        }
+        // No option is required by Symfony: a missing one is reported by the validation of the resize, all at once
+        $this
+            ->addOption('file', 'f', InputOption::VALUE_REQUIRED, 'Image in the input directory')
+            ->addOption('mw', null, InputOption::VALUE_REQUIRED, 'Frame width in pixels')
+            ->addOption('mh', null, InputOption::VALUE_REQUIRED, 'Frame height in pixels')
+            ->addOption('service', 's', InputOption::VALUE_REQUIRED, 'Storage: local, s3 or dropbox')
+            ->addOption('output', 'o', InputOption::VALUE_REQUIRED, 'Output file name without extension');
+    }
 
-        $option = static fn(string $name): ?string => is_string($options[$name] ?? null) ? $options[$name] : null;
-
+    protected function execute(InputInterface $input, OutputInterface $output): int
+    {
         try {
-            $stored = $this->resizeAndStoreImage->handle(new ResizeInput(
-                null,
-                $option('w'),
-                $option('h'),
-                $option('s'),
-                $option('o'),
-                $option('f'),
-            ));
+            $stored = $this->resizeAndStoreImage->handle($this->resizeInput($input));
         } catch (ValidationFailed $failure) {
-            return $this->writeInvalid(
-                $errorOutput,
-                array_map(
-                    fn(ValidationError $error): string => sprintf('%s: %s', $this->option($error->field), $error->message),
-                    $failure->errors,
-                ),
-            );
+            return $this->writeInvalid($this->failure->errorOutput($output), array_map(
+                fn(ValidationError $error): string => sprintf('%s: %s', $this->flagOf($error->field), $error->message),
+                $failure->errors,
+            ));
         } catch (Throwable $failure) {
-            // Write the error line before logging: in the CLI SAPI error_log() also writes to stderr
-            fwrite($errorOutput, "Error: The image could not be processed or stored.\n");
-            $this->logger->error('Resize failed', ['exception' => $failure]);
-
-            return self::EXIT_FAILURE;
+            return $this->failure->write($output, 'The image could not be processed or stored.', 'Resize failed', $failure);
         }
 
-        fwrite($output, sprintf("Stored %s\n", $stored->path));
+        $output->writeln(sprintf('Stored %s', $stored->storedName));
 
-        return self::EXIT_SUCCESS;
+        return Command::SUCCESS;
     }
 
-    /**
-     * getopt() silently drops unknown options, trailing flags without values and tokens after a positional argument,
-     * so raw $argv is scanned to surface them.
-     *
-     * @param list<string> $argv
-     * @return list<string>
-     */
-    private function argumentErrors(array $argv): array
+    private function resizeInput(InputInterface $input): ResizeInput
     {
-        $errors = [];
-        $seen = [];
-        $count = count($argv);
+        return new ResizeInput(
+            file: null,
+            maxWidth: $this->value($input, 'mw'),
+            maxHeight: $this->value($input, 'mh'),
+            service: $this->value($input, 'service'),
+            outputFilename: $this->value($input, 'output'),
+            image: $this->value($input, 'file'),
+        );
+    }
 
-        for ($i = 1; $i < $count; $i++) {
-            $token = $argv[$i];
-            if (str_starts_with($token, '--')) {
-                $errors[] = sprintf('%s: Unknown option.', $token);
-                continue;
-            }
-            if (!str_starts_with($token, '-') || $token === '-') {
-                $errors[] = sprintf('%s: Unexpected argument.', $token);
-                continue;
-            }
+    private function value(InputInterface $input, string $option): ?string
+    {
+        $value = $input->getOption($option);
 
-            $short = $token[1];
-            $flag = '-' . $short;
-            if (!in_array($short, self::OPTIONS, true)) {
-                $errors[] = sprintf('%s: Unknown option.', $flag);
-                continue;
-            }
-
-            $seen[$short] = ($seen[$short] ?? 0) + 1;
-            if ($seen[$short] === 2) {
-                $errors[] = sprintf('%s: Option cannot be given more than once.', $flag);
-            }
-            if (strlen($token) === 2) {
-                if ($i + 1 >= $count) {
-                    $errors[] = sprintf('%s: Option requires a value.', $flag);
-                } else {
-                    $i++;
-                }
-            }
-        }
-
-        return $errors;
+        return is_string($value) ? $value : null;
     }
 
     /**
-     * @param resource $errorOutput
      * @param list<string> $lines
      */
-    private function writeInvalid($errorOutput, array $lines): int
+    private function writeInvalid(OutputInterface $errorOutput, array $lines): int
     {
-        foreach ($lines as $line) {
-            fwrite($errorOutput, $line . "\n");
+        foreach ([...$lines, 'Usage: bin/console ' . $this->getSynopsis()] as $line) {
+            $errorOutput->writeln($line, OutputInterface::VERBOSITY_QUIET);
         }
-        fwrite($errorOutput, self::USAGE . "\n");
 
         return self::EXIT_INVALID;
     }
 
-    private function option(?Field $field): string
+    private function flagOf(?Field $field): string
     {
         return match ($field) {
-            Field::File, Field::Image => '-f',
-            Field::MaxWidth => '-w',
-            Field::MaxHeight => '-h',
-            Field::Service => '-s',
-            Field::OutputFilename, Field::Name => '-o',
+            Field::File, Field::Image => '--file',
+            Field::MaxWidth => '--mw',
+            Field::MaxHeight => '--mh',
+            Field::Service => '--service',
+            Field::OutputFilename, Field::Name => '--output',
             null => 'request',
         };
     }

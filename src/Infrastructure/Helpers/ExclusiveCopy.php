@@ -14,7 +14,7 @@ final readonly class ExclusiveCopy
     public function create(string $sourcePath, string $directory, string $filename): bool
     {
         $this->ensureSourceExists($sourcePath);
-        $this->ensureDirectory($directory);
+        LocalDisk::ensureDirectory($directory);
 
         $partialPath = $this->partialPathFor($directory, $filename);
 
@@ -23,8 +23,14 @@ final readonly class ExclusiveCopy
 
             return $this->linkUnlessTaken($partialPath, $directory . '/' . $filename);
         } finally {
-            $this->removePartial($partialPath);
+            LocalDisk::removeFile($partialPath);
         }
+    }
+
+    // For StorageCleanup, which removes the partial files a killed process left
+    public function isPartial(string $filename): bool
+    {
+        return preg_match('/^\.[0-9a-f]{16}-/', $filename) === 1;
     }
 
     private function ensureSourceExists(string $sourcePath): void
@@ -34,17 +40,10 @@ final readonly class ExclusiveCopy
         }
     }
 
-    private function ensureDirectory(string $directory): void
-    {
-        if (!is_dir($directory) && !mkdir($directory, 0777, true) && !is_dir($directory)) {
-            throw new RuntimeException(sprintf('Directory "%s" was not created', $directory));
-        }
-    }
-
     private function partialPathFor(string $directory, string $filename): string
     {
-        // Written in full under a hidden .{16 hex}-{name} file first, so a reader never sees a partly copied image
-        // and docker/remove-partials.sh can clean up orphans left by a killed process on container start
+        // Written in full under a hidden .{16 hex}-{name} file first, so a reader never sees a partly copied image;
+        // isPartial() recognises the same name
         return sprintf('%s/.%s-%s', $directory, bin2hex(random_bytes(8)), $filename);
     }
 
@@ -66,12 +65,5 @@ final readonly class ExclusiveCopy
         }
 
         throw new RuntimeException("Cannot create {$destinationPath}");
-    }
-
-    private function removePartial(string $partialPath): void
-    {
-        if (file_exists($partialPath)) {
-            @unlink($partialPath);
-        }
     }
 }

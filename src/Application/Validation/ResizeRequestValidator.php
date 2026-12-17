@@ -6,9 +6,16 @@ namespace App\Application\Validation;
 
 use App\Domain\Enums\StorageType;
 use App\Domain\Interfaces\ImageLibrary;
+use Symfony\Component\Validator\Constraints\Choice;
+use Symfony\Component\Validator\Constraints\NotBlank;
+use Symfony\Component\Validator\Constraints\Range;
+use Symfony\Component\Validator\Constraints\Regex;
+use Symfony\Component\Validator\Constraints\Sequentially;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 /**
- * The one validation of a resize for every entry point; reports all invalid fields at once.
+ * The one validation of a resize for every entry point; reports all invalid fields at once. The frame limits are
+ * those of openapi.yaml.
  */
 final readonly class ResizeRequestValidator
 {
@@ -17,8 +24,9 @@ final readonly class ResizeRequestValidator
 
     public function __construct(
         private ImageFileRules $fileRules,
-        private NameRule $names,
+        private FileNames $names,
         private ImageLibrary $library,
+        private ValidatorInterface $validator,
     ) {}
 
     /**
@@ -28,72 +36,75 @@ final readonly class ResizeRequestValidator
     {
         $width = $this->frameSide(Field::MaxWidth, $input->maxWidth);
         $height = $this->frameSide(Field::MaxHeight, $input->maxHeight);
-        $source = $this->sourceOf($input);
-        if (!$source instanceof ValidationError) {
-            $source = $this->fileRules->check($source, is_int($width) ? $width : null, is_int($height) ? $height : null);
-        }
+        $image = $this->checkedSource($input, $width, $height);
         $storage = $this->storage($input->service);
         $outputFilename = $this->names->check(Field::OutputFilename, $input->outputFilename);
 
-        ValidationFailed::throwIfAny($source, $width, $height, $storage, $outputFilename);
-        assert(is_array($source) && is_int($width) && is_int($height) && $storage instanceof StorageType);
+        ValidationFailed::throwIfAny($image, $width, $height, $storage, $outputFilename);
+        assert($image instanceof CheckedImage && is_int($width) && is_int($height) && $storage instanceof StorageType);
         assert(!$outputFilename instanceof ValidationError);
 
-        [$file, $format] = $source;
+        return new ResizeRequest($image->file->path, $image->file->name, $image->format, $width, $height, $storage, $outputFilename);
+    }
 
-        return new ResizeRequest($file->path, $file->name, $format, $width, $height, $storage, $outputFilename);
+    // An invalid frame side is not compared with the image
+    private function checkedSource(ResizeInput $input, int|ValidationError $width, int|ValidationError $height): CheckedImage|ValidationError
+    {
+        $source = $this->sourceOf($input);
+
+        return $source instanceof ValidationError
+            ? $source
+            : $this->fileRules->check($source, is_int($width) ? $width : null, is_int($height) ? $height : null);
     }
 
     private function sourceOf(ResizeInput $input): SourceFile|ValidationError|null
     {
-        $image = $input->image === '' ? null : $input->image;
-        if ($image === null) {
-            return $input->file;
-        }
-        if ($input->file !== null) {
-            return new ValidationError(Field::Image, ErrorCode::ConflictsWithFile, 'Give either file or image, not both.');
-        }
+        $image = Field::given($input->image);
 
-        // The library answers null for a name that is not a plain image of its directory
-        $path = $this->library->path($image);
+        return match (true) {
+            $image === null => $input->file,
+            $input->file !== null => new ValidationError(Field::Image, ErrorCode::ConflictsWithFile, 'Give either file or image, not both.'),
+            default => $this->inputImage($image),
+        };
+    }
+
+    private function inputImage(string $name): SourceFile|ValidationError
+    {
+        $path = $this->library->path($name);
 
         return $path === null
-            ? SourceFile::rejected(ErrorCode::NotFound, $image, Field::Image)
-            : SourceFile::at($path, $image, Field::Image);
+            ? new ValidationError(Field::Image, ErrorCode::NotFound, 'The image does not exist in the input directory.')
+            : SourceFile::at($path, $name, Field::Image);
     }
 
     private function frameSide(Field $field, ?string $value): int|ValidationError
     {
-        if ($value === null || $value === '') {
-            return new ValidationError($field, ErrorCode::Required, sprintf('%s is required.', $field->value));
-        }
-        if (preg_match('/^\d+\z/', $value) !== 1) {
-            return new ValidationError($field, ErrorCode::NotInteger, sprintf('%s must be a whole number.', $field->value));
-        }
-
-        $side = (int) $value;
-        if ($side < self::MIN_FRAME_SIDE || $side > self::MAX_FRAME_SIDE) {
-            return new ValidationError($field, ErrorCode::OutOfRange, sprintf(
-                '%s must be between %d and %d.',
-                $field->value,
-                self::MIN_FRAME_SIDE,
-                self::MAX_FRAME_SIDE,
-            ));
-        }
-
-        return $side;
+        return ValidationError::firstOf($field, $this->validator->validate($value, new Sequentially([
+            new NotBlank(message: sprintf('%s is required.', $field->value), payload: ErrorCode::Required),
+            // A negative whole number is a number out of range, not a malformed one
+            new Regex(
+                pattern: '/^-?\d+\z/',
+                message: sprintf('%s must be a whole number.', $field->value),
+                payload: ErrorCode::NotInteger,
+            ),
+            new Range(
+                notInRangeMessage: sprintf('%s must be between %d and %d.', $field->value, self::MIN_FRAME_SIDE, self::MAX_FRAME_SIDE),
+                min: self::MIN_FRAME_SIDE,
+                max: self::MAX_FRAME_SIDE,
+                payload: ErrorCode::OutOfRange,
+            ),
+        ]))) ?? (int) $value;
     }
 
     private function storage(?string $value): StorageType|ValidationError
     {
-        if ($value === null || $value === '') {
-            return StorageType::Local;
-        }
+        $value = Field::given($value) ?? StorageType::Local->value;
+        $services = array_column(StorageType::cases(), 'value');
 
-        return StorageType::tryFrom($value) ?? new ValidationError(
-            Field::Service,
-            ErrorCode::Unsupported,
-            sprintf('service must be one of: %s.', implode(', ', array_column(StorageType::cases(), 'value'))),
-        );
+        return ValidationError::firstOf(Field::Service, $this->validator->validate($value, new Choice(
+            choices: $services,
+            message: sprintf('service must be one of: %s.', implode(', ', $services)),
+            payload: ErrorCode::Unsupported,
+        ))) ?? StorageType::from($value);
     }
 }

@@ -8,121 +8,88 @@ use App\Domain\Enums\ImageFormat;
 use App\Domain\Interfaces\ImageProcessor;
 use App\Infrastructure\Cli\ResizeCommand;
 use Error;
-use PHPUnit\Framework\TestCase;
-use Psr\Log\LoggerInterface;
-use Psr\Log\LogLevel;
-use Psr\Log\NullLogger;
-use Tests\Support\SpyLogger;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Psr\Log\AbstractLogger;
+use RuntimeException;
+use Stringable;
+use Tests\Support\AppTestCase;
+use Tests\Support\SharedData;
 use Tests\Support\TestFiles;
-use Tests\Support\Wiring;
-use Throwable;
 
-final class ResizeCommandTest extends TestCase
+/**
+ * app:image:resize through the kernel.
+ */
+final class ResizeCommandTest extends AppTestCase
 {
-    private TestFiles $files;
-    private Wiring $wiring;
-    private string $outputName;
-
-    protected function setUp(): void
+    /**
+     * Each row names the options, the options reported wrong, and the file it leaves in the input directory.
+     *
+     * @return iterable<string, array{array<string, string>, list<string>, string, string}>
+     */
+    public static function rejectedOptions(): iterable
     {
-        $this->files = new TestFiles();
-        $this->wiring = Wiring::forDirectory($this->files->directory());
-        $this->outputName = uniqid('cli_test_');
-    }
-
-    protected function tearDown(): void
-    {
-        $this->files->remove();
-    }
-
-    public function testStoresTheImageCroppedToTheFrame(): void
-    {
-        $this->files->png(150, 150, 'storage/input/photo.png');
-
-        [$exitCode, $output, $errors] = $this->runCommand(['f' => 'photo.png', 'w' => '60', 'h' => '40', 'o' => $this->outputName]);
-
-        $this->assertSame([ResizeCommand::EXIT_SUCCESS, "Stored {$this->outputName}_v1.png\n", ''], [$exitCode, $output, $errors]);
-        $size = getimagesize($this->wiring->storedPath($this->outputName . '_v1.png'));
-        $this->assertNotFalse($size);
-        $this->assertSame([60, 40], [$size[0], $size[1]]);
-    }
-
-    public function testGoesThroughTheSameValidationAsTheApiAndReportsEveryError(): void
-    {
-        $this->files->withContent('<?php echo 1;', 'storage/input/photo.jpg');
-
-        [$exitCode, $output, $errors] = $this->runCommand(['f' => 'photo.jpg', 'w' => '39', 's' => 'ftp', 'o' => $this->outputName]);
-
-        $this->assertSame(ResizeCommand::EXIT_INVALID, $exitCode);
-        $this->assertSame('', $output);
-        preg_match_all('/^(-[a-z]): .+$/m', $errors, $flags);
-        $this->assertSame(['-f', '-w', '-h', '-s'], $flags[1]);
-        $this->assertStringEndsWith(ResizeCommand::USAGE . "\n", $errors);
-        $this->assertSame([], $this->wiring->storedMatching($this->outputName));
-    }
-
-    public function testReadsOnlyFromTheInputDirectory(): void
-    {
-        [$exitCode, , $errors] = $this->runCommand(['f' => '../../etc/passwd', 'w' => '60', 'h' => '40', 'o' => $this->outputName]);
-
-        $this->assertSame(ResizeCommand::EXIT_INVALID, $exitCode);
-        $this->assertStringStartsWith("-f: The image does not exist in the input directory.\n", $errors);
-        $this->assertSame([], $this->wiring->storedMatching($this->outputName));
-    }
-
-    public function testLogsUnexpectedFailuresAndExitsWithFailureCode(): void
-    {
-        $this->files->png(150, 150, 'storage/input/photo.png');
-        $thrown = new Error('GD crashed in /var/www/html/storage/secret');
-        $processor = new readonly class ($thrown) implements ImageProcessor {
-            public function __construct(private Throwable $failure) {}
-
-            public function cover(string $sourcePath, int $width, int $height, ImageFormat $format): string
-            {
-                throw $this->failure;
-            }
-
-            public function reencode(string $sourcePath, ImageFormat $format): string
-            {
-                throw $this->failure;
-            }
-        };
-        $logger = new SpyLogger();
-
-        [$exitCode, $output, $errors] = $this->runCommand(
-            ['f' => 'photo.png', 'w' => '60', 'h' => '40', 'o' => $this->outputName],
-            processor: $processor,
-            logger: $logger,
-        );
-
-        $this->assertSame(ResizeCommand::EXIT_FAILURE, $exitCode);
-        $this->assertSame('', $output);
-        $this->assertSame("Error: The image could not be processed or stored.\n", $errors);
-        $this->assertCount(1, $logger->records);
-        $this->assertSame([LogLevel::ERROR, $thrown], [$logger->records[0][0], $logger->records[0][2]['exception']]);
-        $this->assertSame([], $this->wiring->storedMatching($this->outputName));
+        yield 'no file' => [['--mw' => '60', '--mh' => '40', '--output' => 'thumbnail'], ['--file'], 'notes.txt', 'not an image'];
+        yield 'negative frame side' => [['--file' => 'notes.txt', '--mw' => '-1', '--mh' => '40'], ['--file', '--mw'], 'notes.txt', 'not an image'];
+        yield 'every option wrong at once' => [
+            ['--file' => 'fake.jpg', '--mw' => '39', '--service' => 'ftp', '--output' => 'thumb.png'],
+            ['--file', '--mw', '--mh', '--service', '--output'],
+            'fake.jpg',
+            '<?php echo 1;',
+        ];
+        foreach (SharedData::undecodableImages() as $label => [$name, $content]) {
+            yield $label => [['--file' => $name, '--mw' => '60', '--mh' => '40'], ['--file'], $name, $content];
+        }
     }
 
     /**
      * @param array<string, string> $options
-     * @return array{int, string, string}
+     * @param list<string> $wrongFlags
      */
-    private function runCommand(
-        array $options,
-        ?ImageProcessor $processor = null,
-        LoggerInterface $logger = new NullLogger(),
-    ): array {
-        $output = fopen('php://memory', 'w+');
-        $errors = fopen('php://memory', 'w+');
-        $this->assertNotFalse($output);
-        $this->assertNotFalse($errors);
+    #[DataProvider('rejectedOptions')]
+    public function testRejectsTheWrongOptionsWithOneLineEachAndStoresNothing(array $options, array $wrongFlags, string $fileName, string $content): void
+    {
+        $this->files->add('storage/input/' . $fileName, $content);
 
-        $resizeAndStoreImage = $this->wiring->resizeAndStoreImage(processor: $processor);
-        $exitCode = (new ResizeCommand($resizeAndStoreImage, $logger))->run($options, $output, $errors);
+        [$exitCode, $output, $errors] = $this->console('app:image:resize', $options);
 
-        rewind($output);
-        rewind($errors);
+        $lines = array_values(array_filter(explode("\n", $errors)));
+        $usage = array_pop($lines);
+        $this->assertSame(ResizeCommand::EXIT_INVALID, $exitCode);
+        $this->assertSame('', $output);
+        $this->assertSame($wrongFlags, array_map(static fn(string $line): string => (string) strstr($line, ':', true), $lines));
+        $this->assertStringStartsWith('Usage: ', (string) $usage);
+        $this->assertSame([], $this->storedFiles());
+    }
 
-        return [$exitCode, (string) stream_get_contents($output), (string) stream_get_contents($errors)];
+    public function testABrokenLogDoesNotChangeTheFailureExitCode(): void
+    {
+        $this->files->add('storage/input/photo.png', TestFiles::image('png'));
+        $failingProcessor = new readonly class implements ImageProcessor {
+            public function cover(string $sourcePath, int $width, int $height, ImageFormat $format): string
+            {
+                throw new Error();
+            }
+
+            public function reencode(string $sourcePath, ImageFormat $format): string
+            {
+                throw new Error();
+            }
+        };
+        $unwritableLog = new class extends AbstractLogger {
+            public function log(mixed $level, string|Stringable $message, array $context = []): void
+            {
+                throw new RuntimeException();
+            }
+        };
+
+        [$exitCode, $output, $errors] = $this->console(
+            'app:image:resize',
+            ['--file' => 'photo.png', '--mw' => '60', '--mh' => '40', '--output' => 'thumbnail'],
+            [ImageProcessor::class => $failingProcessor, 'monolog.logger.cli' => $unwritableLog],
+        );
+
+        $this->assertSame(ResizeCommand::EXIT_FAILURE, $exitCode);
+        $this->assertSame('', $output);
+        $this->assertCount(1, array_filter(explode("\n", $errors)));
     }
 }

@@ -1,0 +1,15 @@
+framework:
+    http_method_override: false
+    allowed_http_method_override: []
+    # Symfony adds X-Robots-Tag: noindex in debug; the API answers the same in every environment
+    disallow_search_engine_index: false
+    handle_all_throwables: true
+    php_errors:
+        log: true
+    # Used only where no HTTP request sets the host and port (the CLI); see RuntimeEnvironment
+    router:
+        default_uri: '%env(app_default_uri:DEFAULT_URI)%'
+
+when@test:
+    framework:
+        test: true

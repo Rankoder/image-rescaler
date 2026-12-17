@@ -1,0 +1,32 @@
+monolog:
+    channels: ['cli', 'deprecation']
+    handlers:
+        stderr:
+            type: stream
+            path: 'php://stderr'
+            level: debug
+            # The CLI writes its one error line itself and keeps the details in cli.log
+            channels: ['!cli', '!console', '!http_client', '!event', '!deprecation']
+        cli:
+            type: stream
+            path: '%kernel.logs_dir%/cli.log'
+            level: info
+            channels: ['cli', 'console', 'http_client']
+
+when@prod:
+    monolog:
+        handlers:
+            stderr:
+                type: stream
+                path: 'php://stderr'
+                level: info
+                # The router logs every matched route at info; the request log stays free of it
+                channels: ['!request', '!cli', '!console', '!http_client', '!event', '!deprecation']
+
+when@test:
+    monolog:
+        handlers:
+            stderr:
+                type: 'null'
+            cli:
+                type: 'null'

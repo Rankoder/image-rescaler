@@ -19,7 +19,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.5'
-          extensions: exif, fileinfo, gd
+          extensions: exif, fileinfo, gd, posix, xml
           tools: composer:v2
           coverage: none
 
@@ -27,6 +27,20 @@ jobs:
 
       # Tests take their environment from phpunit.xml; no .env file is needed
       - run: composer check
+
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          tools: composer:v2
+          coverage: none
+
+      # Checks the locked versions only, so no dependencies need installing
+      - run: composer audit --locked
 
   prod-image:
     runs-on: ubuntu-latest
@@ -39,6 +53,17 @@ jobs:
       - run: docker compose -f compose.prod.yaml up --build -d --wait --wait-timeout 120
 
       - run: curl --fail --silent http://localhost:8080/health
+
+      # The sample images are in place, and what Apache answers itself is the API's JSON
+      - name: Live image answers
+        run: |
+          url=$(curl --fail --silent -F image=landscape.jpg -F max_width=60 -F max_height=40 http://localhost:8080/upload | jq -r .url)
+          curl --fail --silent --output /dev/null "$url"
+          answer() { curl --silent --output /dev/null --write-out '%{http_code} %{content_type}' --path-as-is "$@"; }
+          for path in '/files/..%2F' '/.htaccess' '/server-status'; do
+            test "$(answer "http://localhost:8080$path")" = '404 application/json'
+          done
+          test "$(answer -X TRACE http://localhost:8080/)" = '405 application/json'
 
       - if: failure()
         run: docker compose -f compose.prod.yaml logs web

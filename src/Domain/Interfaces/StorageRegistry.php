@@ -8,5 +8,5 @@ use App\Domain\Enums\StorageType;
 
 interface StorageRegistry
 {
-    public function get(StorageType $type): StorageServiceInterface;
+    public function get(StorageType $type): ImageStorage;
 }
