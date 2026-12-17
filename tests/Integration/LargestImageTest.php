@@ -9,8 +9,8 @@ use PHPUnit\Framework\TestCase;
 use Tests\Support\TestFiles;
 
 /**
- * The largest images the service accepts, processed in their own processes with the production memory limit
- * from docker/php.ini, so the result does not depend on the host's php.ini.
+ * The largest images the service accepts, processed in their own processes with a booted kernel and the
+ * production memory limit from docker/php.ini, so the result does not depend on the host's php.ini.
  */
 final class LargestImageTest extends TestCase
 {
