@@ -77,7 +77,7 @@ docker compose -f compose.prod.yaml up --build -d
 docker compose -f compose.prod.yaml ps      # STATUS shows (healthy)
 ```
 
-Both `compose.yaml` and `compose.prod.yaml` read the same `.env`: when `.env` keeps the same `APP_PORT`, stop the development container first (`docker compose stop`). With `# COMPOSE_PROJECT_NAME` commented out in `.env`, you can also run `prod` (`image-rescaler-prod`) alongside `dev` by changing `APP_PORT` in `.env` before running `docker compose -f compose.prod.yaml up --build -d` — Compose passes that port into the container; with an empty `DEFAULT_URI`, the CLI builds `local` URLs on `localhost` with that port, so they match the published port. HTTP responses take the host and port from the `Host` header of each request. Files stored with the `local` service and the input directory live in the `storage` volume, which starts with the sample images when it is created.
+Both `compose.yaml` and `compose.prod.yaml` read the same `.env`: when `.env` keeps the same `APP_PORT`, stop the development container first (`docker compose stop`). With `# COMPOSE_PROJECT_NAME` commented out in `.env`, you can also run `prod` (`image-rescaler-prod`) alongside `dev` by changing `APP_PORT` in `.env` before running `docker compose -f compose.prod.yaml up --build -d` — Compose passes that port into the container; with an empty `DEFAULT_URI`, the CLI builds `local` URLs on `localhost` with that port, so they match the published port. HTTP responses take the host and port from the `Host` header of each request; a request without one (HTTP/1.0) gets `localhost` with port `8080`, whatever `APP_PORT` is. Files stored with the `local` service and the input directory live in the `storage` volume, which starts with the sample images when it is created.
 
 ## Configuration
 
@@ -268,6 +268,7 @@ openapi.yaml               API contract
 resources/images/          sample images, copied into the input directory on start
 docker/entrypoint.sh       dev container start: dependencies, storage and input dirs, partial cleanup, sample images, Apache
 docker/entrypoint-prod.sh  prod container start: partial cleanup (`app:storage:remove-partials`), Apache
+docker/apache.conf         Apache: the errors it answers itself (404, TRACE 405) as the API's JSON, ServerName
 docker/php.ini             PHP settings: errors to the log, not to responses
 docker/xdebug.ini          Xdebug settings, dev image only
 docs/                      step-by-step guides, linked from this README

@@ -40,6 +40,10 @@ RUN sed -ri -e 's!^Listen 80$!Listen 8080!' /etc/apache2/ports.conf \
 
 COPY docker/php.ini "$PHP_INI_DIR/conf.d/app.ini"
 
+# Errors Apache answers itself come as the API's JSON; mod_status would answer /server-status with a 403
+COPY docker/apache.conf /etc/apache2/conf-available/app.conf
+RUN a2enmod headers && a2dismod -f status && a2enconf app
+
 WORKDIR /var/www/html/
 
 EXPOSE 8080
@@ -112,6 +116,9 @@ COPY docker/entrypoint-prod.sh /usr/local/bin/
 RUN chmod +x /usr/local/bin/entrypoint-prod.sh
 
 USER www-data
+
+# The container cache is built once here, as www-data; settings come from the environment at run time
+RUN bin/console cache:warmup
 
 ENTRYPOINT ["entrypoint-prod.sh"]
 CMD ["apache2-foreground"]
