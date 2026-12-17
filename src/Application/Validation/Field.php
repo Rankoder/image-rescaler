@@ -13,4 +13,10 @@ enum Field: string
     case MaxHeight = 'max_height';
     case Service = 'service';
     case OutputFilename = 'output_filename';
+
+    // A field sent empty counts as not given, as an empty form field does
+    public static function given(?string $value): ?string
+    {
+        return $value === '' ? null : $value;
+    }
 }

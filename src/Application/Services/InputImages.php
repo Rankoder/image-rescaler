@@ -50,8 +50,7 @@ final readonly class InputImages
         ValidationFailed::throwIfAny($directoryFull ? $this->limitReached() : null, $source, $chosenName);
         assert($source instanceof CheckedImage && !$chosenName instanceof ValidationError);
 
-        $baseName = $chosenName ?? $this->names->safeVersionOf(pathinfo($source->file->name, PATHINFO_FILENAME));
-        $filename = $baseName . '.' . $source->format->extension();
+        $filename = $this->names->inputFilenameFor($source, $chosenName);
 
         $reencodedPath = $this->processor->reencode($source->file->path, $source->format);
         $outcome = $this->library->addWithinLimit($reencodedPath, $filename, self::MAX_IMAGES);

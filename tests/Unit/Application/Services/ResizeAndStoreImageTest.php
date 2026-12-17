@@ -25,6 +25,7 @@ use RuntimeException;
 use Symfony\Component\Validator\Validation;
 use Tests\Support\FakeImageInspector;
 use Tests\Support\InMemoryImageLibrary;
+use Tests\Support\ThrowingStorageRegistry;
 
 final class ResizeAndStoreImageTest extends TestCase
 {
@@ -33,14 +34,7 @@ final class ResizeAndStoreImageTest extends TestCase
 
     public function testDoesNotResizeWhenSelectingTheStorageFails(): void
     {
-        $storages = new class implements StorageRegistry {
-            public function get(StorageType $type): ImageStorage
-            {
-                throw new RuntimeException('Dropbox access token is not set.');
-            }
-        };
-
-        $service = $this->service($storages);
+        $service = $this->service(new ThrowingStorageRegistry(new RuntimeException('Dropbox access token is not set.')));
 
         try {
             $service->handle(new ResizeInput(SourceFile::at('/tmp/upload', 'photo.jpg'), '60', '40', 'dropbox', 'thumb'));

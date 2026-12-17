@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Application\Validation;
 
+use App\Application\Validation\CheckedImage;
 use App\Application\Validation\FileNames;
 use App\Application\Validation\ResizeRequest;
+use App\Application\Validation\SourceFile;
 use App\Domain\Enums\ImageFormat;
 use App\Domain\Enums\StorageType;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -15,47 +17,51 @@ use Symfony\Component\Validator\Validation;
 final class FileNamesTest extends TestCase
 {
     /**
-     * @return iterable<string, array{string, ImageFormat, ?string, string}>
+     * @return iterable<string, array{string, ?string, string}>
      */
     public static function outputNames(): iterable
     {
-        yield 'chosen name of a JPEG ends with jpg' => ['photo.jpeg', ImageFormat::Jpeg, 'thumbnail', '/^thumbnail\.jpg$/'];
-        yield 'generated without a base name falls back to image' => ['.jpg', ImageFormat::Jpeg, null, '/^resized_image_\w+\.jpg$/'];
-        yield 'generated from a Polish source name' => ['żółw.jpg', ImageFormat::Jpeg, null, '/^resized_zolw_\w+\.jpg$/'];
+        yield 'chosen name of a JPEG ends with jpg' => ['photo.jpeg', 'thumbnail', '/^thumbnail\.jpg$/'];
+        yield 'generated without a base name falls back to image' => ['.jpg', null, '/^resized_image_\w+\.jpg$/'];
+        yield 'generated from a Polish source name' => ['żółw.jpg', null, '/^resized_zolw_\w+\.jpg$/'];
     }
 
     #[DataProvider('outputNames')]
-    public function testTheOutputNameIsChosenOrGeneratedFromTheSource(string $sourceName, ImageFormat $format, ?string $chosen, string $pattern): void
+    public function testTheOutputNameIsChosenOrGeneratedFromTheSource(string $sourceName, ?string $chosen, string $pattern): void
     {
-        $request = new ResizeRequest('/tmp/source', $sourceName, $format, 60, 40, StorageType::Local, $chosen);
+        $request = new ResizeRequest('/tmp/source', $sourceName, ImageFormat::Jpeg, 60, 40, StorageType::Local, $chosen);
 
-        $this->assertMatchesRegularExpression($pattern, (new FileNames(Validation::createValidator()))->outputFilenameFor($request));
+        $this->assertMatchesRegularExpression($pattern, $this->names()->outputFilenameFor($request));
     }
 
     /**
-     * @return iterable<string, array{string, string}>
+     * @return iterable<string, array{string, ?string, string}>
      */
-    public static function looseNames(): iterable
+    public static function inputNames(): iterable
     {
-        yield 'safe name is kept' => ['photo-1_a', 'photo-1_a'];
-        yield 'Polish letters' => ['żółw', 'zolw'];
-        yield 'every Polish letter' => ['ąćęłńóśźż ĄĆĘŁŃÓŚŹŻ', 'acelnoszz_ACELNOSZZ'];
-        yield 'other multibyte letter' => ['café', 'caf_'];
-        yield 'emoji' => ['a😀b', 'a_b'];
-        yield 'not UTF-8' => ["a\xFFb", 'a_b'];
-        yield 'nothing left' => ['', 'image'];
+        yield 'chosen name with the canonical extension' => ['photo.jpeg', 'holiday', 'holiday.jpg'];
+        yield 'safe name is kept' => ['photo-1_a.jpg', null, 'photo-1_a.jpg'];
+        yield 'path and extension dropped' => ['../photo.jpeg', null, 'photo.jpg'];
+        yield 'Polish letters' => ['żółw.jpg', null, 'zolw.jpg'];
+        yield 'every Polish letter' => ['ąćęłńóśźż ĄĆĘŁŃÓŚŹŻ.jpg', null, 'acelnoszz_ACELNOSZZ.jpg'];
+        yield 'other multibyte letter' => ['café.jpg', null, 'caf_.jpg'];
+        yield 'emoji' => ['a😀b.jpg', null, 'a_b.jpg'];
+        yield 'not UTF-8' => ["a\xFFb.jpg", null, 'a_b.jpg'];
+        yield 'nothing left' => ['.jpg', null, 'image.jpg'];
     }
 
-    #[DataProvider('looseNames')]
-    public function testALooseNameIsMadeSafePerCharacter(string $name, string $expected): void
+    #[DataProvider('inputNames')]
+    public function testTheInputNameIsChosenOrASafeVersionOfTheFilesOwn(string $fileName, ?string $chosen, string $expected): void
     {
-        $this->assertSame($expected, (new FileNames(Validation::createValidator()))->safeVersionOf($name));
+        $image = new CheckedImage(SourceFile::at('/tmp/upload', $fileName), ImageFormat::Jpeg);
+
+        $this->assertSame($expected, $this->names()->inputFilenameFor($image, $chosen));
     }
 
     /**
      * @return iterable<string, array{string, bool}>
      */
-    public static function names(): iterable
+    public static function inputImageNames(): iterable
     {
         yield 'JPEG' => ['photo.jpg', true];
         yield 'WebP with a dash and an underscore' => ['a-b_1.webp', true];
@@ -77,9 +83,14 @@ final class FileNamesTest extends TestCase
         yield 'one character over the limit' => [str_repeat('a', 101) . '.jpg', false];
     }
 
-    #[DataProvider('names')]
+    #[DataProvider('inputImageNames')]
     public function testOnlyPlainImageNamesAreInputImages(string $name, bool $isInputImage): void
     {
-        $this->assertSame($isInputImage, (new FileNames(Validation::createValidator()))->isInputImage($name));
+        $this->assertSame($isInputImage, $this->names()->isInputImage($name));
+    }
+
+    private function names(): FileNames
+    {
+        return new FileNames(Validation::createValidator());
     }
 }

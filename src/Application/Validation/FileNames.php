@@ -11,9 +11,8 @@ use Symfony\Component\Validator\Constraints\Sequentially;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 /**
- * File names of the service: the name a client chooses (letters, digits, - and _, up to 100 characters),
- * the plain name of an image in the input directory (the same characters and spaces, an image extension in
- * any case), and the name a resized image is stored under.
+ * The file names of the service: names a client chooses, plain names of input images, and the names images are
+ * added and stored under.
  */
 final readonly class FileNames
 {
@@ -30,7 +29,8 @@ final readonly class FileNames
      */
     public function check(Field $field, ?string $value): string|ValidationError|null
     {
-        if ($value === null || $value === '') {
+        $value = Field::given($value);
+        if ($value === null) {
             return null;
         }
 
@@ -53,19 +53,29 @@ final readonly class FileNames
         return preg_match($this->inputImagePattern(), $name) === 1;
     }
 
-    public function outputFilenameFor(ResizeRequest $request): string
+    public function inputFilenameFor(CheckedImage $image, ?string $chosenName): string
     {
-        $baseName = $request->outputFilename
-            ?? 'resized_' . $this->safeVersionOf(pathinfo($request->sourceName, PATHINFO_FILENAME)) . '_' . uniqid();
-
-        return $baseName . '.' . $request->format->extension();
+        return $this->withExtension($chosenName ?? $this->safeBaseNameOf($image->file->name), $image->format);
     }
 
-    // A name taken from somewhere the client controls only loosely, such as an uploaded file's own name.
-    // Polish letters become ASCII, any other character one _; a name that is not UTF-8 is replaced byte by byte.
-    public function safeVersionOf(string $value): string
+    public function outputFilenameFor(ResizeRequest $request): string
     {
-        $ascii = strtr($value, self::POLISH_TO_ASCII);
+        return $this->withExtension(
+            $request->outputFilename ?? 'resized_' . $this->safeBaseNameOf($request->sourceName) . '_' . uniqid(),
+            $request->format,
+        );
+    }
+
+    private function withExtension(string $baseName, ImageFormat $format): string
+    {
+        return $baseName . '.' . $format->extension();
+    }
+
+    // For a name the client controls only loosely, such as an uploaded file's own name. Polish letters become ASCII,
+    // any other character one _; a name that is not UTF-8 is replaced byte by byte.
+    private function safeBaseNameOf(string $filename): string
+    {
+        $ascii = strtr(pathinfo($filename, PATHINFO_FILENAME), self::POLISH_TO_ASCII);
         $replaced = preg_replace('/[^A-Za-z0-9_-]/u', '_', $ascii) ?? preg_replace('/[^A-Za-z0-9_-]/', '_', $ascii);
         $safe = substr($replaced ?? '', 0, self::MAX_LENGTH);
 

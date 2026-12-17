@@ -23,10 +23,10 @@ The use cases shared by HTTP and the CLI and the one validation of their input. 
 | `ResizeRequestValidator` | `validate(ResizeInput): ResizeRequest`; reports all invalid fields at once |
 | `ResizeRequest` | validated input: source path and name, `ImageFormat`, frame size, `StorageType`, output name |
 | `ImageFileRules` | `check()`: the rules every source image follows; a `CheckedImage` or the first error |
-| `FileNames` | file names: a client-chosen name without extension (`check()`), a plain input image name (`isInputImage()`: letters, digits, `-`, `_` and spaces, not starting with a space or a dot, and an image extension in any case), the stored name of a resized image (`outputFilenameFor(ResizeRequest)`); `safeVersionOf()` for names the client controls only loosely: per character, Polish letters to ASCII, any other character outside letters, digits, `-` and `_` to one `_` |
+| `FileNames` | the file names of the service: `check()` a client-chosen name, `isInputImage()`, `inputFilenameFor()`, `outputFilenameFor()` |
 | `ValidationError` | one error: `Field` (or `null` for the whole request), `ErrorCode`, message |
 | `ValidationFailed` | exception carrying the list of `ValidationError` |
-| `Field`, `ErrorCode` | enums whose values are the field names and error codes of the HTTP contract |
+| `Field`, `ErrorCode` | enums whose values are the field names and error codes of the HTTP contract; `Field::given()` treats an empty value as not given |
 
 The limits these classes check and the error codes they return are part of the HTTP contract in `openapi.yaml`.
 

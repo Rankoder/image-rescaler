@@ -57,7 +57,7 @@ final readonly class ResizeRequestValidator
 
     private function sourceOf(ResizeInput $input): SourceFile|ValidationError|null
     {
-        $image = $input->image === '' ? null : $input->image;
+        $image = Field::given($input->image);
 
         return match (true) {
             $image === null => $input->file,
@@ -97,7 +97,8 @@ final readonly class ResizeRequestValidator
 
     private function storage(?string $value): StorageType|ValidationError
     {
-        if ($value === null || $value === '') {
+        $value = Field::given($value);
+        if ($value === null) {
             return StorageType::Local;
         }
 
