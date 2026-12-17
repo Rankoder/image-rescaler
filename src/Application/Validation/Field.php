@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Application\Validation;
 
+/**
+ * The form fields of openapi.yaml an error can be about.
+ */
 enum Field: string
 {
     case File = 'file';

@@ -6,6 +6,9 @@ namespace App\Application\Validation;
 
 use Symfony\Component\Validator\ConstraintViolationListInterface;
 
+/**
+ * One error as the contract reports it; a null field means the whole request.
+ */
 final readonly class ValidationError
 {
     public function __construct(

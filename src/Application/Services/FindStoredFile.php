@@ -10,7 +10,8 @@ use App\Domain\Interfaces\StoredFileReader;
 use App\Domain\ValueObjects\StoredFileInfo;
 
 /**
- * A stored image by its name: a name that cannot be one of them is refused before the reader is asked.
+ * A stored image of the local service by its name. A name the service cannot have given (the `/files/{name}` pattern
+ * of openapi.yaml) is refused before the reader is asked.
  */
 final readonly class FindStoredFile
 {
@@ -23,7 +24,6 @@ final readonly class FindStoredFile
         return $this->isStoredName($name) ? $this->reader->find($name) : null;
     }
 
-    // Served names use the canonical extension of each format only (.jpg, not .jpeg), as the contract says
     private function isStoredName(string $name): bool
     {
         $extensions = array_map(
