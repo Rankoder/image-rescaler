@@ -66,12 +66,12 @@ final class ResizeCommand extends Command
     private function resizeInput(InputInterface $input): ResizeInput
     {
         return new ResizeInput(
-            null,
-            $this->value($input, 'mw'),
-            $this->value($input, 'mh'),
-            $this->value($input, 'service'),
-            $this->value($input, 'output'),
-            $this->value($input, 'file'),
+            file: null,
+            maxWidth: $this->value($input, 'mw'),
+            maxHeight: $this->value($input, 'mh'),
+            service: $this->value($input, 'service'),
+            outputFilename: $this->value($input, 'output'),
+            image: $this->value($input, 'file'),
         );
     }
 

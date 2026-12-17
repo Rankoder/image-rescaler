@@ -48,10 +48,10 @@ final readonly class MultipartRequest
         $this->assertFullyUploaded();
     }
 
-    public function field(string $name): ?string
+    public function field(Field $field): ?string
     {
         // $request->request->get() throws on an array, so read the bag as a plain array
-        $value = $this->request->request->all()[$name] ?? null;
+        $value = $this->request->request->all()[$field->value] ?? null;
 
         if (is_array($value)) {
             return '[]';
@@ -134,7 +134,7 @@ final readonly class MultipartRequest
 
     private function uploadedFile(): ?UploadedFile
     {
-        $file = $this->request->files->get('file');
+        $file = $this->request->files->get(Field::File->value);
 
         return $file instanceof UploadedFile ? $file : null;
     }

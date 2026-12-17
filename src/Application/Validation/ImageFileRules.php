@@ -13,7 +13,8 @@ use App\Domain\ValueObjects\ImageInfo;
  */
 final readonly class ImageFileRules
 {
-    private const int MAX_FILE_BYTES = 5 * 1024 * 1024;
+    private const int MAX_FILE_MEGABYTES = 5;
+    private const int MAX_FILE_BYTES = self::MAX_FILE_MEGABYTES * 1024 * 1024;
     private const int MAX_SOURCE_SIDE = 5000;
 
     public function __construct(private ImageInspector $inspector) {}
@@ -43,7 +44,7 @@ final readonly class ImageFileRules
         $image = $this->inspector->inspect($file->path);
         $format = ImageFormat::tryFrom($image->mimeType ?? '');
         if ($image === null || $format === null) {
-            return $this->error($file, ErrorCode::UnsupportedType, 'The file is not a JPEG, PNG or WebP image.');
+            return $this->error($file, ErrorCode::UnsupportedType, sprintf('The file is not a %s image.', $this->formats()));
         }
 
         return $this->checkExtension($file, $format)
@@ -102,12 +103,21 @@ final readonly class ImageFileRules
     {
         return $this->inspector->decodes($file->path)
             ? null
-            : $this->error($file, ErrorCode::UnsupportedType, 'The file cannot be decoded as a JPEG, PNG or WebP image.');
+            : $this->error($file, ErrorCode::UnsupportedType, sprintf('The file cannot be decoded as a %s image.', $this->formats()));
     }
 
     private function tooLarge(SourceFile $file): ValidationError
     {
-        return $this->error($file, ErrorCode::TooLarge, 'The file is larger than 5 MB.');
+        return $this->error($file, ErrorCode::TooLarge, sprintf('The file is larger than %d MB.', self::MAX_FILE_MEGABYTES));
+    }
+
+    // As in "JPEG, PNG or WebP"
+    private function formats(): string
+    {
+        $labels = array_map(static fn(ImageFormat $format): string => $format->label(), ImageFormat::cases());
+        $last = array_pop($labels);
+
+        return implode(', ', $labels) . ' or ' . $last;
     }
 
     private function error(SourceFile $file, ErrorCode $code, string $message): ValidationError

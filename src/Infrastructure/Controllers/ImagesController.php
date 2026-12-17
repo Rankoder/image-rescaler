@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Controllers;
 
 use App\Application\Services\InputImages;
+use App\Application\Validation\Field;
 use App\Infrastructure\Http\Json;
 use App\Infrastructure\Http\MultipartRequest;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -28,7 +29,7 @@ final readonly class ImagesController
     #[Route('/images', name: 'images_add', methods: ['POST'])]
     public function add(MultipartRequest $form): JsonResponse
     {
-        $name = $this->inputImages->add($form->file(), $form->field('name'));
+        $name = $this->inputImages->add($form->file(), $form->field(Field::Name));
 
         return Json::response(201, ['status' => 'success', 'name' => $name]);
     }
