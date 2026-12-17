@@ -6,45 +6,22 @@ namespace Tests\Integration;
 
 use Symfony\Component\Console\Command\Command;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Symfony\Bundle\FrameworkBundle\Console\Application;
-use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Console\Tester\CommandTester;
+use Tests\Support\StorageCommandTestCase;
 use Tests\Support\StorageLayout;
-use Tests\Support\TestFiles;
-use Tests\Support\UsesTemporaryDirectories;
 
 /**
  * app:storage:remove-partials through the Symfony console, in a temporary storage and input directory.
  */
-final class RemovePartialsCommandTest extends KernelTestCase
+final class RemovePartialsCommandTest extends StorageCommandTestCase
 {
-    use UsesTemporaryDirectories;
-
-    private TestFiles $files;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        $this->files = new TestFiles();
-    }
-
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->restoreTemporaryDirectories();
-        $this->files->remove();
-    }
-
     #[DataProvider('files')]
     public function testRemovesOnlyThePartialFilesLyingDirectlyInTheTwoDirectories(string $layout, string $directory, string $name, bool $isRemoved): void
     {
-        [$storage, $input] = StorageLayout::create($this->files, $layout);
-        $path = ($directory === 'storage' ? $storage : $input) . '/' . $name;
+        $directories = StorageLayout::create($this->files, $layout);
+        $path = $directories[$directory] . '/' . $name;
         file_put_contents($path, 'content');
 
-        [$exitCode, $output] = $this->runConsole($storage, $input);
+        [$exitCode, $output] = $this->runConsole('app:storage:remove-partials', $directories['storage'], $directories['input']);
 
         $this->assertSame([Command::SUCCESS, '', $isRemoved], [$exitCode, $output, !file_exists($path)]);
     }
@@ -74,12 +51,12 @@ final class RemovePartialsCommandTest extends KernelTestCase
     #[DataProvider('symlinks')]
     public function testKeepsASymlinkNamedLikeAPartialFileAndItsTarget(string $targetName, string $linkName): void
     {
-        [$storage, $input] = StorageLayout::create($this->files, 'input inside storage');
+        ['storage' => $storage, 'input' => $input] = StorageLayout::create($this->files, 'input inside storage');
         $target = $this->files->withContent('outside', $targetName);
         $link = $storage . '/' . $linkName;
         symlink($target, $link);
 
-        $this->runConsole($storage, $input);
+        $this->runConsole('app:storage:remove-partials', $storage, $input);
 
         $this->assertSame([true, true], [is_link($link), file_exists($target)]);
     }
@@ -92,16 +69,5 @@ final class RemovePartialsCommandTest extends KernelTestCase
     public static function symlinks(): iterable
     {
         yield 'link to a file outside' => ['outside.jpg', '.aaaaaaaaaaaaaaaa-link.jpg'];
-    }
-
-    /**
-     * @return array{int, string}
-     */
-    private function runConsole(string $storage, string $input): array
-    {
-        $this->useTemporaryDirectories($storage, $input);
-        $tester = new CommandTester((new Application(self::bootKernel()))->find('app:storage:remove-partials'));
-
-        return [$tester->execute([]), $tester->getDisplay()];
     }
 }

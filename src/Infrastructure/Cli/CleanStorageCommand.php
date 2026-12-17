@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Cli;
 
 use App\Domain\Interfaces\StorageCleanup;
+use App\Domain\ValueObjects\CleanupResult;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -35,11 +36,16 @@ final class CleanStorageCommand extends Command
             return $this->failure->write($output, 'The storage could not be cleaned.', 'Cleaning the storage failed', $failure);
         }
 
+        $this->report($output, $result);
+
+        return Command::SUCCESS;
+    }
+
+    private function report(OutputInterface $output, CleanupResult $result): void
+    {
         $output->writeln(sprintf('Removed %d %s.', $result->removed, $result->removed === 1 ? 'file' : 'files'));
         if ($result->inputSkipped) {
             $output->writeln('The input directory is outside the storage directory and was left as it is.');
         }
-
-        return Command::SUCCESS;
     }
 }

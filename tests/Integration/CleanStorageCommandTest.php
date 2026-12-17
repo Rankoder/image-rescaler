@@ -5,46 +5,23 @@ declare(strict_types=1);
 namespace Tests\Integration;
 
 use PHPUnit\Framework\Attributes\DataProvider;
-use Symfony\Bundle\FrameworkBundle\Console\Application;
-use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Command\Command;
-use Symfony\Component\Console\Tester\CommandTester;
+use Tests\Support\StorageCommandTestCase;
 use Tests\Support\StorageLayout;
-use Tests\Support\TestFiles;
-use Tests\Support\UsesTemporaryDirectories;
 
 /**
  * app:storage:clean through the Symfony console, in a temporary storage and input directory.
  */
-final class CleanStorageCommandTest extends KernelTestCase
+final class CleanStorageCommandTest extends StorageCommandTestCase
 {
-    use UsesTemporaryDirectories;
-
-    private TestFiles $files;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        $this->files = new TestFiles();
-    }
-
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->restoreTemporaryDirectories();
-        $this->files->remove();
-    }
-
     #[DataProvider('files')]
     public function testRemovesFilesFromTheTwoDirectoriesExceptThePlaceholders(string $directory, string $name, bool $isRemoved): void
     {
-        [$storage, $input] = StorageLayout::create($this->files, 'input inside storage');
-        $path = ($directory === 'storage' ? $storage : $input) . '/' . $name;
+        $directories = StorageLayout::create($this->files, 'input inside storage');
+        $path = $directories[$directory] . '/' . $name;
         file_put_contents($path, 'content');
 
-        [$exitCode] = $this->runConsole($storage, $input);
+        [$exitCode] = $this->runConsole('app:storage:clean', $directories['storage'], $directories['input']);
 
         $this->assertSame([Command::SUCCESS, $isRemoved], [$exitCode, !file_exists($path)]);
     }
@@ -70,13 +47,13 @@ final class CleanStorageCommandTest extends KernelTestCase
     #[DataProvider('symlinks')]
     public function testRemovesASymlinkAndKeepsItsTargetAndTheSubdirectories(string $targetName, string $linkName, string $subdirectory): void
     {
-        [$storage, $input] = StorageLayout::create($this->files, 'input inside storage');
+        ['storage' => $storage, 'input' => $input] = StorageLayout::create($this->files, 'input inside storage');
         $target = $this->files->withContent('outside', $targetName);
         $link = $storage . '/' . $linkName;
         symlink($target, $link);
         mkdir($storage . '/' . $subdirectory);
 
-        $this->runConsole($storage, $input);
+        $this->runConsole('app:storage:clean', $storage, $input);
 
         $this->assertSame([false, true, true], [is_link($link), file_exists($target), is_dir($storage . '/' . $subdirectory)]);
     }
@@ -95,11 +72,11 @@ final class CleanStorageCommandTest extends KernelTestCase
     #[DataProvider('inputsOutsideStorage')]
     public function testLeavesAnInputDirectoryOutsideTheStorageAloneAndSaysSo(string $layout, string $storedName, string $photoName, string $expectedOutput): void
     {
-        [$storage, $input] = StorageLayout::create($this->files, $layout);
+        ['storage' => $storage, 'input' => $input] = StorageLayout::create($this->files, $layout);
         $stored = $this->files->withContent('stored', 'storage/' . $storedName);
         $photo = $this->files->withContent('holiday', basename($input) . '/' . $photoName);
 
-        [$exitCode, $output] = $this->runConsole($storage, $input);
+        [$exitCode, $output] = $this->runConsole('app:storage:clean', $storage, $input);
 
         $this->assertSame([Command::SUCCESS, false, true, $expectedOutput], [$exitCode, file_exists($stored), file_exists($photo), $output]);
         $this->assertSame([$photoName], array_map('basename', glob($input . '/*') ?: []));
@@ -121,13 +98,13 @@ final class CleanStorageCommandTest extends KernelTestCase
     #[DataProvider('directoriesToRestore')]
     public function testPutsTheSampleImagesBackAndReportsTheRemovedFiles(string $layout, array $files, string $expectedOutput): void
     {
-        [$storage, $input] = StorageLayout::create($this->files, $layout);
+        ['storage' => $storage, 'input' => $input] = StorageLayout::create($this->files, $layout);
         foreach ($files as $file) {
             $this->files->withContent('content', $file);
         }
         $samples = glob(dirname(__DIR__, 2) . '/resources/images/*') ?: [];
 
-        [$exitCode, $output] = $this->runConsole($storage, $input);
+        [$exitCode, $output] = $this->runConsole('app:storage:clean', $storage, $input);
 
         $this->assertSame([Command::SUCCESS, $expectedOutput], [$exitCode, $output]);
         $this->assertNotSame([], $samples);
@@ -155,16 +132,5 @@ final class CleanStorageCommandTest extends KernelTestCase
             ['storage/new_v1.jpg'],
             "Removed 1 file.\n",
         ];
-    }
-
-    /**
-     * @return array{int, string}
-     */
-    private function runConsole(string $storage, string $input): array
-    {
-        $this->useTemporaryDirectories($storage, $input);
-        $tester = new CommandTester((new Application(self::bootKernel()))->find('app:storage:clean'));
-
-        return [$tester->execute([]), $tester->getDisplay()];
     }
 }

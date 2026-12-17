@@ -7,6 +7,7 @@ namespace Tests\Integration;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Command\Command;
+use Tests\Support\RunsConsoleProcess;
 use Tests\Support\StorageLayout;
 use Tests\Support\TestFiles;
 
@@ -15,6 +16,8 @@ use Tests\Support\TestFiles;
  */
 final class StorageProcessTest extends TestCase
 {
+    use RunsConsoleProcess;
+
     private TestFiles $files;
 
     protected function setUp(): void
@@ -30,7 +33,7 @@ final class StorageProcessTest extends TestCase
     #[DataProvider('commands')]
     public function testRemovesTheFileTheCommandIsAfter(string $command, string $name, string $output): void
     {
-        [$storage, $input] = StorageLayout::create($this->files, 'input inside storage');
+        ['storage' => $storage, 'input' => $input] = StorageLayout::create($this->files, 'input inside storage');
         $path = $this->files->withContent('content', 'storage/' . $name);
 
         [$exitCode, $stdout, $errors] = $this->runConsole($command, $storage, $input);
@@ -52,23 +55,6 @@ final class StorageProcessTest extends TestCase
      */
     private function runConsole(string $command, string $storage, string $input): array
     {
-        $process = proc_open(
-            [PHP_BINARY, dirname(__DIR__, 2) . '/bin/console', $command],
-            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
-            null,
-            [
-                'PATH' => (string) getenv('PATH'),
-                'APP_ENV' => 'cli_test',
-                'APP_DEBUG' => '1',
-                'STORAGE_DIR' => $storage,
-                'INPUT_DIR' => $input,
-            ],
-        );
-        $this->assertIsResource($process);
-        $output = (string) stream_get_contents($pipes[1]);
-        $errors = (string) stream_get_contents($pipes[2]);
-
-        return [proc_close($process), $output, $errors];
+        return $this->runConsoleProcess([$command], ['STORAGE_DIR' => $storage, 'INPUT_DIR' => $input]);
     }
 }

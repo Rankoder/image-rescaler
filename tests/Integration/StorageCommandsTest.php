@@ -9,38 +9,17 @@ use App\Domain\ValueObjects\CleanupResult;
 use PHPUnit\Framework\Attributes\DataProviderExternal;
 use RuntimeException;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
-use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 use Tests\Support\SpyLogger;
 use Tests\Support\StorageCommandData;
-use Tests\Support\TestFiles;
-use Tests\Support\UsesTemporaryDirectories;
+use Tests\Support\StorageCommandTestCase;
 
 /**
  * What app:storage:remove-partials and app:storage:clean do alike when a directory is missing or the disk fails.
  */
-final class StorageCommandsTest extends KernelTestCase
+final class StorageCommandsTest extends StorageCommandTestCase
 {
-    use UsesTemporaryDirectories;
-
-    private TestFiles $files;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        $this->files = new TestFiles();
-    }
-
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->restoreTemporaryDirectories();
-        $this->files->remove();
-    }
-
     #[DataProviderExternal(StorageCommandData::class, 'missingDirectories')]
     public function testAMissingDirectoryIsNotAnError(string $command, string $storage, string $input): void
     {

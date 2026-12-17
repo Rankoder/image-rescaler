@@ -27,6 +27,15 @@ final readonly class ExclusiveCopy
         }
     }
 
+    /**
+     * Whether the file name is one of the partial files this class writes, so orphans left by a killed process
+     * can be found and removed (by StorageCleanup).
+     */
+    public function isPartial(string $filename): bool
+    {
+        return preg_match('/^\.[0-9a-f]{16}-/', $filename) === 1;
+    }
+
     private function ensureSourceExists(string $sourcePath): void
     {
         if (!is_file($sourcePath)) {
@@ -39,15 +48,6 @@ final readonly class ExclusiveCopy
         if (!is_dir($directory) && !mkdir($directory, 0777, true) && !is_dir($directory)) {
             throw new RuntimeException(sprintf('Directory "%s" was not created', $directory));
         }
-    }
-
-    /**
-     * Whether the file name is one of the partial files this class writes, so orphans left by a killed process
-     * can be found and removed (by StorageCleanup).
-     */
-    public function isPartial(string $filename): bool
-    {
-        return preg_match('/^\.[0-9a-f]{16}-/', $filename) === 1;
     }
 
     private function partialPathFor(string $directory, string $filename): string

@@ -12,11 +12,11 @@ use InvalidArgumentException;
 final class StorageLayout
 {
     /**
-     * Creates both directories and returns [storage, input]. "storage2" is a sibling whose name starts with the
+     * Creates both directories and returns them as ['storage' => …, 'input' => …]. "storage2" is a sibling whose name starts with the
      * name of the storage directory, which a plain prefix comparison would take for a directory inside it.
      * With a missing input directory, only the storage directory is created.
      *
-     * @return array{string, string}
+     * @return array{storage: string, input: string}
      */
     public static function create(TestFiles $files, string $layout): array
     {
@@ -33,6 +33,6 @@ final class StorageLayout
             mkdir($input, 0o777, true);
         }
 
-        return [$storage, $input];
+        return ['storage' => $storage, 'input' => $input];
     }
 }
