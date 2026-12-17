@@ -92,7 +92,7 @@ Behind a reverse proxy, the proxy must pass the original `Host` header through. 
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | S3 credentials (or point `AWS_ACCESS_KEY_ID_FILE`, `AWS_SECRET_ACCESS_KEY_FILE` at non-empty secret files) |
 | `AWS_REGION` | S3 region, e.g. `eu-central-1` |
 | `AWS_BUCKET_NAME` | target bucket |
-| `DROPBOX_ACCESS_TOKEN` | Dropbox API token (or `DROPBOX_ACCESS_TOKEN_FILE`); the app needs the `files.content.write`, `files.metadata.read` and `sharing.write` scopes, the last one for the returned link |
+| `DROPBOX_ACCESS_TOKEN` | Dropbox API token (or `DROPBOX_ACCESS_TOKEN_FILE`); the app needs the `files.content.write`, `files.metadata.read`, `sharing.write` and `sharing.read` scopes, the last two for the returned link (`sharing.read` to reuse a link the file already has) |
 | `DROPBOX_DIRECTORY` | Dropbox folder the images go to, `/Apps/image-rescaler` by default; must start with `/` |
 | `INPUT_DIR` | input directory inside the container (used by `GET /images`, `POST /images` and the CLI); relative paths are resolved from the project root, `storage/input` when empty |
 
