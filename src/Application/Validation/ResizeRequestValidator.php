@@ -67,7 +67,8 @@ final readonly class ResizeRequestValidator
         if ($value === null || $value === '') {
             return new ValidationError($field, ErrorCode::Required, sprintf('%s is required.', $field->value));
         }
-        if (preg_match('/^\d+\z/', $value) !== 1) {
+        // A negative whole number is a number out of range, not a malformed one
+        if (preg_match('/^-?\d+\z/', $value) !== 1) {
             return new ValidationError($field, ErrorCode::NotInteger, sprintf('%s must be a whole number.', $field->value));
         }
 

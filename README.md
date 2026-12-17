@@ -92,7 +92,7 @@ Behind a reverse proxy, the proxy must pass the original `Host` header through. 
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | S3 credentials (or point `AWS_ACCESS_KEY_ID_FILE`, `AWS_SECRET_ACCESS_KEY_FILE` at non-empty secret files) |
 | `AWS_REGION` | S3 region, e.g. `eu-central-1` |
 | `AWS_BUCKET_NAME` | target bucket |
-| `DROPBOX_ACCESS_TOKEN` | Dropbox API token (or `DROPBOX_ACCESS_TOKEN_FILE`); the app needs the `files.content.write`, `files.metadata.read` and `sharing.write` scopes, the last one for the returned link |
+| `DROPBOX_ACCESS_TOKEN` | Dropbox API token (or `DROPBOX_ACCESS_TOKEN_FILE`); the app needs the `files.content.write`, `files.metadata.read`, `sharing.write` and `sharing.read` scopes, the last two for the returned link (`sharing.read` to reuse a link the file already has) |
 | `DROPBOX_DIRECTORY` | Dropbox folder the images go to, `/Apps/image-rescaler` by default; must start with `/` |
 | `INPUT_DIR` | input directory inside the container (used by `GET /images`, `POST /images` and the CLI); relative paths are resolved from the project root, `storage/input` when empty |
 
@@ -120,7 +120,7 @@ Tells whether the application is up; meant for container health checks and monit
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `file` | `file` or `image` | JPEG, PNG or WebP, at most 5 MB and 5000 × 5000 px (for JPEG, after EXIF orientation); the type is read from the content and the extension must match it |
+| `file` | `file` or `image` | JPEG, PNG or WebP, at most 5 MB and 5000 × 5000 px (for JPEG, after EXIF orientation); the type is read from the content and the extension must match it; a file that does not decode (an animated WebP, a truncated JPEG) is `unsupported_type` |
 | `image` | `file` or `image` | name of an image in the input directory (see `GET /images`) instead of sending a file; the same rules apply |
 | `max_width` | yes | width of the frame, 40–5000 px |
 | `max_height` | yes | height of the frame, 40–5000 px |
@@ -159,7 +159,7 @@ The codes are listed in [openapi.yaml](openapi.yaml). Processing and storage fai
 
 ### `GET /images`
 
-Lists the images in the input directory, `storage/input/`: the samples shipped in `resources/images/` (put there when the container starts, without replacing a file of the same name) and the ones added with `POST /images`.
+Lists the images in the input directory, `storage/input/`, whose names are plain: letters, digits, spaces, `-` and `_`, not starting with a space or a dot, and a `.jpg`, `.jpeg`, `.png` or `.webp` extension in any case (`My Photo.JPG`); other files are left out. They are the samples shipped in `resources/images/` (put there when the container starts, without replacing a file of the same name) and the ones added with `POST /images`.
 
 ```sh
 curl http://localhost:8080/images
@@ -174,7 +174,7 @@ curl -X POST http://localhost:8080/upload -F "image=landscape.jpg" -F "max_width
 
 ### `POST /images`
 
-Adds an image to the input directory. `file` follows the same rules as in `POST /upload`, without the frame; it is re-encoded in its own format (applying JPEG EXIF orientation) to strip embedded metadata (EXIF/GPS). The optional `name` (letters, digits, `-` and `_`, up to 100 characters) sets its name, otherwise the file's own name reduced to those characters is used, and the extension comes from the type. The input directory holds at most 10 images (including the sample ones), returning `422` `limit_reached` when full. A name that is taken is `422` `already_exists`: nothing is replaced.
+Adds an image to the input directory. `file` follows the same rules as in `POST /upload`, without the frame; it is re-encoded in its own format (applying JPEG EXIF orientation) to strip embedded metadata (EXIF/GPS). The optional `name` (letters, digits, `-` and `_`, up to 100 characters) sets its name, otherwise the file's own name is used, with Polish letters turned into ASCII and any other character into one `_` (`żółw.jpg` gives `zolw.jpg`), and the extension comes from the type. The input directory holds at most 10 images (including the sample ones), returning `422` `limit_reached` when full. A name that is taken is `422` `already_exists`: nothing is replaced.
 
 ```sh
 curl -X POST http://localhost:8080/images -F "file=@/path/to/photo.jpg" -F "name=holiday"

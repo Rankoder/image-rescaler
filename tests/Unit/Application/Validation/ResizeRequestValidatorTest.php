@@ -79,12 +79,44 @@ final class ResizeRequestValidatorTest extends TestCase
         );
     }
 
+    public function testAnImageThatDoesNotDecodeIsAnUnsupportedType(): void
+    {
+        $validator = new ResizeRequestValidator(
+            new ImageFileRules(new FakeImageInspector(1000, new ImageInfo('image/webp', 300, 200), decodes: false)),
+            new NameRule(),
+            new InMemoryImageLibrary([]),
+        );
+
+        $this->assertFails([[Field::File, ErrorCode::UnsupportedType]], $validator, new ResizeInput(SourceFile::at('/tmp/upload', 'photo.webp'), '60', '40'));
+    }
+
     public function testTheSourceIsNotComparedWithAnInvalidFrame(): void
     {
         $this->assertFails(
             [[Field::MaxWidth, ErrorCode::OutOfRange]],
             $this->validator(1000, new ImageInfo('image/png', 50, 50)),
             new ResizeInput(SourceFile::at('/tmp/upload', 'photo.png'), '6000', '40'),
+        );
+    }
+
+    /**
+     * @return iterable<string, array{string, string, Field}>
+     */
+    public static function negativeSides(): iterable
+    {
+        yield 'negative width' => ['-1', '40', Field::MaxWidth];
+        yield 'negative height' => ['60', '-1', Field::MaxHeight];
+        yield 'minus zero' => ['-0', '40', Field::MaxWidth];
+        yield 'huge negative number' => ['60', '-99999999999999999999999', Field::MaxHeight];
+    }
+
+    #[DataProvider('negativeSides')]
+    public function testANegativeNumberIsOutOfRange(string $width, string $height, Field $field): void
+    {
+        $this->assertFails(
+            [[$field, ErrorCode::OutOfRange]],
+            $this->validator(1000, new ImageInfo('image/png', 300, 200)),
+            new ResizeInput(SourceFile::at('/tmp/upload', 'photo.png'), $width, $height),
         );
     }
 

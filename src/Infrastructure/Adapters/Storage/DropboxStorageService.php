@@ -45,8 +45,7 @@ final class DropboxStorageService extends AbstractStorageService
                 ), 0, $e);
             }
 
-            $links = $this->dropbox->postToAPI('/sharing/list_shared_links', ['path' => $path, 'direct_only' => true])->getDecodedBody();
-            $link = is_array($links['links'] ?? null) ? ($links['links'][0] ?? null) : null;
+            $link = $this->existingLink($path);
         }
 
         if (!is_array($link) || !is_string($link['url'] ?? null)) {
@@ -54,6 +53,21 @@ final class DropboxStorageService extends AbstractStorageService
         }
 
         return $link['url'];
+    }
+
+    private function existingLink(string $path): mixed
+    {
+        try {
+            $links = $this->dropbox->postToAPI('/sharing/list_shared_links', ['path' => $path, 'direct_only' => true])->getDecodedBody();
+        } catch (DropboxClientException $e) {
+            throw new RuntimeException(sprintf(
+                '%s is stored on Dropbox and has a shared link, but it could not be listed; the token needs the sharing.read scope. Dropbox said: %s',
+                $path,
+                $e->getMessage(),
+            ), 0, $e);
+        }
+
+        return is_array($links['links'] ?? null) ? ($links['links'][0] ?? null) : null;
     }
 
     protected function createIfAbsent(string $sourcePath, string $destinationFilename): bool

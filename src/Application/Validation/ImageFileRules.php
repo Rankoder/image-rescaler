@@ -10,7 +10,8 @@ use App\Domain\ValueObjects\ImageInfo;
 
 /**
  * The rules every source image follows, uploaded or taken from the input directory: type from the
- * content matching the extension, size and dimensions, and with a frame, at least the frame's size.
+ * content matching the extension, size and dimensions, with a frame at least the frame's size, and last
+ * (it takes memory) that the whole image decodes.
  */
 final readonly class ImageFileRules
 {
@@ -42,6 +43,7 @@ final readonly class ImageFileRules
         return $this->checkExtension($file, $format)
             ?? $this->checkDimensions($file, $image)
             ?? $this->checkFrame($file, $image, $frameWidth, $frameHeight)
+            ?? ($this->inspector->decodes($file->path) ? null : $this->notDecodable($file))
             ?? [$file, $format];
     }
 
@@ -71,6 +73,11 @@ final readonly class ImageFileRules
     private function notAnImage(SourceFile $file): ValidationError
     {
         return $this->error($file, ErrorCode::UnsupportedType, 'The file is not a JPEG, PNG or WebP image.');
+    }
+
+    private function notDecodable(SourceFile $file): ValidationError
+    {
+        return $this->error($file, ErrorCode::UnsupportedType, 'The file cannot be decoded as a JPEG, PNG or WebP image.');
     }
 
     private function checkExtension(SourceFile $file, ImageFormat $format): ?ValidationError

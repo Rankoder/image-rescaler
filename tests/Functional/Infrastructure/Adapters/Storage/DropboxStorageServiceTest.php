@@ -122,6 +122,25 @@ final class DropboxStorageServiceTest extends TestCase
         }
     }
 
+    public function testAnExistingLinkWhoseListingFailsKeepsItsCause(): void
+    {
+        $cause = new DropboxClientException('{"error_summary": "missing_scope/"}', 401);
+        $dropbox = $this->createStub(Dropbox::class);
+        $dropbox->method('postToAPI')->willReturnCallback(
+            static fn(string $endpoint): never => throw ($endpoint === '/sharing/create_shared_link_with_settings'
+                ? new DropboxClientException('{"error_summary": "shared_link_already_exists/.."}', 409)
+                : $cause),
+        );
+
+        try {
+            $this->service($dropbox)->getPublicUrl('thumb_v1.jpg');
+            $this->fail('No exception was thrown.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($cause, $exception->getPrevious());
+            $this->assertStringContainsString('sharing.read', $exception->getMessage());
+        }
+    }
+
     public function testAnExistingLinkThatCannotBeListedFails(): void
     {
         $dropbox = $this->createStub(Dropbox::class);

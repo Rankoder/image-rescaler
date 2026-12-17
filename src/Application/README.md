@@ -21,8 +21,8 @@ The use cases shared by HTTP and the CLI and the one validation of their input. 
 | `SourceFile` | the image to process: `at()` a readable path, or `rejected()` with an `ErrorCode` |
 | `ResizeRequestValidator` | `validate(ResizeInput): ResizeRequest`; reports all invalid fields at once; an input image name goes to `ImageLibrary::path()`, which decides whether it is one |
 | `ResizeRequest` | validated input: source path and name, `ImageFormat`, frame size, `StorageType`, output name |
-| `ImageFileRules` | rules every source image follows: type from content matching the extension, size, dimensions, frame |
-| `NameRule` | file names: a client-chosen name without extension (`check()`), a plain input image name (`isInputImage()`), the stored name of a resized image (`outputFilenameFor(ResizeRequest)`); `safeVersionOf()` for names the client controls only loosely |
+| `ImageFileRules` | rules every source image follows: type from content matching the extension, size, dimensions, frame, and last that the image decodes (`unsupported_type` when not, e.g. an animated WebP or a truncated JPEG) |
+| `NameRule` | file names: a client-chosen name without extension (`check()`), a plain input image name (`isInputImage()`: letters, digits, `-`, `_` and spaces, not starting with a space or a dot, and an image extension in any case), the stored name of a resized image (`outputFilenameFor(ResizeRequest)`); `safeVersionOf()` for names the client controls only loosely: per character, Polish letters to ASCII, any other character outside letters, digits, `-` and `_` to one `_` |
 | `ValidationError` | one error: `Field` (or `null` for the whole request), `ErrorCode`, message |
 | `ValidationFailed` | exception carrying the list of `ValidationError` |
 | `Field`, `ErrorCode` | enums whose values are the field names and error codes of the HTTP contract |

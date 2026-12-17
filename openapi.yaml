@@ -76,10 +76,11 @@ paths:
                     Give exactly one of `file` and `image`.
                 image:
                   type: string
-                  pattern: '^[A-Za-z0-9_-]{1,100}\.(jpg|jpeg|png|webp)$'
+                  pattern: '^[A-Za-z0-9_-][A-Za-z0-9 _-]{0,99}\.([jJ][pP][eE]?[gG]|[pP][nN][gG]|[wW][eE][bB][pP])$'
                   description: |
                     Name of an image in the input directory, as `GET /images` lists it, instead of
-                    sending a file. The same rules apply as for `file`. A name that does not match
+                    sending a file. Spaces are allowed inside the name, not at its start; the
+                    extension may be in any case. The same rules apply as for `file`. A name that does not match
                     the pattern or leads outside the input directory (`../`, an absolute path, a
                     symlink pointing outside) is answered like a missing image: `422` with
                     `not_found` for `image`.

@@ -7,6 +7,7 @@ namespace Tests\Contract;
 use Closure;
 use App\Domain\Interfaces\StorageRegistry;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\DataProviderExternal;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -16,6 +17,7 @@ use Tests\Support\HttpKernelTestCase;
 use Tests\Support\SpyLogger;
 use Tests\Support\TestFiles;
 use Tests\Support\ThrowingStorageRegistry;
+use Tests\Support\UndecodableImageData;
 
 /**
  * One case per rule of openapi.yaml; every response is also checked against the contract.
@@ -172,6 +174,7 @@ final class UploadContractTest extends HttpKernelTestCase
         yield 'no file sent' => ['uploadError' => UPLOAD_ERR_NO_FILE, 'errors' => [['file', 'required']]];
         yield 'partly uploaded file' => ['status' => 400, 'uploadError' => UPLOAD_ERR_PARTIAL, 'errors' => [[null, 'malformed_request']]];
         yield 'frame side above 5000' => ['fields' => ['max_width' => '5001'], 'errors' => [['max_width', 'out_of_range']]];
+        yield 'negative frame side' => ['fields' => ['max_height' => '-1'], 'errors' => [['max_height', 'out_of_range']]];
         yield 'field sent as an array comes with the errors of other fields' => [
             'fields' => ['max_width' => '39', 'service' => ['s3']],
             'errors' => [['max_width', 'out_of_range'], ['service', 'unsupported']],
@@ -232,6 +235,14 @@ final class UploadContractTest extends HttpKernelTestCase
 
         $this->assertErrorEnvelope($status, $errors, $response);
         $this->assertSame([], $this->storedFiles());
+    }
+
+    #[DataProviderExternal(UndecodableImageData::class, 'images')]
+    public function testAnImageThatDoesNotDecodeIsAnUnsupportedType(string $name, string $content): void
+    {
+        $response = $this->send($this->validRequest([], $this->files->withContent($content, $name), $name, UPLOAD_ERR_OK));
+
+        $this->assertErrorEnvelope(422, [['file', 'unsupported_type']], $response);
     }
 
     /**

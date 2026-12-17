@@ -102,13 +102,14 @@ final class InputDirectoryTest extends TestCase
     {
         $this->input->png(10, 10, 'b.png');
         $this->input->jpeg(10, 10, 'a.jpg');
+        $this->input->jpeg(10, 10, 'my photo.JPG');
         $this->input->withContent('partial', '.0123-c.jpg');
         $this->input->withContent('notes', 'notes.txt');
         mkdir($this->input->directory() . '/sub.jpg');
 
         $names = (new InputDirectory($this->input->directory(), new ExclusiveCopy(), new NameRule()))->names();
 
-        $this->assertSame(['a.jpg', 'b.png'], $names);
+        $this->assertSame(['a.jpg', 'b.png', 'my photo.JPG'], $names);
     }
 
     public function testOmitsASymlinkThatPointsOutsideFromNamesAndLimit(): void
