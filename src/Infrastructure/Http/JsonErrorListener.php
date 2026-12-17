@@ -54,7 +54,7 @@ final readonly class JsonErrorListener implements EventSubscriberInterface
 
         if (!in_array($method, self::ALLOWED_METHODS, true)) {
             $response = self::envelope(405, [self::error('method_not_allowed', 'Method not allowed.')]);
-            $response->headers->set('Allow', 'GET, POST, HEAD');
+            $response->headers->set('Allow', implode(', ', self::ALLOWED_METHODS));
             $event->setResponse($response);
             $event->stopPropagation();
 

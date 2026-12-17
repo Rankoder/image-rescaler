@@ -89,11 +89,7 @@ services:
         arguments:
             $storageDirectory: '%app.storage_dir%'
 
-    App\Infrastructure\Controllers\ImageController:
-        arguments:
-            $postMaxSize: '%app.post_max_size%'
-
-    App\Infrastructure\Controllers\ImagesController:
+    App\Infrastructure\Http\MultipartRequestResolver:
         arguments:
             $postMaxSize: '%app.post_max_size%'
 

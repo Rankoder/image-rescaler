@@ -8,6 +8,7 @@ use App\Application\Validation\FileNames;
 use App\Domain\Enums\ImageAddOutcome;
 use App\Domain\Interfaces\ImageLibrary;
 use App\Infrastructure\Helpers\ExclusiveCopy;
+use App\Infrastructure\Helpers\LocalDisk;
 use RuntimeException;
 
 /**
@@ -57,7 +58,7 @@ final readonly class InputDirectory implements ImageLibrary
     public function addWithinLimit(string $sourcePath, string $name, int $limit): ImageAddOutcome
     {
         try {
-            $this->ensureDirectory();
+            LocalDisk::ensureDirectory($this->directory);
             $lock = $this->lock();
 
             try {
@@ -66,14 +67,7 @@ final readonly class InputDirectory implements ImageLibrary
                 $this->unlock($lock);
             }
         } finally {
-            $this->removeTemporary($sourcePath);
-        }
-    }
-
-    private function ensureDirectory(): void
-    {
-        if (!is_dir($this->directory) && !mkdir($this->directory, 0777, true) && !is_dir($this->directory)) {
-            throw new RuntimeException(sprintf('Directory "%s" was not created', $this->directory));
+            LocalDisk::removeFile($sourcePath);
         }
     }
 
@@ -112,12 +106,5 @@ final readonly class InputDirectory implements ImageLibrary
     {
         flock($lock, LOCK_UN);
         fclose($lock);
-    }
-
-    private function removeTemporary(string $sourcePath): void
-    {
-        if (is_file($sourcePath)) {
-            unlink($sourcePath);
-        }
     }
 }

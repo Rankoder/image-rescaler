@@ -26,42 +26,26 @@ final class ExclusiveCopyTest extends TestCase
         $this->target->remove();
     }
 
-    public function testCopiesFileToFreeNameAndLeavesNoPartialBehind(): void
+    public function testCopiesToAFreeNameAndLeavesNoPartialBehind(): void
     {
-        $source = $this->sources->withContent('image', 'new.jpg');
-
-        $this->assertTrue((new ExclusiveCopy())->create($source, $this->target->directory(), 'new_v1.jpg'));
-        $this->assertStringEqualsFile($this->target->directory() . '/new_v1.jpg', 'image');
-        $this->assertSame([], $this->hiddenFiles());
+        $this->assertTrue((new ExclusiveCopy())->create($this->sources->withContent('new', 'new.jpg'), $this->target->directory(), 'photo_v1.jpg'));
+        $this->assertSame(['.', '..', 'photo_v1.jpg'], scandir($this->target->directory()));
+        $this->assertStringEqualsFile($this->target->directory() . '/photo_v1.jpg', 'new');
     }
 
-    public function testReturnsFalseWhenNameIsTakenAndKeepsExistingFileWithoutLeavingPartial(): void
+    public function testATakenNameKeepsItsFileAndLeavesNoPartialBehind(): void
     {
-        $existing = $this->target->withContent('original', 'new_v1.jpg');
-        $source = $this->sources->withContent('replacement', 'new.jpg');
+        $this->target->withContent('original', 'photo_v1.jpg');
 
-        $this->assertFalse((new ExclusiveCopy())->create($source, $this->target->directory(), 'new_v1.jpg'));
-        $this->assertStringEqualsFile($existing, 'original');
-        $this->assertSame([], $this->hiddenFiles());
+        $this->assertFalse((new ExclusiveCopy())->create($this->sources->withContent('new', 'new.jpg'), $this->target->directory(), 'photo_v1.jpg'));
+        $this->assertSame(['.', '..', 'photo_v1.jpg'], scandir($this->target->directory()));
+        $this->assertStringEqualsFile($this->target->directory() . '/photo_v1.jpg', 'original');
     }
 
-    public function testThrowsWhenSourceFileDoesNotExist(): void
+    public function testAMissingSourceIsAFailure(): void
     {
         $this->expectException(RuntimeException::class);
 
-        (new ExclusiveCopy())->create($this->sources->directory() . '/missing.jpg', $this->target->directory(), 'new_v1.jpg');
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function hiddenFiles(): array
-    {
-        $entries = array_diff(scandir($this->target->directory()) ?: [], ['.', '..']);
-
-        return array_values(array_filter(
-            $entries,
-            static fn(string $name): bool => str_starts_with($name, '.'),
-        ));
+        (new ExclusiveCopy())->create($this->sources->directory() . '/missing.jpg', $this->target->directory(), 'photo_v1.jpg');
     }
 }

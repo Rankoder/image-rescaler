@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Adapters\Storage;
 
 use App\Domain\Interfaces\ImageStorage;
+use App\Infrastructure\Helpers\LocalDisk;
 use RuntimeException;
 
 /**
@@ -31,7 +32,7 @@ abstract readonly class VersionedImageStorage implements ImageStorage
 
             throw new RuntimeException(sprintf('No free name for %s after %d versions.', $filename, self::MAX_VERSIONS));
         } finally {
-            $this->removeTemporaryFile($sourcePath);
+            LocalDisk::removeFile($sourcePath);
         }
     }
 
@@ -39,11 +40,4 @@ abstract readonly class VersionedImageStorage implements ImageStorage
      * Stores the file under the name unless something is stored there already; false when the name is taken.
      */
     abstract protected function createIfAbsent(string $sourcePath, string $destinationFilename): bool;
-
-    private function removeTemporaryFile(string $path): void
-    {
-        if (file_exists($path)) {
-            unlink($path);
-        }
-    }
 }

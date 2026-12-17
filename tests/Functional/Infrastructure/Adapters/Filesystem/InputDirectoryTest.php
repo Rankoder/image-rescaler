@@ -16,13 +16,30 @@ use Tests\Support\TestFiles;
 
 final class InputDirectoryTest extends TestCase
 {
+    private const array IMAGES = ['a.jpg', 'b.png', 'my photo.JPG', 'photo.jpg'];
+
     private TestFiles $outside;
     private TestFiles $input;
 
+    /**
+     * Each image holds its own name; next to them lie the files that are not images of the directory.
+     */
     protected function setUp(): void
     {
         $this->outside = new TestFiles();
         $this->input = new TestFiles();
+        $directory = $this->input->directory();
+
+        foreach (self::IMAGES as $name) {
+            $this->input->withContent($name, $name);
+        }
+        $this->input->withContent('partial', '.0123-hidden.jpg');
+        $this->input->withContent('notes', 'notes.txt');
+        mkdir($directory . '/sub.jpg');
+        mkdir($directory . '/inner');
+        $this->input->withContent('inner', 'inner/photo.jpg');
+        symlink($directory . '/inner/photo.jpg', $directory . '/inner-link.jpg');
+        symlink($this->outside->withContent('secret', 'secret.jpg'), $directory . '/link.jpg');
     }
 
     protected function tearDown(): void
@@ -31,141 +48,77 @@ final class InputDirectoryTest extends TestCase
         $this->outside->remove();
     }
 
-    public function testFindsAFileInTheDirectory(): void
+    /**
+     * @return iterable<string, array{string, ?string}>
+     */
+    public static function lookups(): iterable
     {
-        $path = $this->input->jpeg(50, 50, 'photo.jpg');
-
-        $this->assertSame(
-            (string) realpath($path),
-            (new InputDirectory($this->input->directory(), new ExclusiveCopy(), new FileNames(Validation::createValidator())))->path('photo.jpg'),
-        );
+        yield 'file in the directory' => ['photo.jpg', 'photo.jpg'];
+        yield 'symlink pointing outside' => ['link.jpg', null];
+        yield 'symlink into a subdirectory' => ['inner-link.jpg', null];
+        yield 'missing file' => ['missing.jpg', null];
+        yield 'directory' => ['sub.jpg', null];
+        yield 'hidden file' => ['.0123-hidden.jpg', null];
+        yield 'other extension' => ['notes.txt', null];
     }
 
-    public function testRejectsASymlinkThatPointsOutsideOrIntoASubdirectory(): void
+    #[DataProvider('lookups')]
+    public function testAPathIsTheRealPathOfAPlainImageDirectlyInTheDirectory(string $name, ?string $found): void
     {
-        $directory = $this->input->directory();
-        symlink($this->outside->jpeg(50, 50, 'secret.jpg'), $directory . '/link.jpg');
-        mkdir($directory . '/inner');
-        $this->input->jpeg(50, 50, 'inner/photo.jpg');
-        symlink($directory . '/inner/photo.jpg', $directory . '/inner-link.jpg');
+        $expected = $found === null ? null : realpath($this->input->directory() . '/' . $found);
 
-        $inputs = new InputDirectory($directory, new ExclusiveCopy(), new FileNames(Validation::createValidator()));
+        $this->assertSame($expected, $this->directory()->path($name));
+    }
 
-        $this->assertNull($inputs->path('link.jpg'));
-        $this->assertNull($inputs->path('inner-link.jpg'));
+    public function testListsOnlyThePlainImagesSorted(): void
+    {
+        $this->assertSame(self::IMAGES, $this->directory()->names());
+    }
+
+    public function testAMissingDirectoryHasNoImages(): void
+    {
+        $missing = $this->directory($this->input->directory() . '/missing');
+
+        $this->assertSame([[], null], [$missing->names(), $missing->path('photo.jpg')]);
     }
 
     /**
-     * @return iterable<string, array{string, string}>
+     * @return iterable<string, array{string, int, ImageAddOutcome, ?string}>
      */
-    public static function notFound(): iterable
+    public static function additions(): iterable
     {
-        yield 'missing file' => ['missing.jpg', ''];
-        yield 'directory does not exist' => ['photo.jpg', 'missing'];
+        yield 'free name' => ['new.jpg', 10, ImageAddOutcome::Added, 'added'];
+        yield 'taken name keeps the image' => ['photo.jpg', 10, ImageAddOutcome::AlreadyExists, 'photo.jpg'];
+        yield 'limit reached' => ['new.jpg', 4, ImageAddOutcome::LimitReached, null];
+        yield 'a symlink pointing outside is not counted' => ['new.jpg', 5, ImageAddOutcome::Added, 'added'];
     }
 
-    #[DataProvider('notFound')]
-    public function testAMissingFileOrDirectoryIsNotFound(string $name, string $subdirectory): void
+    #[DataProvider('additions')]
+    public function testAddsWithinTheLimitUnlessTheNameIsTakenAndRemovesTheTemporaryFile(string $name, int $limit, ImageAddOutcome $outcome, ?string $content): void
     {
-        $directory = new InputDirectory($this->input->directory() . '/' . $subdirectory, new ExclusiveCopy(), new FileNames(Validation::createValidator()));
+        $temporary = $this->outside->withContent('added', 'temporary.jpg');
+        $stored = $this->input->directory() . '/' . $name;
 
-        $this->assertNull($directory->path($name));
-    }
-
-    public function testADirectoryIsNotAFile(): void
-    {
-        mkdir($this->input->directory() . '/sub.jpg');
-
-        $found = (new InputDirectory($this->input->directory(), new ExclusiveCopy(), new FileNames(Validation::createValidator())))->path('sub.jpg');
-
-        $this->assertNull($found);
-    }
-
-    /**
-     * @return iterable<string, array{string}>
-     */
-    public static function nonInputImages(): iterable
-    {
-        yield 'hidden file' => ['.0123-hidden.jpg'];
-        yield 'other extension' => ['notes.txt'];
-    }
-
-    #[DataProvider('nonInputImages')]
-    public function testRejectsNamesThatAreNotPlainInputImages(string $name): void
-    {
-        $this->input->jpeg(50, 50, '.0123-hidden.jpg');
-        $this->input->withContent('notes', 'notes.txt');
-
-        $this->assertNull((new InputDirectory($this->input->directory(), new ExclusiveCopy(), new FileNames(Validation::createValidator())))->path($name));
-    }
-
-    public function testListsOnlyPlainInputImagesSorted(): void
-    {
-        $this->input->png(10, 10, 'b.png');
-        $this->input->jpeg(10, 10, 'a.jpg');
-        $this->input->jpeg(10, 10, 'my photo.JPG');
-        $this->input->withContent('partial', '.0123-c.jpg');
-        $this->input->withContent('notes', 'notes.txt');
-        mkdir($this->input->directory() . '/sub.jpg');
-
-        $names = (new InputDirectory($this->input->directory(), new ExclusiveCopy(), new FileNames(Validation::createValidator())))->names();
-
-        $this->assertSame(['a.jpg', 'b.png', 'my photo.JPG'], $names);
-    }
-
-    public function testOmitsASymlinkThatPointsOutsideFromNamesAndLimit(): void
-    {
-        $target = $this->outside->jpeg(50, 50, 'secret.jpg');
-        symlink($target, $this->input->directory() . '/link.jpg');
-        $this->input->jpeg(10, 10, 'inside.jpg');
-        $added = $this->outside->withContent('second', 'second.jpg');
-        $directory = new InputDirectory($this->input->directory(), new ExclusiveCopy(), new FileNames(Validation::createValidator()));
-
-        $this->assertSame(['inside.jpg'], $directory->names());
-        $this->assertSame(ImageAddOutcome::Added, $directory->addWithinLimit($added, 'second.jpg', 2));
-        $this->assertSame(['inside.jpg', 'second.jpg'], $directory->names());
-    }
-
-    public function testAddsAFileUnlessTheNameIsTaken(): void
-    {
-        $directory = new InputDirectory($this->input->directory(), new ExclusiveCopy(), new FileNames(Validation::createValidator()));
-        $first = $this->outside->withContent('first', 'first.jpg');
-        $second = $this->outside->withContent('second', 'second.jpg');
-
-        $this->assertSame(ImageAddOutcome::Added, $directory->addWithinLimit($first, 'photo.jpg', 10));
-        $this->assertSame(ImageAddOutcome::AlreadyExists, $directory->addWithinLimit($second, 'photo.jpg', 10));
-        $this->assertStringEqualsFile($this->input->directory() . '/photo.jpg', 'first');
-        $this->assertFileDoesNotExist($first);
-        $this->assertFileDoesNotExist($second);
-    }
-
-    public function testEnforcesTheImageLimitWhenAdding(): void
-    {
-        $directory = new InputDirectory($this->input->directory(), new ExclusiveCopy(), new FileNames(Validation::createValidator()));
-        $first = $this->outside->withContent('first', 'first.jpg');
-        $second = $this->outside->withContent('second', 'second.jpg');
-        $third = $this->outside->withContent('third', 'third.jpg');
-
-        $this->assertSame(ImageAddOutcome::Added, $directory->addWithinLimit($first, 'one.jpg', 2));
-        $this->assertSame(ImageAddOutcome::Added, $directory->addWithinLimit($second, 'two.jpg', 2));
-        $this->assertSame(ImageAddOutcome::LimitReached, $directory->addWithinLimit($third, 'three.jpg', 2));
-        $this->assertSame(['one.jpg', 'two.jpg'], $directory->names());
-        $this->assertFileDoesNotExist($first);
-        $this->assertFileDoesNotExist($second);
-        $this->assertFileDoesNotExist($third);
+        $this->assertSame($outcome, $this->directory()->addWithinLimit($temporary, $name, $limit));
+        $this->assertSame($content, is_file($stored) ? file_get_contents($stored) : null);
+        $this->assertFileDoesNotExist($temporary);
     }
 
     public function testRemovesTheTemporaryFileEvenWhenStoringFails(): void
     {
         $temporary = $this->outside->withContent('image', 'temp.jpg');
         $blocked = $this->outside->withContent('a file where the directory should be', 'blocked');
-        $directory = new InputDirectory($blocked . '/input', new ExclusiveCopy(), new FileNames(Validation::createValidator()));
 
         try {
-            @$directory->addWithinLimit($temporary, 'photo.jpg', 10);
+            @$this->directory($blocked . '/input')->addWithinLimit($temporary, 'photo.jpg', 10);
             $this->fail('Storing into a path blocked by a file succeeded.');
         } catch (RuntimeException) {
             $this->assertFileDoesNotExist($temporary);
         }
+    }
+
+    private function directory(?string $path = null): InputDirectory
+    {
+        return new InputDirectory($path ?? $this->input->directory(), new ExclusiveCopy(), new FileNames(Validation::createValidator()));
     }
 }
