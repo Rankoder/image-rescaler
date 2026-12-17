@@ -39,6 +39,12 @@ trait HttpTestHelpers
         return new UploadedFile($source, $clientFilename, null, $uploadError, true);
     }
 
+    /** Boots the kernel afresh and answers the request, as the front controller would. */
+    private function handle(Request $request): Response
+    {
+        return self::bootKernel()->handle($request);
+    }
+
     /**
      * The bytes the response sends: a file is read from disk, and a HEAD answer has none, as on the wire.
      */
