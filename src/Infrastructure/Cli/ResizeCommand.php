@@ -65,7 +65,7 @@ final class ResizeCommand extends Command
             return self::EXIT_FAILURE;
         }
 
-        $output->writeln(sprintf('Stored %s', $stored->path), OutputInterface::VERBOSITY_QUIET);
+        $output->writeln(sprintf('Stored %s', $stored->path));
 
         return Command::SUCCESS;
     }
