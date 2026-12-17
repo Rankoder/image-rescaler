@@ -98,7 +98,6 @@ final readonly class ImageFileRules
         ));
     }
 
-    // Last, since decoding takes memory: a valid header does not make a decodable image
     private function checkDecodes(SourceFile $file): ?ValidationError
     {
         return $this->inspector->decodes($file->path)

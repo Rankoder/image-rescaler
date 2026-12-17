@@ -14,6 +14,7 @@ use App\Domain\Enums\ImageFormat;
 use App\Domain\Interfaces\ImageProcessor;
 use App\Domain\ValueObjects\ImageInfo;
 use LogicException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Validator\Validation;
 use Tests\Support\AssertsValidationFailure;
@@ -24,68 +25,55 @@ final class InputImagesTest extends TestCase
 {
     use AssertsValidationFailure;
 
-    private InMemoryImageLibrary $library;
-
-    protected function setUp(): void
+    /**
+     * @return iterable<string, array{ImageInfo, string, ?string, string}>
+     */
+    public static function additions(): iterable
     {
-        $this->library = new InMemoryImageLibrary();
+        yield 'chosen name with the extension of the type' => [new ImageInfo('image/webp', 300, 200), 'photo.webp', 'holiday', 'holiday.webp'];
+        yield 'safe version of the file\'s own name' => [new ImageInfo('image/jpeg', 300, 200), '../my photo (1).jpeg', null, 'my_photo__1_.jpg'];
+        yield 'no minimum size' => [new ImageInfo('image/png', 40, 40), 'tiny.png', null, 'tiny.png'];
     }
 
-    public function testAddsUnderTheChosenNameWithTheExtensionOfTheType(): void
+    #[DataProvider('additions')]
+    public function testAddsTheReencodedImageUnderItsName(ImageInfo $image, string $fileName, ?string $chosen, string $expected): void
     {
-        $name = $this->images(new ImageInfo('image/webp', 300, 200))->add(SourceFile::at('/tmp/upload', 'photo.webp'), 'holiday');
+        $library = new InMemoryImageLibrary();
 
-        $this->assertSame('holiday.webp', $name);
-        $this->assertSame(['holiday.webp' => '/tmp/upload.reencoded.webp'], $this->library->images);
-    }
-
-    public function testWithoutANameUsesASafeVersionOfTheFilesOwn(): void
-    {
-        $name = $this->images(new ImageInfo('image/jpeg', 300, 200))->add(SourceFile::at('/tmp/upload', '../my photo (1).jpeg'), null);
-
-        $this->assertSame('my_photo__1_.jpg', $name);
-    }
-
-    public function testFileAndNameErrorsComeTogether(): void
-    {
-        $this->assertFails(
-            [[Field::File, ErrorCode::UnsupportedType], [Field::Name, ErrorCode::InvalidCharacters]],
-            fn(InputImages $images) => $images->add(SourceFile::at('/tmp/upload', 'notes.txt'), '../x'),
-            null,
-        );
-        $this->assertSame([], $this->library->images);
-    }
-
-    public function testAnImageAddedToTheDirectoryHasNoMinimumSize(): void
-    {
-        $name = $this->images(new ImageInfo('image/png', 40, 40))->add(SourceFile::at('/tmp/upload', 'tiny.png'), null);
-
-        $this->assertSame('tiny.png', $name);
-    }
-
-    public function testLimitAndFieldErrorsComeTogether(): void
-    {
-        for ($i = 1; $i <= 10; $i++) {
-            $this->library->images["img_{$i}.jpg"] = '/existing';
-        }
-
-        $this->assertFails(
-            [[null, ErrorCode::LimitReached], [Field::Name, ErrorCode::InvalidCharacters]],
-            fn(InputImages $images) => $images->add(SourceFile::at('/tmp/upload', 'extra.jpg'), '../bad'),
-            new ImageInfo('image/jpeg', 100, 100),
-        );
+        $this->assertSame($expected, $this->images($library, $image)->add(SourceFile::at('/tmp/upload', $fileName), $chosen));
+        $this->assertSame([$expected => '/tmp/upload.reencoded.' . pathinfo($expected, PATHINFO_EXTENSION)], $library->images);
     }
 
     /**
-     * @param list<array{?Field, ErrorCode}> $expected
-     * @param callable(InputImages): mixed $action
+     * @return iterable<string, array{list<string>, ?ImageInfo, string, string, list<array{?Field, ErrorCode}>}>
      */
-    private function assertFails(array $expected, callable $action, ?ImageInfo $image): void
+    public static function rejections(): iterable
     {
-        $this->assertValidationFails($expected, fn() => $action($this->images($image)));
+        yield 'file and name errors together' => [[], null, 'notes.txt', '../x', [[Field::File, ErrorCode::UnsupportedType], [Field::Name, ErrorCode::InvalidCharacters]]];
+        yield 'limit and field errors together' => [
+            array_map(static fn(int $i): string => "img_{$i}.jpg", range(1, 10)),
+            new ImageInfo('image/jpeg', 100, 100),
+            'extra.jpg',
+            '../bad',
+            [[null, ErrorCode::LimitReached], [Field::Name, ErrorCode::InvalidCharacters]],
+        ];
+        yield 'name taken' => [['holiday.jpg'], new ImageInfo('image/jpeg', 100, 100), 'photo.jpg', 'holiday', [[Field::Name, ErrorCode::AlreadyExists]]];
     }
 
-    private function images(?ImageInfo $image): InputImages
+    /**
+     * @param list<string> $existing
+     * @param list<array{?Field, ErrorCode}> $expected
+     */
+    #[DataProvider('rejections')]
+    public function testRejectsWithEveryErrorAndAddsNothing(array $existing, ?ImageInfo $image, string $fileName, string $chosen, array $expected): void
+    {
+        $library = new InMemoryImageLibrary(array_fill_keys($existing, '/existing'));
+
+        $this->assertValidationFails($expected, fn() => $this->images($library, $image)->add(SourceFile::at('/tmp/upload', $fileName), $chosen));
+        $this->assertSame(array_fill_keys($existing, '/existing'), $library->images);
+    }
+
+    private function images(InMemoryImageLibrary $library, ?ImageInfo $image): InputImages
     {
         $processor = new readonly class implements ImageProcessor {
             public function cover(string $sourcePath, int $width, int $height, ImageFormat $format): string
@@ -99,6 +87,6 @@ final class InputImagesTest extends TestCase
             }
         };
 
-        return new InputImages($this->library, new ImageFileRules(new FakeImageInspector(image: $image)), new FileNames(Validation::createValidator()), $processor);
+        return new InputImages($library, new ImageFileRules(new FakeImageInspector(image: $image)), new FileNames(Validation::createValidator()), $processor);
     }
 }
