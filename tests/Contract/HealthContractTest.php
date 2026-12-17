@@ -4,31 +4,16 @@ declare(strict_types=1);
 
 namespace Tests\Contract;
 
-use PHPUnit\Framework\TestCase;
-use Tests\Support\TestFiles;
-use Tests\Support\Wiring;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
-final class HealthContractTest extends TestCase
+/** GET /health against openapi.yaml. */
+final class HealthContractTest extends KernelTestCase
 {
     use MatchesContract;
 
-    private TestFiles $files;
-    private Wiring $wiring;
-
-    protected function setUp(): void
-    {
-        $this->files = new TestFiles();
-        $this->wiring = Wiring::forDirectory($this->files->directory());
-    }
-
-    protected function tearDown(): void
-    {
-        $this->files->remove();
-    }
-
     public function testHealthAnswersAsTheContractSays(): void
     {
-        $response = $this->wiring->httpKernel()->handle(self::request('GET', '/health'));
+        $response = self::bootKernel()->handle(self::request('GET', '/health'));
 
         $this->assertSame(200, $response->getStatusCode());
         $this->assertSame('no-store, private', $this->header($response, 'Cache-Control'));
