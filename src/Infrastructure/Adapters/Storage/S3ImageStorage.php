@@ -8,6 +8,9 @@ use Aws\Exception\AwsException;
 use Aws\S3\S3Client;
 use RuntimeException;
 
+/**
+ * Objects in one S3 bucket, keyed by the stored name; the URL is the object's virtual-hosted-style address.
+ */
 final readonly class S3ImageStorage extends VersionedImageStorage
 {
     public function __construct(

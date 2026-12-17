@@ -12,6 +12,7 @@ use Psr\Container\ContainerInterface;
 
 /**
  * Builds a storage only when it is asked for, so a missing S3 or Dropbox setting fails only the uploads that use it.
+ * The storages are the service locator of this class in config/services.yaml, keyed by the StorageType value.
  */
 final readonly class LazyStorageRegistry implements StorageRegistry
 {

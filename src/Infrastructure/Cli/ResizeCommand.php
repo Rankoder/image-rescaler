@@ -18,6 +18,7 @@ use Throwable;
 
 /**
  * The resize use case on the command line: options in, one line and an exit code out; it validates nothing itself.
+ * The options and exit codes are described in README.md (CLI).
  */
 #[AsCommand(name: 'app:image:resize', description: 'Crops an image to a frame and stores it')]
 final class ResizeCommand extends Command
