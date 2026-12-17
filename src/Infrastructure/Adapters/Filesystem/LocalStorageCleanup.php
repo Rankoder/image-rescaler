@@ -10,8 +10,8 @@ use App\Infrastructure\Helpers\ExclusiveCopy;
 
 /**
  * StorageCleanup on the local disk: the storage and input directories, and the sample images shipped with the
- * application. It lists only the files directly in those directories, never follows a symlink and never
- * touches S3 or Dropbox.
+ * application. The partial-file name is recognised by ExclusiveCopy::isPartial(), which holds the pattern. It lists
+ * only the files directly in those directories, never follows a symlink and never touches S3 or Dropbox.
  */
 final readonly class LocalStorageCleanup implements StorageCleanup
 {

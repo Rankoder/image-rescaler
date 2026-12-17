@@ -66,20 +66,32 @@ final class RemovePartialsCommandTest extends KernelTestCase
         yield 'prefix too short' => [$inside, 'storage', '.1234-photo.jpg', false];
         yield 'prefix in upper case' => [$inside, 'storage', '.0123456789ABCDEF-photo.jpg', false];
         yield 'prefix without a dash' => [$inside, 'storage', '.0123456789abcdef', false];
+        yield 'pattern in the middle of a name' => [$inside, 'storage', 'photo.0123456789abcdef-1.jpg', false];
         yield 'stored image' => [$inside, 'storage', 'new_v1.jpg', false];
         yield 'image in input' => [$inside, 'input', 'landscape.jpg', false];
     }
 
-    public function testKeepsASymlinkNamedLikeAPartialFileAndItsTarget(): void
+    #[DataProvider('symlinks')]
+    public function testKeepsASymlinkNamedLikeAPartialFileAndItsTarget(string $targetName, string $linkName): void
     {
         [$storage, $input] = StorageLayout::create($this->files, 'input inside storage');
-        $target = $this->files->withContent('outside', 'outside.jpg');
-        $link = $storage . '/.aaaaaaaaaaaaaaaa-link.jpg';
+        $target = $this->files->withContent('outside', $targetName);
+        $link = $storage . '/' . $linkName;
         symlink($target, $link);
 
         $this->runConsole($storage, $input);
 
         $this->assertSame([true, true], [is_link($link), file_exists($target)]);
+    }
+
+    /**
+     * One row is one symlink in the storage directory: the name of its target outside it and of the link.
+     *
+     * @return iterable<string, array{string, string}>
+     */
+    public static function symlinks(): iterable
+    {
+        yield 'link to a file outside' => ['outside.jpg', '.aaaaaaaaaaaaaaaa-link.jpg'];
     }
 
     /**

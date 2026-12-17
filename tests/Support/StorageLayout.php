@@ -14,6 +14,7 @@ final class StorageLayout
     /**
      * Creates both directories and returns [storage, input]. "storage2" is a sibling whose name starts with the
      * name of the storage directory, which a plain prefix comparison would take for a directory inside it.
+     * With a missing input directory, only the storage directory is created.
      *
      * @return array{string, string}
      */
@@ -22,13 +23,15 @@ final class StorageLayout
         $root = $files->directory();
         $storage = $root . '/storage';
         $input = match ($layout) {
-            'input inside storage' => $storage . '/input',
+            'input inside storage', 'missing input inside storage' => $storage . '/input',
             'input outside storage' => $root . '/photos',
             'input in storage2' => $root . '/storage2',
             default => throw new InvalidArgumentException($layout),
         };
         mkdir($storage);
-        mkdir($input, 0o777, true);
+        if ($layout !== 'missing input inside storage') {
+            mkdir($input, 0o777, true);
+        }
 
         return [$storage, $input];
     }

@@ -42,9 +42,9 @@ final class StorageCommandsTest extends KernelTestCase
     }
 
     #[DataProviderExternal(StorageCommandData::class, 'commands')]
-    public function testAMissingDirectoryIsNotAnError(string $command): void
+    public function testAMissingDirectoryIsNotAnError(string $command, string $storage, string $input, string $reason): void
     {
-        $this->useTemporaryDirectories($this->files->directory() . '/missing', $this->files->directory() . '/missing/input');
+        $this->useTemporaryDirectories($this->files->directory() . '/' . $storage, $this->files->directory() . '/' . $input);
 
         $tester = $this->tester($command);
 
@@ -53,18 +53,20 @@ final class StorageCommandsTest extends KernelTestCase
     }
 
     #[DataProviderExternal(StorageCommandData::class, 'commands')]
-    public function testAFailureIsOneLineOnStderrWithTheDetailsInTheLog(string $command): void
+    public function testAFailureIsOneLineOnStderrWithTheDetailsInTheLog(string $command, string $storage, string $input, string $reason): void
     {
         $logger = new SpyLogger();
-        $tester = $this->tester($command, new class implements StorageCleanup {
+        $tester = $this->tester($command, new readonly class ($reason) implements StorageCleanup {
+            public function __construct(private string $reason) {}
+
             public function removePartials(): void
             {
-                throw new RuntimeException('disk is gone');
+                throw new RuntimeException($this->reason);
             }
 
             public function clean(): CleanupResult
             {
-                throw new RuntimeException('disk is gone');
+                throw new RuntimeException($this->reason);
             }
         }, $logger);
 
@@ -75,7 +77,7 @@ final class StorageCommandsTest extends KernelTestCase
         $this->assertSame(['error'], array_column($logger->records, 0));
         $logged = $logger->records[0][2]['exception'] ?? null;
         $this->assertInstanceOf(RuntimeException::class, $logged);
-        $this->assertSame('disk is gone', $logged->getMessage());
+        $this->assertSame($reason, $logged->getMessage());
     }
 
     private function tester(string $command, ?StorageCleanup $cleanup = null, ?SpyLogger $logger = null): CommandTester
