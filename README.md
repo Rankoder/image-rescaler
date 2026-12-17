@@ -159,7 +159,7 @@ The codes are listed in [openapi.yaml](openapi.yaml). Processing and storage fai
 
 ### `GET /images`
 
-Lists the images in the input directory, `storage/input/`: the samples shipped in `resources/images/` (put there when the container starts, without replacing a file of the same name) and the ones added with `POST /images`.
+Lists the images in the input directory, `storage/input/`, whose names are plain: letters, digits, spaces, `-` and `_`, not starting with a space or a dot, and a `.jpg`, `.jpeg`, `.png` or `.webp` extension in any case (`My Photo.JPG`); other files are left out. They are the samples shipped in `resources/images/` (put there when the container starts, without replacing a file of the same name) and the ones added with `POST /images`.
 
 ```sh
 curl http://localhost:8080/images

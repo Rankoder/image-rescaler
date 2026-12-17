@@ -8,7 +8,8 @@ use App\Domain\Enums\ImageFormat;
 
 /**
  * File names of the service: the name a client chooses (letters, digits, - and _, up to 100 characters),
- * the plain name of an image in the input directory, and the name a resized image is stored under.
+ * the plain name of an image in the input directory (the same characters and spaces, an image extension in
+ * any case), and the name a resized image is stored under.
  */
 final readonly class NameRule
 {
@@ -63,6 +64,7 @@ final readonly class NameRule
 
     private function inputImagePattern(): string
     {
-        return sprintf('/^[A-Za-z0-9_-]{1,%d}\.(%s)\z/', self::MAX_LENGTH, implode('|', ImageFormat::allExtensions()));
+        // Spaces only inside the name and never a leading dot, so hidden and partial files stay out; extension in any case
+        return sprintf('/^[A-Za-z0-9_-][A-Za-z0-9 _-]{0,%d}\.(%s)\z/i', self::MAX_LENGTH - 1, implode('|', ImageFormat::allExtensions()));
     }
 }
