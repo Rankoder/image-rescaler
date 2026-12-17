@@ -21,8 +21,7 @@
         </testsuite>
     </testsuites>
 
-    <!-- Four deprecations of implicit nullable parameters come from kunalvarma05/dropbox-php-sdk 0.4.2 (0.5.0 has the same signatures); they are accepted until the SDK is updated. Deprecations raised by src/ and tests/ still fail. -->
-    <source ignoreIndirectDeprecations="true">
+    <source>
         <include>
             <directory>src</directory>
         </include>

@@ -47,7 +47,7 @@ The HTTP contract (paths, fields, limits, error codes) is `openapi.yaml`.
 ## Dependencies
 
 - May depend on Domain, Application and vendor packages. Its layout and boundaries are the rules in `tests/Architecture/LayerDependencyTest.php` (phpat, run by PHPStan).
-- Classes here use Symfony (`framework-bundle`, `monolog-bundle`, `yaml`, `dependency-injection`, `http-foundation`, `http-kernel`, `routing`, `event-dispatcher`, `console`), the AWS SDK, the Dropbox client, Intervention Image and PSR-3/PSR-11. PSR-7 is test-only (`nyholm/psr7` and `psr/http-message`, for the OpenAPI validator).
+- Classes here use Symfony (`framework-bundle`, `monolog-bundle`, `yaml`, `dependency-injection`, `http-foundation`, `http-kernel`, `routing`, `event-dispatcher`, `console`, `http-client` for the Dropbox API), the AWS SDK, Intervention Image and PSR-3/PSR-11. PSR-7 is test-only (`nyholm/psr7` and `psr/http-message`, for the OpenAPI validator).
 - Adapters implementing a Domain port live under `Adapters/` (`L4`); controllers and commands live in their own directories.
 - `MultipartRequest` uses Application value types to build `SourceFile` and `ValidationError` with `ErrorCode` and `Field`.
 - Scripts without a class (`public/index.php`, `bin/console`) and calls to I/O functions are outside the phpat rules and stay with code review.
@@ -56,7 +56,7 @@ The HTTP contract (paths, fields, limits, error codes) is `openapi.yaml`.
 
 | Suite | Location | Command |
 |---|---|---|
-| Functional | `tests/Functional/Infrastructure` mirrors this module: `Adapters/` (filesystem, image, storage with mocked S3 and Dropbox clients), `Helpers/` (`ExclusiveCopy`), `ContainerTest`; `tests/Functional/RoutesTest.php` (the routes through `Kernel` and `public/index.php`) | `docker compose exec web composer test:functional` |
+| Functional | `tests/Functional/Infrastructure` mirrors this module: `Adapters/` (filesystem, image, storage with a mocked S3 client and a mocked HTTP client for Dropbox), `Helpers/` (`ExclusiveCopy`), `ContainerTest`; `tests/Functional/RoutesTest.php` (the routes through `Kernel` and `public/index.php`) | `docker compose exec web composer test:functional` |
 | Integration | `tests/Integration`: parallel uploads, the image limit under a race (`InputDirectory`), the largest images in their own processes, the three commands through the kernel and `bin/console` as a process | `docker compose exec web composer test:integration` |
 | Contract | `tests/Contract`: responses of `/health`, `/upload`, `/images`, `/files` against `openapi.yaml` | `docker compose exec web composer test:contract` |
 

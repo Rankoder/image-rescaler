@@ -62,6 +62,7 @@ services:
     App\Infrastructure\Adapters\Storage\DropboxImageStorage:
         factory: [App\Infrastructure\Adapters\Storage\DropboxImageStorage, fromCredentials]
         arguments:
+            $http: '@http_client'
             $accessToken: '%env(app_secret:DROPBOX_ACCESS_TOKEN)%'
             $directory: '%app.dropbox_dir%'
 
