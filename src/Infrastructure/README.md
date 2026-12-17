@@ -21,16 +21,16 @@ Configuration and secrets come from `RuntimeEnvironment` via Symfony `%env(...)%
 | | `ImageController` | `POST /upload` → `ResizeAndStoreImage` |
 | | `ImagesController` | `GET /images`, `POST /images` → `InputImages` |
 | | `FileController` | `GET /files/{name}` → `FindStoredFile`: serves the stored image as a `BinaryFileResponse` with its format as `Content-Type`; no stored image is a `NotFoundHttpException` |
-| `Cli/` | `ResizeCommand` | Symfony command `app:image:resize`: `-f`/`--file`, `--mw`, `--mh`, `-s`/`--service`, `-o`/`--output`; exit codes `0` (stored), `1` (invalid options) and `2` (processing or storage failure, logged to `cli.log`) |
+| `Cli/` | `ResizeCommand` | `app:image:resize`: `-f`/`--file`, `--mw`, `--mh`, `-s`/`--service`, `-o`/`--output`; exit codes `0` (stored), `1` (invalid options), `2` (failure, logged to `cli.log`) |
 | | `RemovePartialsCommand` | `app:storage:remove-partials`: calls `StorageCleanup::removePartials()`, silent on success; the containers run it on start |
 | | `CleanStorageCommand` | `app:storage:clean` (`#[WhenNot('prod')]`): calls `StorageCleanup::clean()` and prints how many files it removed |
 | | `FailureReport` | how a command fails: one `Error:` line on stderr, the details in `cli.log`, exit code `2`; the same for all three commands |
-| `Http/` | `JsonErrorListener` | the one error boundary. Before routing it answers `405` to any method other than `GET`, `POST` or `HEAD` (with `Allow`), and `404` to a path with a trailing slash or a front-controller name in it (`/index.php/health`). It maps `ValidationFailed` (`422`), `BadRequestHttpException` (`400`), not-found and wrong-method-on-a-route (`404`) and any other failure (`500`, logged, not shown) to the error envelope of `openapi.yaml` |
+| `Http/` | `JsonErrorListener` | the one error boundary: rejects methods and paths the API does not have before routing, and maps every failure to the error envelope of `openapi.yaml` |
 | | `MultipartRequest` | reads a multipart form from the Symfony `Request`: fields, the file as a `SourceFile`, unreadable requests as exceptions |
 | | `MultipartRequestResolver` | hands a controller argument typed `MultipartRequest` the form, once it is readable |
 | | `Json` | the JSON response of every endpoint, with unescaped slashes |
 | `Adapters/Filesystem/` | `InputDirectory` | `ImageLibrary` adapter: the plain images (`FileNames::isInputImage()`) directly in the input directory |
-| | `LocalStorageCleanup` | `StorageCleanup` adapter: partial files, and the reset of the storage and input directories with the samples from `resources/images/`; never follows a symlink |
+| | `LocalStorageCleanup` | `StorageCleanup` adapter; restores the samples from `resources/images/` |
 | | `LocalStoredFileReader` | `StoredFileReader` adapter: an image file directly in the storage directory, by its real path (a symlink pointing elsewhere is not one); a file that exists but cannot be read is an exception |
 | `Adapters/Image/` | `LocalImageInspector` | `ImageInspector` adapter: size, MIME type and dimensions from content (after EXIF orientation for JPEG); `decodes()` decodes the image with GD |
 | | `InterventionImageProcessor` | `ImageProcessor` adapter (Intervention Image, GD driver); writes results to random temporary files, `reencode()` drops embedded metadata |

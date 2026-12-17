@@ -7,7 +7,7 @@ namespace App\Domain\Interfaces;
 use App\Domain\Enums\ImageFormat;
 
 /**
- * Writes an image into a clean temporary file in the given format; the caller removes it once stored.
+ * Writes an image into a new temporary file in the given format and returns its path.
  */
 interface ImageProcessor
 {

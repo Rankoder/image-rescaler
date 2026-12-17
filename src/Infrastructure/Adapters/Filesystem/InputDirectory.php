@@ -12,7 +12,7 @@ use App\Infrastructure\Helpers\LocalDisk;
 use RuntimeException;
 
 /**
- * The input directory: where the CLI and GET/POST /images read and add images. A name that resolves outside it is rejected.
+ * The input directory on the local disk; a name that resolves outside it is no image of it.
  */
 final readonly class InputDirectory implements ImageLibrary
 {
