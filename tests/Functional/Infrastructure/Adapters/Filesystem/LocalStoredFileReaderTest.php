@@ -7,60 +7,33 @@ namespace Tests\Functional\Infrastructure\Adapters\Filesystem;
 use App\Domain\Enums\ImageFormat;
 use App\Domain\ValueObjects\StoredFileInfo;
 use App\Infrastructure\Adapters\Filesystem\LocalStoredFileReader;
-use PHPUnit\Framework\TestCase;
-use RuntimeException;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\AppTestCase;
 use Tests\Support\TestFiles;
 
-final class LocalStoredFileReaderTest extends TestCase
+final class LocalStoredFileReaderTest extends AppTestCase
 {
-    private TestFiles $files;
-
-    protected function setUp(): void
+    /**
+     * @return iterable<string, array{string, bool, 2?: string}>
+     */
+    public static function lookups(): iterable
     {
-        $this->files = new TestFiles();
-        foreach (['storage', 'storage/input'] as $directory) {
-            if (!mkdir($this->files->directory() . '/' . $directory, 0o777, true) && !is_dir($this->files->directory() . '/' . $directory)) {
-                throw new RuntimeException('Cannot create ' . $directory);
-            }
-        }
+        yield 'a stored image is found with its real path and format' => ['thumb_v1.jpg', true];
+        yield 'a name with no file' => ['missing.jpg', false];
+        yield 'a missing storage directory' => ['thumb_v1.jpg', false, 'no-such-dir'];
+        yield 'a file that is not an image, even with an image extension' => ['fake_v1.jpg', false];
+        yield 'a symlink to an image in another directory' => ['linked_v1.jpg', false];
     }
 
-    protected function tearDown(): void
+    #[DataProvider('lookups')]
+    public function testFindsOnlyAnImageLyingDirectlyInTheStorage(string $name, bool $isFound, string $directory = 'storage'): void
     {
-        $this->files->remove();
-    }
+        $stored = $this->files->add('storage/thumb_v1.jpg', TestFiles::image());
+        $this->files->add('storage/fake_v1.jpg', 'not an image');
+        symlink($this->files->add('storage/input/photo.jpg', TestFiles::image()), $this->storage . '/linked_v1.jpg');
 
-    public function testAStoredImageIsFoundWithItsRealPathAndFormat(): void
-    {
-        $stored = $this->files->jpeg(60, 40, 'storage/thumb_v1.jpg');
+        $found = (new LocalStoredFileReader($this->files->directory() . '/' . $directory))->find($name);
 
-        $found = (new LocalStoredFileReader($this->files->directory() . '/storage'))->find('thumb_v1.jpg');
-
-        $this->assertEquals(new StoredFileInfo((string) realpath($stored), ImageFormat::Jpeg), $found);
-    }
-
-    public function testANameWithNoFileIsNull(): void
-    {
-        $this->assertNull((new LocalStoredFileReader($this->files->directory()))->find('missing.jpg'));
-    }
-
-    public function testAMissingStorageDirectoryIsNull(): void
-    {
-        $this->assertNull((new LocalStoredFileReader($this->files->directory() . '/no-such-dir'))->find('thumb.jpg'));
-    }
-
-    public function testAFileThatIsNotAnImageIsNullEvenWithAnImageExtension(): void
-    {
-        $this->files->withContent('not an image', 'storage/fake_v1.jpg');
-
-        $this->assertNull((new LocalStoredFileReader($this->files->directory() . '/storage'))->find('fake_v1.jpg'));
-    }
-
-    public function testASymlinkToAnImageInAnotherDirectoryIsNull(): void
-    {
-        $image = $this->files->jpeg(60, 40, 'storage/input/photo.jpg');
-        symlink($image, $this->files->directory() . '/storage/linked_v1.jpg');
-
-        $this->assertNull((new LocalStoredFileReader($this->files->directory() . '/storage'))->find('linked_v1.jpg'));
+        $this->assertEquals($isFound ? new StoredFileInfo((string) realpath($stored), ImageFormat::Jpeg) : null, $found);
     }
 }

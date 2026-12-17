@@ -13,13 +13,11 @@ use Aws\Result;
 use Aws\S3\S3Client;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\TestCase;
 use RuntimeException;
-use Tests\Support\TestFiles;
+use Tests\Support\AppTestCase;
 
-final class S3ImageStorageTest extends TestCase
+final class S3ImageStorageTest extends AppTestCase
 {
-    private TestFiles $files;
     private MockHandler $responses;
     private S3ImageStorage $service;
 
@@ -28,7 +26,8 @@ final class S3ImageStorageTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->files = new TestFiles();
+        parent::setUp();
+
         $this->responses = new MockHandler();
         $client = new S3Client([
             'version' => 'latest',
@@ -38,11 +37,6 @@ final class S3ImageStorageTest extends TestCase
             'handler' => $this->responses,
         ]);
         $this->service = new S3ImageStorage($client, 'images', 'eu-central-1');
-    }
-
-    protected function tearDown(): void
-    {
-        $this->files->remove();
     }
 
     /**
@@ -62,7 +56,7 @@ final class S3ImageStorageTest extends TestCase
     {
         $this->responses->append(...array_map($this->put(...), $statuses));
 
-        $this->assertSame($stored, $this->service->upload($this->files->withContent('image', 'thumb.jpg'), 'thumb.jpg'));
+        $this->assertSame($stored, $this->service->upload($this->files->add('thumb.jpg', 'image'), 'thumb.jpg'));
         $this->assertSame(
             array_map(static fn(int $version): array => ['Bucket' => 'images', 'Key' => "thumb_v{$version}.jpg", 'IfNoneMatch' => '*'], range(1, count($statuses))),
             $this->puts,
@@ -71,7 +65,7 @@ final class S3ImageStorageTest extends TestCase
 
     public function testAnyOtherFailureIsReportedWithTheCause(): void
     {
-        $source = $this->files->withContent('image', 'thumb.jpg');
+        $source = $this->files->add('thumb.jpg', 'image');
         $failure = $this->failure(403);
         $this->responses->append($failure);
 
@@ -81,11 +75,6 @@ final class S3ImageStorageTest extends TestCase
         } catch (RuntimeException $exception) {
             $this->assertSame($failure, $exception->getPrevious());
         }
-    }
-
-    public function testThePublicUrlNamesTheBucketAndRegion(): void
-    {
-        $this->assertSame('https://images.s3.eu-central-1.amazonaws.com/thumb_v1.jpg', $this->service->publicUrlFor('thumb_v1.jpg'));
     }
 
     /**

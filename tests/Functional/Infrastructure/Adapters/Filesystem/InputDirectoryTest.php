@@ -9,44 +9,13 @@ use App\Domain\Enums\ImageAddOutcome;
 use App\Infrastructure\Adapters\Filesystem\InputDirectory;
 use App\Infrastructure\Helpers\ExclusiveCopy;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Symfony\Component\Validator\Validation;
-use Tests\Support\TestFiles;
+use Tests\Support\AppTestCase;
 
-final class InputDirectoryTest extends TestCase
+final class InputDirectoryTest extends AppTestCase
 {
     private const array IMAGES = ['a.jpg', 'b.png', 'my photo.JPG', 'photo.jpg'];
-
-    private TestFiles $outside;
-    private TestFiles $input;
-
-    /**
-     * Each image holds its own name; next to them lie the files that are not images of the directory.
-     */
-    protected function setUp(): void
-    {
-        $this->outside = new TestFiles();
-        $this->input = new TestFiles();
-        $directory = $this->input->directory();
-
-        foreach (self::IMAGES as $name) {
-            $this->input->withContent($name, $name);
-        }
-        $this->input->withContent('partial', '.0123-hidden.jpg');
-        $this->input->withContent('notes', 'notes.txt');
-        mkdir($directory . '/sub.jpg');
-        mkdir($directory . '/inner');
-        $this->input->withContent('inner', 'inner/photo.jpg');
-        symlink($directory . '/inner/photo.jpg', $directory . '/inner-link.jpg');
-        symlink($this->outside->withContent('secret', 'secret.jpg'), $directory . '/link.jpg');
-    }
-
-    protected function tearDown(): void
-    {
-        $this->input->remove();
-        $this->outside->remove();
-    }
 
     /**
      * @return iterable<string, array{string, ?string}>
@@ -65,21 +34,22 @@ final class InputDirectoryTest extends TestCase
     #[DataProvider('lookups')]
     public function testAPathIsTheRealPathOfAPlainImageDirectlyInTheDirectory(string $name, ?string $found): void
     {
-        $expected = $found === null ? null : realpath($this->input->directory() . '/' . $found);
+        $this->fillInputDirectory();
 
-        $this->assertSame($expected, $this->directory()->path($name));
+        $this->assertSame($found === null ? null : realpath($this->input . '/' . $found), $this->directory()->path($name));
     }
 
     public function testListsOnlyThePlainImagesSorted(): void
     {
+        $this->fillInputDirectory();
+
         $this->assertSame(self::IMAGES, $this->directory()->names());
     }
 
     public function testAMissingDirectoryHasNoImages(): void
     {
-        $missing = $this->directory($this->input->directory() . '/missing');
-
-        $this->assertSame([[], null], [$missing->names(), $missing->path('photo.jpg')]);
+        $this->assertSame([], $this->directory()->names());
+        $this->assertNull($this->directory()->path('photo.jpg'));
     }
 
     /**
@@ -96,18 +66,18 @@ final class InputDirectoryTest extends TestCase
     #[DataProvider('additions')]
     public function testAddsWithinTheLimitUnlessTheNameIsTakenAndRemovesTheTemporaryFile(string $name, int $limit, ImageAddOutcome $outcome, ?string $content): void
     {
-        $temporary = $this->outside->withContent('added', 'temporary.jpg');
-        $stored = $this->input->directory() . '/' . $name;
+        $this->fillInputDirectory();
+        $temporary = $this->files->add('temporary.jpg', 'added');
 
         $this->assertSame($outcome, $this->directory()->addWithinLimit($temporary, $name, $limit));
-        $this->assertSame($content, is_file($stored) ? file_get_contents($stored) : null);
+        $this->assertSame($content, is_file($this->input . '/' . $name) ? file_get_contents($this->input . '/' . $name) : null);
         $this->assertFileDoesNotExist($temporary);
     }
 
     public function testRemovesTheTemporaryFileEvenWhenStoringFails(): void
     {
-        $temporary = $this->outside->withContent('image', 'temp.jpg');
-        $blocked = $this->outside->withContent('a file where the directory should be', 'blocked');
+        $temporary = $this->files->add('temporary.jpg', 'added');
+        $blocked = $this->files->add('blocked', 'a file where the directory should be');
 
         try {
             @$this->directory($blocked . '/input')->addWithinLimit($temporary, 'photo.jpg', 10);
@@ -117,8 +87,21 @@ final class InputDirectoryTest extends TestCase
         }
     }
 
+    // Each image holds its own name; next to them lie the files that are not images of the directory
+    private function fillInputDirectory(): void
+    {
+        foreach (self::IMAGES as $name) {
+            $this->files->add('storage/input/' . $name, $name);
+        }
+        $this->files->add('storage/input/.0123-hidden.jpg', 'partial');
+        $this->files->add('storage/input/notes.txt', 'notes');
+        mkdir($this->input . '/sub.jpg');
+        symlink($this->files->add('storage/input/inner/photo.jpg', 'inner'), $this->input . '/inner-link.jpg');
+        symlink($this->files->add('secret.jpg', 'secret'), $this->input . '/link.jpg');
+    }
+
     private function directory(?string $path = null): InputDirectory
     {
-        return new InputDirectory($path ?? $this->input->directory(), new ExclusiveCopy(), new FileNames(Validation::createValidator()));
+        return new InputDirectory($path ?? $this->input, new ExclusiveCopy(), new FileNames(Validation::createValidator()));
     }
 }
