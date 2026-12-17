@@ -40,7 +40,7 @@ Configuration and secrets come from `RuntimeEnvironment` via Symfony `%env(...)%
 | `Helpers/` | `ExclusiveCopy` | copies a file to a name only if it is free, never exposing a partial file; `isPartial()` recognises the partial files |
 | | `LocalDisk` | creates a missing directory and removes a temporary file for the adapters that write to the disk |
 
-Logging is provided by `symfony/monolog-bundle` configured in `config/packages/monolog.yaml`: `php://stderr` in `dev` and `prod` (without the `cli`, `console`, `event` and `deprecation` channels and, in `prod`, `request` as well), and the `cli` channel, which the CLI logs to, and Symfony's `console` channel go to `var/log/cli.log`; `null` in `test`.
+Logging is provided by `symfony/monolog-bundle` configured in `config/packages/monolog.yaml`: `php://stderr` in `dev` and `prod` (without the `cli`, `console`, `http_client`, `event` and `deprecation` channels and, in `prod`, `request` as well), and the `cli` channel, which the CLI logs to, and Symfony's `console` and `http_client` channels go to `var/log/cli.log`; `null` in `test`.
 
 The HTTP contract (paths, fields, limits, error codes) is `openapi.yaml`.
 
