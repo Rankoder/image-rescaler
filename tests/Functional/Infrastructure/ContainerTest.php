@@ -33,7 +33,7 @@ final class ContainerTest extends HttpKernelTestCase
     }
 
     /**
-     * @return iterable<string, array{StorageType, class-string}>
+     * @return iterable<string, array{StorageType, class-string, Closure(TestFiles): array<string, string>}>
      */
     public static function storages(): iterable
     {
@@ -42,17 +42,23 @@ final class ContainerTest extends HttpKernelTestCase
                 StorageType::Local => LocalStorageService::class,
                 StorageType::S3 => S3StorageService::class,
                 StorageType::Dropbox => DropboxStorageService::class,
-            }];
+            }, static fn(): array => []];
         }
+        yield 'Dropbox with the token in a file and none in the variable' => [
+            StorageType::Dropbox,
+            DropboxStorageService::class,
+            static fn(TestFiles $files): array => ['DROPBOX_ACCESS_TOKEN' => '', 'DROPBOX_ACCESS_TOKEN_FILE' => $files->withContent("dropbox-secret\r\n", 'dropbox-token')],
+        ];
     }
 
     /**
      * @param class-string $adapter
+     * @param Closure(TestFiles): array<string, string> $settings
      */
     #[DataProvider('storages')]
-    public function testRegistersAnAdapterForEveryStorageType(StorageType $type, string $adapter): void
+    public function testRegistersAnAdapterForEveryStorageType(StorageType $type, string $adapter, Closure $settings): void
     {
-        $this->assertInstanceOf($adapter, $this->storageRegistry()->get($type));
+        $this->assertInstanceOf($adapter, $this->storageRegistry($settings($this->files))->get($type));
     }
 
     /**
@@ -97,16 +103,6 @@ final class ContainerTest extends HttpKernelTestCase
             static fn(): array => ['DROPBOX_ACCESS_TOKEN' => 'token', 'DROPBOX_DIRECTORY' => 'Apps/thumbnails'],
             RuntimeException::class,
         ];
-    }
-
-    public function testTheS3PublicUrlUsesTheConfiguredBucketAndRegion(): void
-    {
-        $registry = $this->storageRegistry(['AWS_REGION' => 'eu-central-1', 'AWS_BUCKET_NAME' => 'thumbs-bucket']);
-
-        $this->assertSame(
-            'https://thumbs-bucket.s3.eu-central-1.amazonaws.com/thumb_v1.jpg',
-            $registry->get(StorageType::S3)->getPublicUrl('thumb_v1.jpg'),
-        );
     }
 
     /**
@@ -168,16 +164,6 @@ final class ContainerTest extends HttpKernelTestCase
         $this->assertSame($expectedSecret, $credentials->getAccessKeyId());
     }
 
-    public function testDropboxReadsAccessTokenFromSecretFileWhenPlainTokenIsEmpty(): void
-    {
-        $registry = $this->storageRegistry([
-            'DROPBOX_ACCESS_TOKEN' => '',
-            'DROPBOX_ACCESS_TOKEN_FILE' => $this->files->withContent("dropbox-secret\r\n", 'dropbox-token'),
-        ]);
-
-        $this->assertInstanceOf(DropboxStorageService::class, $registry->get(StorageType::Dropbox));
-    }
-
     /**
      * @return iterable<string, array{array<string, string>, string, string}>
      */
@@ -211,13 +197,29 @@ final class ContainerTest extends HttpKernelTestCase
     }
 
     /**
-     * Outside an HTTP request (the CLI), the url of a stored file takes its host and port from DEFAULT_URI.
+     * @return iterable<string, array{StorageType, array<string, string>, string}> outside an HTTP request (the CLI) the url of a stored file takes its host and port from DEFAULT_URI
      */
-    public function testTheLocalUrlOutsideARequestUsesDefaultUri(): void
+    public static function publicUrls(): iterable
     {
-        $registry = $this->storageRegistry(['DEFAULT_URI' => 'https://cdn.test/base', 'APP_PORT' => '8081']);
+        yield 'S3 uses the configured bucket and region' => [
+            StorageType::S3,
+            ['AWS_REGION' => 'eu-central-1', 'AWS_BUCKET_NAME' => 'thumbs-bucket'],
+            'https://thumbs-bucket.s3.eu-central-1.amazonaws.com/thumb_v1.jpg',
+        ];
+        yield 'a local file outside a request uses DEFAULT_URI' => [
+            StorageType::Local,
+            ['DEFAULT_URI' => 'https://cdn.test/base', 'APP_PORT' => '8081'],
+            'https://cdn.test/base/files/thumb_v1.jpg',
+        ];
+    }
 
-        $this->assertSame('https://cdn.test/base/files/thumb_v1.jpg', $registry->get(StorageType::Local)->getPublicUrl('thumb_v1.jpg'));
+    /**
+     * @param array<string, string> $settings
+     */
+    #[DataProvider('publicUrls')]
+    public function testThePublicUrlOfAStoredFile(StorageType $type, array $settings, string $expected): void
+    {
+        $this->assertSame($expected, $this->storageRegistry($settings)->get($type)->getPublicUrl('thumb_v1.jpg'));
     }
 
     /**

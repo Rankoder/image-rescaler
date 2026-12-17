@@ -190,23 +190,28 @@ final class ImagesContractTest extends HttpKernelTestCase
         $this->assertStringNotContainsString($target, $this->body($response));
     }
 
-    public function testAnEmptyImageFieldIsIgnoredNextToAFile(): void
+    /**
+     * @return iterable<string, array{string, int, list<string>}> the image field, the status and the error codes
+     */
+    public static function imageFieldsNextToAFile(): iterable
     {
-        $file = $this->uploadedFile($this->files->jpeg(150, 150), 'photo.jpg');
-
-        $response = $this->upload(['image' => '', 'output_filename' => $this->outputName], ['file' => $file]);
-
-        $this->assertMatchesContract('post', '/upload', $response);
-        $this->assertSame(200, $response->getStatusCode());
+        yield 'an empty image field is ignored' => ['', 200, []];
+        yield 'an image name conflicts with the file' => ['landscape.jpg', 422, ['conflicts_with_file']];
     }
 
-    public function testUploadTakesAFileOrAnImageButNotBoth(): void
+    /**
+     * @param list<string> $codes
+     */
+    #[DataProvider('imageFieldsNextToAFile')]
+    public function testUploadTakesAFileOrAnImageButNotBoth(string $image, int $status, array $codes): void
     {
         $file = $this->uploadedFile($this->files->jpeg(150, 150), 'photo.jpg');
 
-        $response = $this->upload(['image' => 'landscape.jpg'], ['file' => $file]);
+        $response = $this->upload(['image' => $image, 'output_filename' => $this->outputName], ['file' => $file]);
 
-        $this->assertErrors(422, [['image', 'conflicts_with_file']], 'post', '/upload', $response);
+        $errors = $this->json($response)['errors'] ?? [];
+        $this->assertMatchesContract('post', '/upload', $response);
+        $this->assertSame([$status, $codes], [$response->getStatusCode(), array_column(is_array($errors) ? $errors : [], 'code')]);
     }
 
     /**
