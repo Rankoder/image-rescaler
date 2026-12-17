@@ -4,18 +4,35 @@ declare(strict_types=1);
 
 namespace Tests\Contract;
 
-use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\AppTestCase;
 
-/** GET /health against openapi.yaml. */
-final class HealthContractTest extends KernelTestCase
+final class EndpointsContractTest extends AppTestCase
 {
     use MatchesContract;
 
-    public function testHealthAnswersAsTheContractSays(): void
+    /**
+     * @return iterable<string, array{string, string, string, int, array<string, string>}>
+     */
+    public static function answers(): iterable
     {
-        $response = $this->handle(self::request('GET', '/health'));
+        yield 'health' => ['GET', '/health', 'get', 200, ['Cache-Control' => 'no-store, private']];
+        yield 'a method the route does not take' => ['PUT', '/upload', 'post', 405, ['Allow' => 'GET, POST, HEAD']];
+    }
 
-        $this->assertSame([200, 'no-store, private'], [$response->getStatusCode(), $this->header($response, 'Cache-Control')]);
-        $this->assertMatchesContract('get', '/health', $response);
+    /**
+     * @param string $operation the method of the operation in openapi.yaml that the path belongs to
+     * @param array<string, string> $headers
+     */
+    #[DataProvider('answers')]
+    public function testAnswersAsTheContractSays(string $method, string $path, string $operation, int $status, array $headers): void
+    {
+        $response = $this->handle(self::request($method, $path));
+
+        $this->assertMatchesContract($operation, $path, $response);
+        $this->assertSame($status, $response->getStatusCode());
+        foreach ($headers as $name => $value) {
+            $this->assertSame($value, $this->header($response, $name));
+        }
     }
 }

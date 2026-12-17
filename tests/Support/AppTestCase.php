@@ -62,7 +62,7 @@ abstract class AppTestCase extends KernelTestCase
      */
     protected function storedFiles(): array
     {
-        return array_values(array_diff(scandir($this->storage) ?: [], ['.', '..', basename($this->input)]));
+        return is_dir($this->storage) ? array_values(array_diff(scandir($this->storage) ?: [], ['.', '..', basename($this->input)])) : [];
     }
 
     /**

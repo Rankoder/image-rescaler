@@ -4,28 +4,28 @@ declare(strict_types=1);
 
 namespace Tests\Support;
 
+use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
+/**
+ * Requests to the kernel of an AppTestCase and what its answers send.
+ */
 trait HttpTestHelpers
 {
+    private SpyLogger $logger;
+
     /**
      * @param array<string, UploadedFile> $files
      * @param array<string, string|list<string>> $fields
      */
-    private function multipartRequest(
-        string $path,
-        array $files = [],
-        array $fields = [],
-        string $contentType = 'multipart/form-data; boundary=contract',
-    ): Request {
-        return Request::create($path, 'POST', $fields, files: $files, server: ['CONTENT_TYPE' => $contentType]);
+    private function multipartRequest(string $uri, array $files = [], array $fields = []): Request
+    {
+        return Request::create($uri, 'POST', $fields, files: $files, server: ['CONTENT_TYPE' => 'multipart/form-data; boundary=contract']);
     }
 
-    /**
-     * Request::create() upper-cases the method, so the server keeps the method as the client sent it.
-     */
+    // Request::create() upper-cases the method, so the server keeps the method as the client sent it
     private static function request(string $method, string $uri): Request
     {
         $request = Request::create($uri, $method);
@@ -34,15 +34,25 @@ trait HttpTestHelpers
         return $request;
     }
 
-    private function uploadedFile(string $source, string $clientFilename, int $uploadError = UPLOAD_ERR_OK): UploadedFile
+    private function uploadedFile(string $content, string $clientFilename, int $uploadError = UPLOAD_ERR_OK): UploadedFile
     {
-        return new UploadedFile($source, $clientFilename, null, $uploadError, true);
+        return new UploadedFile($this->files->add('uploads/' . uniqid(), $content), $clientFilename, null, $uploadError, true);
     }
 
-    /** Boots the kernel afresh and answers the request, as the front controller would. */
-    private function handle(Request $request): Response
+    /**
+     * Boots the kernel afresh, as the front controller would, with a logger to look into and the given services replaced.
+     *
+     * @param array<string, object> $services
+     */
+    private function handle(Request $request, array $services = []): Response
     {
-        return self::bootKernel()->handle($request);
+        $kernel = self::bootKernel();
+        $this->logger = new SpyLogger();
+        foreach ([LoggerInterface::class => $this->logger, ...$services] as $id => $service) {
+            self::getContainer()->set($id, $service);
+        }
+
+        return $kernel->handle($request);
     }
 
     /**
@@ -73,23 +83,21 @@ trait HttpTestHelpers
     }
 
     /**
+     * A client error logs nothing; a server error logs one error.
+     *
      * @param list<array{?string, string}> $expected field and code of every error
      */
     private function assertErrorEnvelope(int $status, array $expected, Response $response): void
     {
         $this->assertSame($status, $response->getStatusCode());
         $this->assertSame('application/json', $this->header($response, 'Content-Type'));
-
         $payload = $this->json($response);
         $this->assertSame('error', $payload['status'] ?? null);
-        $errors = $payload['errors'] ?? null;
-        $this->assertIsArray($errors);
-
-        $actual = [];
-        foreach ($errors as $error) {
-            $this->assertIsArray($error);
-            $actual[] = [$error['field'] ?? null, $error['code'] ?? null];
-        }
-        $this->assertEqualsCanonicalizing($expected, $actual);
+        $this->assertIsArray($payload['errors'] ?? null);
+        $this->assertEqualsCanonicalizing($expected, array_map(
+            static fn(mixed $error): array => is_array($error) ? [$error['field'] ?? null, $error['code'] ?? null] : [],
+            $payload['errors'],
+        ));
+        $this->assertSame($status < 500 ? [] : ['error'], array_column($this->logger->records, 0));
     }
 }

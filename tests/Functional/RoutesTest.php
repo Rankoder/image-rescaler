@@ -6,23 +6,25 @@ namespace Tests\Functional;
 
 use App\Domain\Enums\ImageAddOutcome;
 use App\Domain\Interfaces\ImageLibrary;
-use App\Infrastructure\Controllers\FileController;
+use App\Domain\Interfaces\StoredFileReader;
+use App\Domain\ValueObjects\StoredFileInfo;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
-use Psr\Log\LoggerInterface;
 use RuntimeException;
-use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpKernel\KernelInterface;
-use Tests\Support\HttpKernelTestCase;
+use Tests\Support\AppTestCase;
 use Tests\Support\HttpTestHelpers;
-use Tests\Support\SpyLogger;
+use Tests\Support\TestFiles;
 use Throwable;
 use TypeError;
 
-/** The routes through the kernel, and the front controller public/index.php in a process of its own. */
-final class RoutesTest extends HttpKernelTestCase
+/**
+ * The routes through the kernel, and the front controller public/index.php in a process of its own.
+ */
+final class RoutesTest extends AppTestCase
 {
     use HttpTestHelpers;
+
+    private const string SERVER_ERROR = '{"status":"error","errors":[{"field":null,"code":"server_error","message":"The image could not be processed or stored."}]}';
 
     /**
      * @return iterable<string, array{string, int, string}>
@@ -43,43 +45,55 @@ final class RoutesTest extends HttpKernelTestCase
     {
         $output = $this->runFrontController($uri);
 
-        $this->assertSame([$status, $body], [http_response_code(), $output]);
+        $this->assertSame($status, http_response_code());
+        $this->assertSame($body, $output);
     }
 
     #[RunInSeparateProcess]
     public function testTheFrontControllerReturnsJsonServerErrorWhenKernelBootFails(): void
     {
-        $logFile = $this->files->directory() . '/php-error.log';
+        $logFile = $this->files->add('php-error.log');
         ini_set('error_log', $logFile);
-        $_ENV['APP_ENV'] = $_SERVER['APP_ENV'] = 'invalid-env';
+        $this->setEnvironment(['APP_ENV' => 'invalid-env']);
 
         $output = $this->runFrontController('/health');
 
         $this->assertSame(500, http_response_code());
-        $this->assertSame('{"status":"error","errors":[{"field":null,"code":"server_error","message":"The image could not be processed or stored."}]}', $output);
-        $this->assertStringNotContainsString('invalid-env', $output);
+        $this->assertSame(self::SERVER_ERROR, $output);
         $this->assertStringContainsString('invalid-env', (string) file_get_contents($logFile));
     }
 
     /**
-     * @return iterable<string, array{string, string}>
+     * @return iterable<string, array{string, string, int, string, 4?: array<string, string>}>
      */
-    public static function notFoundRoutes(): iterable
+    public static function clientErrors(): iterable
     {
-        yield 'unknown path' => ['GET', '/nope'];
-        yield 'POST /health' => ['POST', '/health'];
-        yield 'trailing slash /files/thumb.jpg/' => ['GET', '/files/thumb.jpg/'];
+        $allow = ['Allow' => 'GET, POST, HEAD'];
+
+        yield 'unknown path' => ['GET', '/nope', 404, 'not_found'];
+        yield 'POST /health' => ['POST', '/health', 404, 'not_found'];
+        yield 'trailing slash /files/thumb.jpg/' => ['GET', '/files/thumb.jpg/', 404, 'not_found'];
         // Request::create() reads a bare //health as a host, so the URI is absolute
-        yield 'double slash //health' => ['GET', 'http://localhost//health'];
-        yield 'trailing slash /health/' => ['GET', '/health/'];
+        yield 'double slash //health' => ['GET', 'http://localhost//health', 404, 'not_found'];
+        yield 'trailing slash /health/' => ['GET', '/health/', 404, 'not_found'];
+        yield 'OPTIONS' => ['OPTIONS', '/health', 405, 'method_not_allowed', $allow];
+        yield 'custom FOO' => ['FOO', '/upload', 405, 'method_not_allowed', $allow];
+        yield 'PUT on unknown route' => ['PUT', '/nieistnieje', 405, 'method_not_allowed', $allow];
+        yield 'lowercase get' => ['get', '/health', 405, 'method_not_allowed', $allow];
     }
 
-    #[DataProvider('notFoundRoutes')]
-    public function testUnmatchedRoutesReturnNotFound(string $method, string $uri): void
+    /**
+     * @param array<string, string> $headers
+     */
+    #[DataProvider('clientErrors')]
+    public function testARouteOrMethodThatDoesNotExistIsAClientError(string $method, string $uri, int $status, string $code, array $headers = []): void
     {
         $response = $this->handle(self::request($method, $uri));
 
-        $this->assertErrorEnvelope(404, [[null, 'not_found']], $response);
+        $this->assertErrorEnvelope($status, [[null, $code]], $response);
+        foreach ($headers as $name => $value) {
+            $this->assertSame($value, $this->header($response, $name));
+        }
     }
 
     /**
@@ -95,12 +109,13 @@ final class RoutesTest extends HttpKernelTestCase
     #[DataProvider('routedPaths')]
     public function testRoutesThePathTheClientEncoded(string $uri, string $contentType): void
     {
-        $this->files->jpeg(60, 40, 'storage/a_b.jpg');
-        $this->files->jpeg(60, 40, 'storage/thumb_v1.jpg');
+        $this->files->add('storage/a_b.jpg', TestFiles::image());
+        $this->files->add('storage/thumb_v1.jpg', TestFiles::image());
 
         $response = $this->handle(self::request('GET', $uri));
 
-        $this->assertSame([200, $contentType], [$response->getStatusCode(), $this->header($response, 'Content-Type')]);
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame($contentType, $this->header($response, 'Content-Type'));
     }
 
     /**
@@ -128,7 +143,7 @@ final class RoutesTest extends HttpKernelTestCase
     #[DataProvider('headRoutes')]
     public function testHeadKeepsTheHeadersOfTheAnswerAndSendsNoBody(string $uri, int $status, array $headers): void
     {
-        $this->files->jpeg(60, 40, 'storage/thumb_v1.jpg');
+        $this->files->add('storage/thumb_v1.jpg', TestFiles::image());
 
         $response = $this->handle(self::request('HEAD', $uri));
 
@@ -139,32 +154,9 @@ final class RoutesTest extends HttpKernelTestCase
         $this->assertSame('', $this->body($response));
     }
 
-    /**
-     * @return iterable<string, array{string, string}>
-     */
-    public static function unsupportedMethods(): iterable
-    {
-        yield 'OPTIONS' => ['OPTIONS', '/health'];
-        yield 'custom FOO' => ['FOO', '/upload'];
-        yield 'PUT on unknown route' => ['PUT', '/nieistnieje'];
-        yield 'lowercase get' => ['get', '/health'];
-    }
-
-    #[DataProvider('unsupportedMethods')]
-    public function testUnsupportedMethodReturnsMethodNotAllowedWithAllowHeader(string $method, string $uri): void
-    {
-        $logger = new SpyLogger();
-        $response = $this->kernelLoggingTo($logger)->handle(self::request($method, $uri));
-
-        $this->assertSame('GET, POST, HEAD', $this->header($response, 'Allow'));
-        $this->assertErrorEnvelope(405, [[null, 'method_not_allowed']], $response);
-        $this->assertSame([], $logger->records);
-    }
-
     public function testPostWithMethodOverrideHeaderIsHandledAsPlainPost(): void
     {
-        $upload = $this->uploadedFile($this->files->jpeg(150, 150, 'source.jpg'), 'photo.jpg');
-        $request = $this->multipartRequest('/images', ['file' => $upload]);
+        $request = $this->multipartRequest('/images', ['file' => $this->uploadedFile(TestFiles::image(), 'photo.jpg')]);
         $request->headers->set('X-HTTP-Method-Override', 'DELETE');
 
         $response = $this->handle($request);
@@ -174,69 +166,53 @@ final class RoutesTest extends HttpKernelTestCase
     }
 
     /**
-     * @return iterable<string, array{'GET /images'|'GET /files/{name}'|'HEAD /files/{name}', Request, Throwable, string}>
+     * @return iterable<string, array{string, string, Throwable, string}>
      */
     public static function serverFailures(): iterable
     {
         $secret = '/var/www/storage/secret AKIAIOSFODNN7EXAMPLE';
-        $envelope = '{"status":"error","errors":[{"field":null,"code":"server_error","message":"The image could not be processed or stored."}]}';
 
-        yield 'GET /images RuntimeException' => ['GET /images', self::request('GET', '/images'), new RuntimeException($secret), $envelope];
-        yield 'GET /files/{name} TypeError' => ['GET /files/{name}', self::request('GET', '/files/thumb_v1.jpg'), new TypeError($secret), $envelope];
-        yield 'HEAD /files/{name} TypeError' => ['HEAD /files/{name}', self::request('HEAD', '/files/thumb_v1.jpg'), new TypeError($secret), ''];
+        yield 'GET /images RuntimeException' => ['GET', '/images', new RuntimeException($secret), self::SERVER_ERROR];
+        yield 'GET /files/{name} TypeError' => ['GET', '/files/thumb_v1.jpg', new TypeError($secret), self::SERVER_ERROR];
+        yield 'HEAD /files/{name} TypeError' => ['HEAD', '/files/thumb_v1.jpg', new TypeError($secret), ''];
     }
 
-    /**
-     * @param 'GET /images'|'GET /files/{name}'|'HEAD /files/{name}' $route
-     */
     #[DataProvider('serverFailures')]
-    public function testFailureOnAnyRouteReturns500WithoutLeakingDetails(string $route, Request $request, Throwable $failure, string $body): void
+    public function testFailureOnAnyRouteReturns500WithoutLeakingDetails(string $method, string $uri, Throwable $failure, string $body): void
     {
-        $logger = new SpyLogger();
-        $this->files->jpeg(60, 40, 'storage/thumb_v1.jpg');
+        $failing = new readonly class ($failure) implements ImageLibrary, StoredFileReader {
+            public function __construct(private Throwable $failure) {}
 
-        $response = $this->failingKernel($route, $failure, $logger)->handle($request);
+            public function names(): array
+            {
+                throw $this->failure;
+            }
 
-        $this->assertSame([500, 'application/json', $body], [$response->getStatusCode(), $this->header($response, 'Content-Type'), $this->body($response)]);
-        $this->assertCount(1, $logger->records);
-        $this->assertSame(['error', $failure], [$logger->records[0][0], $logger->records[0][2]['exception']]);
+            public function path(string $name): ?string
+            {
+                throw $this->failure;
+            }
+
+            public function addWithinLimit(string $sourcePath, string $name, int $limit): ImageAddOutcome
+            {
+                throw $this->failure;
+            }
+
+            public function find(string $name): ?StoredFileInfo
+            {
+                throw $this->failure;
+            }
+        };
+
+        $response = $this->handle(self::request($method, $uri), [ImageLibrary::class => $failing, StoredFileReader::class => $failing]);
+
+        $this->assertSame(500, $response->getStatusCode());
+        $this->assertSame('application/json', $this->header($response, 'Content-Type'));
+        $this->assertSame($body, $this->body($response));
+        $this->assertSame([['error', $failure]], array_map(static fn(array $record): array => [$record[0], $record[2]['exception'] ?? null], $this->logger->records));
     }
 
-    /**
-     * @return iterable<string, array{string, string, string}>
-     */
-    public static function clientErrors(): iterable
-    {
-        $multipart = 'multipart/form-data; boundary=contract';
-
-        yield 'an unknown path' => ['GET', '/nope', $multipart];
-        yield 'an upload that is not multipart' => ['POST', '/upload', 'application/json'];
-        yield 'an image that is not multipart' => ['POST', '/images', 'application/json'];
-        yield 'an upload with nothing in it' => ['POST', '/upload', $multipart];
-        yield 'an image with nothing in it' => ['POST', '/images', $multipart];
-    }
-
-    #[DataProvider('clientErrors')]
-    public function testClientErrorsDoNotLogErrors(string $method, string $uri, string $contentType): void
-    {
-        $logger = new SpyLogger();
-        $request = self::request($method, $uri);
-        $request->headers->set('Content-Type', $contentType);
-
-        $this->kernelLoggingTo($logger)->handle($request);
-
-        $this->assertSame([], $logger->records);
-    }
-
-    private function kernelLoggingTo(SpyLogger $logger): KernelInterface
-    {
-        $kernel = self::bootKernel();
-        self::getContainer()->set(LoggerInterface::class, $logger);
-
-        return $kernel;
-    }
-
-    /** Runs public/index.php as the web server would and returns what it prints. */
+    // Runs public/index.php as the web server would and returns what it prints
     private function runFrontController(string $uri): string
     {
         $_SERVER['REQUEST_METHOD'] = 'GET';
@@ -252,45 +228,5 @@ final class RoutesTest extends HttpKernelTestCase
         }
 
         return $output;
-    }
-
-    /**
-     * @param 'GET /images'|'GET /files/{name}'|'HEAD /files/{name}' $route
-     */
-    private function failingKernel(string $route, Throwable $failure, SpyLogger $logger): KernelInterface
-    {
-        $kernel = $this->kernelLoggingTo($logger);
-        $container = self::getContainer();
-
-        match ($route) {
-            'GET /images' => $container->set(ImageLibrary::class, new class ($failure) implements ImageLibrary {
-                public function __construct(private Throwable $failure) {}
-
-                public function names(): array
-                {
-                    throw $this->failure;
-                }
-
-                public function path(string $name): ?string
-                {
-                    return null;
-                }
-
-                public function addWithinLimit(string $sourcePath, string $name, int $limit): ImageAddOutcome
-                {
-                    throw $this->failure;
-                }
-            }),
-            'GET /files/{name}', 'HEAD /files/{name}' => $container->set(FileController::class, new class ($failure) {
-                public function __construct(private Throwable $failure) {}
-
-                public function show(string $name): never
-                {
-                    throw $this->failure;
-                }
-            }),
-        };
-
-        return $kernel;
     }
 }
