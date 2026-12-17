@@ -93,10 +93,16 @@ final class ResizeCommandTest extends KernelTestCase
 
         [$storedCode, $storedOutput] = $this->runResize(self::VALID_OPTIONS, verbosity: OutputInterface::VERBOSITY_QUIET);
         [$invalidCode, , $invalidErrors] = $this->runResize(['--file' => 'fake.jpg'], verbosity: OutputInterface::VERBOSITY_QUIET);
+        [$failureCode, , $failureErrors] = $this->runResize(
+            self::VALID_OPTIONS,
+            processor: $this->failingProcessor(new Error('GD crashed')),
+            verbosity: OutputInterface::VERBOSITY_QUIET,
+        );
 
         $this->assertSame([Command::SUCCESS, 'Stored thumbnail_v1.png' . "\n"], [$storedCode, $storedOutput]);
         $this->assertSame(ResizeCommand::EXIT_INVALID, $invalidCode);
         $this->assertStringContainsString('--file:', $invalidErrors);
+        $this->assertSame([ResizeCommand::EXIT_FAILURE, "Error: The image could not be processed or stored.\n"], [$failureCode, $failureErrors]);
     }
 
     public function testReadsOnlyFromTheInputDirectory(): void
