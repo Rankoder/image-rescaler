@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Support;
 
-use App\Application\Services\ResizeAndStoreImage;
 use App\Domain\Interfaces\ImageLibrary;
 use App\Domain\Interfaces\ImageProcessor;
 use App\Domain\Interfaces\StorageRegistry;
@@ -99,23 +98,6 @@ final readonly class Wiring
             assert($kernel instanceof HttpKernelInterface);
 
             return $kernel;
-        });
-    }
-
-    public function resizeAndStoreImage(
-        ?ImageProcessor $processor = null,
-        ?StorageRegistry $storages = null,
-    ): ResizeAndStoreImage {
-        $overrides = [
-            StorageRegistry::class => $storages,
-            ImageProcessor::class => $processor,
-        ];
-
-        return $this->withContainer($overrides, static function (ContainerInterface $container): ResizeAndStoreImage {
-            $service = $container->get(ResizeAndStoreImage::class);
-            assert($service instanceof ResizeAndStoreImage);
-
-            return $service;
         });
     }
 

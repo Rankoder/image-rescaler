@@ -8,30 +8,46 @@ use App\Domain\Enums\ImageFormat;
 use App\Domain\Interfaces\ImageProcessor;
 use App\Infrastructure\Cli\ResizeCommand;
 use Error;
-use PHPUnit\Framework\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\LoggerInterface;
 use Psr\Log\LogLevel;
-use Psr\Log\NullLogger;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Tester\CommandTester;
 use Tests\Support\SpyLogger;
 use Tests\Support\TestFiles;
-use Tests\Support\Wiring;
+use Tests\Support\UsesTemporaryDirectories;
 use Throwable;
 
-final class ResizeCommandTest extends TestCase
+/**
+ * app:image:resize through the Symfony console, with the storage and the input directory in a temporary directory.
+ */
+final class ResizeCommandTest extends KernelTestCase
 {
+    use UsesTemporaryDirectories;
+
+    private const string OUTPUT = 'thumbnail';
+    private const array VALID_OPTIONS = ['--file' => 'photo.png', '--mw' => '60', '--mh' => '40', '--output' => self::OUTPUT];
+
     private TestFiles $files;
-    private Wiring $wiring;
-    private string $outputName;
 
     protected function setUp(): void
     {
+        parent::setUp();
+
         $this->files = new TestFiles();
-        $this->wiring = Wiring::forDirectory($this->files->directory());
-        $this->outputName = uniqid('cli_test_');
+        $storage = $this->files->directory() . '/storage';
+        mkdir($storage . '/input', 0o777, true);
+        $this->useTemporaryDirectories($storage, $storage . '/input');
+        $this->files->withContent('<?php echo 1;', 'storage/input/fake.jpg');
     }
 
     protected function tearDown(): void
     {
+        parent::tearDown();
+
+        $this->restoreTemporaryDirectories();
         $this->files->remove();
     }
 
@@ -39,35 +55,49 @@ final class ResizeCommandTest extends TestCase
     {
         $this->files->png(150, 150, 'storage/input/photo.png');
 
-        [$exitCode, $output, $errors] = $this->runCommand(['f' => 'photo.png', 'w' => '60', 'h' => '40', 'o' => $this->outputName]);
+        [$exitCode, $output, $errors] = $this->runResize(self::VALID_OPTIONS);
 
-        $this->assertSame([ResizeCommand::EXIT_SUCCESS, "Stored {$this->outputName}_v1.png\n", ''], [$exitCode, $output, $errors]);
-        $size = getimagesize($this->wiring->storedPath($this->outputName . '_v1.png'));
+        $this->assertSame([Command::SUCCESS, 'Stored thumbnail_v1.png' . "\n", ''], [$exitCode, $output, $errors]);
+        $size = getimagesize($this->storedFiles()[0] ?? '');
         $this->assertNotFalse($size);
         $this->assertSame([60, 40], [$size[0], $size[1]]);
     }
 
-    public function testGoesThroughTheSameValidationAsTheApiAndReportsEveryError(): void
+    /**
+     * @return iterable<string, array{array<string, string>, list<string>}>
+     */
+    public static function rejectedOptions(): iterable
     {
-        $this->files->withContent('<?php echo 1;', 'storage/input/photo.jpg');
+        yield 'file outside the input directory' => [['--file' => '../../etc/passwd'] + self::VALID_OPTIONS, ['--file']];
+        yield 'every option wrong at once' => [
+            ['--file' => 'fake.jpg', '--mw' => '39', '--service' => 'ftp', '--output' => self::OUTPUT],
+            ['--file', '--mw', '--mh', '--service'],
+        ];
+    }
 
-        [$exitCode, $output, $errors] = $this->runCommand(['f' => 'photo.jpg', 'w' => '39', 's' => 'ftp', 'o' => $this->outputName]);
+    /**
+     * @param array<string, string> $options
+     * @param list<string> $expectedFlags
+     */
+    #[DataProvider('rejectedOptions')]
+    public function testReportsEveryInvalidOptionAndPrintsUsage(array $options, array $expectedFlags): void
+    {
+        [$exitCode, $output, $errors] = $this->runResize($options);
 
-        $this->assertSame(ResizeCommand::EXIT_INVALID, $exitCode);
-        $this->assertSame('', $output);
-        preg_match_all('/^(-[a-z]): .+$/m', $errors, $flags);
-        $this->assertSame(['-f', '-w', '-h', '-s'], $flags[1]);
+        $this->assertSame([ResizeCommand::EXIT_INVALID, ''], [$exitCode, $output]);
+        preg_match_all('/^(--[a-z]+): .+$/m', $errors, $flags);
+        $this->assertSame($expectedFlags, $flags[1]);
         $this->assertStringEndsWith(ResizeCommand::USAGE . "\n", $errors);
-        $this->assertSame([], $this->wiring->storedMatching($this->outputName));
+        $this->assertSame([], $this->storedFiles());
     }
 
     public function testReadsOnlyFromTheInputDirectory(): void
     {
-        [$exitCode, , $errors] = $this->runCommand(['f' => '../../etc/passwd', 'w' => '60', 'h' => '40', 'o' => $this->outputName]);
+        [$exitCode, , $errors] = $this->runResize(['--file' => '../../etc/passwd'] + self::VALID_OPTIONS);
 
         $this->assertSame(ResizeCommand::EXIT_INVALID, $exitCode);
-        $this->assertStringStartsWith("-f: The image does not exist in the input directory.\n", $errors);
-        $this->assertSame([], $this->wiring->storedMatching($this->outputName));
+        $this->assertStringStartsWith("--file: The image does not exist in the input directory.\n", $errors);
+        $this->assertSame([], $this->storedFiles());
     }
 
     public function testLogsUnexpectedFailuresAndExitsWithFailureCode(): void
@@ -89,40 +119,45 @@ final class ResizeCommandTest extends TestCase
         };
         $logger = new SpyLogger();
 
-        [$exitCode, $output, $errors] = $this->runCommand(
-            ['f' => 'photo.png', 'w' => '60', 'h' => '40', 'o' => $this->outputName],
-            processor: $processor,
-            logger: $logger,
-        );
+        [$exitCode, $output, $errors] = $this->runResize(self::VALID_OPTIONS, processor: $processor, logger: $logger);
 
-        $this->assertSame(ResizeCommand::EXIT_FAILURE, $exitCode);
-        $this->assertSame('', $output);
-        $this->assertSame("Error: The image could not be processed or stored.\n", $errors);
+        $this->assertSame([ResizeCommand::EXIT_FAILURE, '', "Error: The image could not be processed or stored.\n"], [$exitCode, $output, $errors]);
         $this->assertCount(1, $logger->records);
         $this->assertSame([LogLevel::ERROR, $thrown], [$logger->records[0][0], $logger->records[0][2]['exception']]);
-        $this->assertSame([], $this->wiring->storedMatching($this->outputName));
+        $this->assertSame([], $this->storedFiles());
     }
 
     /**
      * @param array<string, string> $options
      * @return array{int, string, string}
      */
-    private function runCommand(
+    private function runResize(
         array $options,
         ?ImageProcessor $processor = null,
-        LoggerInterface $logger = new NullLogger(),
+        ?LoggerInterface $logger = null,
     ): array {
-        $output = fopen('php://memory', 'w+');
-        $errors = fopen('php://memory', 'w+');
-        $this->assertNotFalse($output);
-        $this->assertNotFalse($errors);
+        // Boot once: a second boot would replace the container and drop the overrides below
+        $application = new Application(self::bootKernel());
+        $container = self::getContainer();
+        $this->assertSame('test', $container->getParameter('kernel.environment'));
+        if ($processor !== null) {
+            $container->set(ImageProcessor::class, $processor);
+        }
+        if ($logger !== null) {
+            $container->set('monolog.logger.cli', $logger);
+        }
 
-        $resizeAndStoreImage = $this->wiring->resizeAndStoreImage(processor: $processor);
-        $exitCode = (new ResizeCommand($resizeAndStoreImage, $logger))->run($options, $output, $errors);
+        $tester = new CommandTester($application->find('app:image:resize'));
+        $exitCode = $tester->execute($options, ['capture_stderr_separately' => true]);
 
-        rewind($output);
-        rewind($errors);
+        return [$exitCode, $tester->getDisplay(), $tester->getErrorOutput()];
+    }
 
-        return [$exitCode, (string) stream_get_contents($output), (string) stream_get_contents($errors)];
+    /**
+     * @return list<string>
+     */
+    private function storedFiles(): array
+    {
+        return glob($this->files->directory() . '/storage/' . self::OUTPUT . '*') ?: [];
     }
 }

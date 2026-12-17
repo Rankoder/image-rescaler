@@ -197,23 +197,25 @@ To send these requests from PhpStorm, with ready examples and checks of the resp
 
 ## CLI
 
-The CLI reads images only from the input directory, `storage/input/` (`INPUT_DIR` overrides it), the same one `GET /images` lists, and goes through the same validation and processing as the API:
+The CLI is the Symfony console command `app:image:resize`, run through `bin/console`. It reads images only from the input directory, `storage/input/` (`INPUT_DIR` overrides it), the same one `GET /images` lists, and goes through the same validation and processing as the API:
 
 ```sh
 cp photo.jpg storage/input/
-docker compose exec web bin/resize -f photo.jpg -w 200 -h 150 -o thumbnail
+docker compose exec web bin/console app:image:resize -f photo.jpg --mw 200 --mh 150 -o thumbnail
 # Stored thumbnail_v1.jpg
-docker compose exec web bin/resize -f landscape.jpg -w 200 -h 150   # a sample image
+docker compose exec web bin/console app:image:resize -f landscape.jpg --mw 200 --mh 150   # a sample image
 ```
 
 | Option | Description |
 |--------|-------------|
-| `-f` | name of an image in the input directory, the same names as `image` in `POST /upload` and `GET /images` lists; a name leading outside it (`../`, an absolute path, a symlink pointing outside) is reported as not existing |
-| `-w`, `-h` | width and height of the frame in px, as `max_width` and `max_height` in the API |
-| `-s` | `local` (default), `s3` or `dropbox` |
-| `-o` | name of the stored file, as `output_filename` in the API |
+| `-f`, `--file` | name of an image in the input directory, the same names as `image` in `POST /upload` and `GET /images` lists; a name leading outside it (`../`, an absolute path, a symlink pointing outside) is reported as not existing |
+| `--mw`, `--mh` | width and height of the frame in px, as `max_width` and `max_height` in the API; no short names, since `-h` is the help |
+| `-s`, `--service` | `local` (default), `s3` or `dropbox` |
+| `-o`, `--output` | name of the stored file, as `output_filename` in the API |
 
-Exit codes: `0` when the image is stored; `1` when options are invalid (all reported on stderr, one line per option, followed by the usage line); `2` when processing or storage fails (`Error: The image could not be processed or stored.` on stderr, with the exception details written to PHP's error log — on the CLI SAPI, process stderr).
+A negative number needs an equals sign (`--mw=-1`); a repeated option takes its last value. `bin/console list` and `bin/console app:image:resize --help` show the rest.
+
+Exit codes: `0` when the image is stored; `1` when options are invalid: the validation reports one line per invalid option on stderr, followed by the usage line, and Symfony's own text reports an unknown option, an unexpected argument or a missing value; `2` when processing or storage fails: `Error: The image could not be processed or stored.` on stderr, while the exception details go to `var/log/cli.log`, not to stderr.
 
 ## Development
 
@@ -228,9 +230,9 @@ docker compose exec web composer check               # cs, phpstan and test in o
 
 `docker compose exec web composer list` shows them with descriptions. PHPStan runs at level max without a baseline: the code has no recorded errors left.
 
-The architecture rules are PHPStan rules from phpat, written as methods of one class in `tests/Architecture`, one rule per method, each stating its reason in `because()`. Calls to I/O functions (`file_put_contents`, `getenv`) and scripts without a class (`bin/resize`, `public/index.php`) are out of their reach and stay with code review.
+The architecture rules are PHPStan rules from phpat, written as methods of one class in `tests/Architecture`, one rule per method, each stating its reason in `because()`. Calls to I/O functions (`file_put_contents`, `getenv`) and scripts without a class (`bin/console`, `public/index.php`) are out of their reach and stay with code review.
 
-The tests are in four suites, each run by its own Composer script: unit (`test:unit`) covers single classes; functional (`test:functional`) covers HTTP routing (the Symfony routes and `JsonErrorListener`), container/env resolution (`ContainerTest`) or a service with its external client mocked; integration (`test:integration`) covers parallel uploads, the image limit under a race, the largest images processed in their own processes, the CLI (`bin/resize` with invalid options only, so the project's `storage/` stays untouched) and `docker/remove-partials.sh`, in a temporary directory without mocks; contract (`test:contract`) sends one request per rule of `openapi.yaml` and checks every response against it. `tests/Architecture` holds the phpat rules above, which run inside PHPStan, not PHPUnit. `tests/Support` holds shared helpers, not tests. S3 and Dropbox have no integration tests, since they need real accounts.
+The tests are in four suites, each run by its own Composer script: unit (`test:unit`) covers single classes; functional (`test:functional`) covers HTTP routing (the Symfony routes and `JsonErrorListener`), container/env resolution (`ContainerTest`) or a service with its external client mocked; integration (`test:integration`) covers parallel uploads, the image limit under a race, the largest images processed in their own processes, the CLI (`app:image:resize` through the kernel, and `bin/console` as a process with its own environment, both in a temporary directory without mocks) and `docker/remove-partials.sh`; contract (`test:contract`) sends one request per rule of `openapi.yaml` and checks every response against it. `tests/Architecture` holds the phpat rules above, which run inside PHPStan, not PHPUnit. `tests/Support` holds shared helpers, not tests. S3 and Dropbox have no integration tests, since they need real accounts.
 
 Tests take their environment variables from `phpunit.xml`, not from `.env`, and run in random order, so they cannot lean on each other. PHPUnit prints the seed; `docker compose exec web vendor/bin/phpunit --random-seed <seed>` repeats that order.
 
@@ -247,7 +249,7 @@ src/
 └── Infrastructure/        Symfony kernel, config, HTTP controllers, CLI, adapters and helpers (see its README)
 config/                    Symfony bundles, Monolog and DI service definitions
 public/index.php           HTTP entry point → Kernel → routing (config/routes.yaml) → controllers
-bin/resize                 CLI entry point
+bin/console                Symfony console: the CLI entry point (`app:image:resize`)
 openapi.yaml               API contract
 resources/images/          sample images, copied into the input directory on start
 docker/entrypoint.sh       dev container start: dependencies, storage and input dirs, Apache
