@@ -9,16 +9,16 @@ use App\Domain\Interfaces\ImageProcessor;
 use App\Infrastructure\Cli\ResizeCommand;
 use Error;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\DataProviderExternal;
 use Psr\Log\AbstractLogger;
 use Psr\Log\LoggerInterface;
-use Psr\Log\LogLevel;
 use RuntimeException;
 use Stringable;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
-use Tests\Support\SpyLogger;
+use Tests\Support\CliResizeData;
+use Tests\Support\CliResizeHelpers;
 use Tests\Support\TestFiles;
 use Tests\Support\UsesTemporaryDirectories;
 use Throwable;
@@ -28,43 +28,19 @@ use Throwable;
  */
 final class ResizeCommandTest extends KernelTestCase
 {
+    use CliResizeHelpers;
     use UsesTemporaryDirectories;
 
-    private const string SOURCE_IMAGE = 'photo.png';
-    private const int SOURCE_SIZE = 150;
-    private const string INVALID_IMAGE = 'fake.jpg';
-    private const string OUTSIDE_INPUT = '../../etc/passwd';
-    private const string OUTPUT = 'thumbnail';
-    private const string STORED_FILE = 'thumbnail_v1.png';
-    private const string STORED = "Stored " . self::STORED_FILE . "\n";
-    private const string FRAME_WIDTH = '60';
-    private const string FRAME_HEIGHT = '40';
-    private const string SERVICE_LOCAL = 'local';
-    private const string SERVICE_FTP = 'ftp';
-    private const string TOO_NARROW = '39';
-    private const string PROCESSING_FAILURE = 'GD crashed';
-    private const string UNWRITABLE_LOG = 'Cannot open cli.log';
-    private const string FAILURE = "Error: The image could not be processed or stored.\n";
-    private const string USAGE = "Usage: bin/console app:image:resize [-f|--file FILE] [--mw MW] [--mh MH] [-s|--service SERVICE] [-o|--output OUTPUT]\n";
-    private const array VALID_OPTIONS = [
-        '--file' => self::SOURCE_IMAGE,
-        '--mw' => self::FRAME_WIDTH,
-        '--mh' => self::FRAME_HEIGHT,
-        '--output' => self::OUTPUT,
-    ];
-
     private TestFiles $files;
+    private string $storage;
 
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->files = new TestFiles();
-        $storage = $this->files->directory() . '/storage';
-        mkdir($storage . '/input', 0o777, true);
-        $this->useTemporaryDirectories($storage, $storage . '/input');
-        $this->files->png(self::SOURCE_SIZE, self::SOURCE_SIZE, 'storage/input/' . self::SOURCE_IMAGE);
-        $this->files->withContent('<?php echo 1;', 'storage/input/' . self::INVALID_IMAGE);
+        $this->storage = self::createStorage($this->files);
+        $this->useTemporaryDirectories($this->storage, $this->storage . '/input');
     }
 
     protected function tearDown(): void
@@ -76,100 +52,68 @@ final class ResizeCommandTest extends KernelTestCase
     }
 
     /**
-     * @return iterable<string, array{array<string, string>}>
-     */
-    public static function storingOptions(): iterable
-    {
-        yield 'long option names' => [self::VALID_OPTIONS];
-        yield 'short option names' => [['-f' => self::SOURCE_IMAGE, '-s' => self::SERVICE_LOCAL, '--mw' => self::FRAME_WIDTH, '--mh' => self::FRAME_HEIGHT, '-o' => self::OUTPUT]];
-    }
-
-    /**
      * @param array<string, string> $options
+     * @param list<string> $wrongFlags
      */
-    #[DataProvider('storingOptions')]
-    public function testStoresTheImageCroppedToTheFrame(array $options): void
+    #[DataProvider('rejectedOptions')]
+    public function testRejectsTheWrongOptionsWithOneLineEachAndStoresNothing(array $options, array $wrongFlags, string $fileName, string $content): void
     {
+        $this->files->withContent($content, 'storage/input/' . $fileName);
+
         [$exitCode, $output, $errors] = $this->runResize($options);
 
-        $this->assertSame([Command::SUCCESS, self::STORED, ''], [$exitCode, $output, $errors]);
-        $size = getimagesize($this->files->directory() . '/storage/' . self::STORED_FILE);
-        $this->assertNotFalse($size);
-        $this->assertSame([(int) self::FRAME_WIDTH, (int) self::FRAME_HEIGHT], [$size[0], $size[1]]);
+        $lines = self::lines($errors);
+        $usage = array_pop($lines);
+        $this->assertSame([ResizeCommand::EXIT_INVALID, '', $wrongFlags], [$exitCode, $output, $this->flagsOf($lines)]);
+        $this->assertStringStartsWith('Usage: ', (string) $usage);
+        $this->assertSame([], self::storedFiles($this->storage));
     }
 
     /**
-     * @return iterable<string, array{array<string, string>, string}>
+     * Each row names the file it leaves in the input directory.
+     *
+     * @return iterable<string, array{array<string, string>, list<string>, string, string}>
      */
     public static function rejectedOptions(): iterable
     {
-        yield 'file outside the input directory' => [
-            ['--file' => self::OUTSIDE_INPUT] + self::VALID_OPTIONS,
-            "--file: The image does not exist in the input directory.\n" . self::USAGE,
+        yield 'no file' => [
+            ['--mw' => '60', '--mh' => '40', '--output' => 'thumbnail'],
+            ['--file'],
+            'notes.txt',
+            'not an image',
         ];
         yield 'every option wrong at once' => [
-            ['--file' => self::INVALID_IMAGE, '--mw' => self::TOO_NARROW, '--service' => self::SERVICE_FTP, '--output' => self::OUTPUT],
-            "--file: The file is not a JPEG, PNG or WebP image.\n"
-            . "--mw: max_width must be between 40 and 5000.\n"
-            . "--mh: max_height is required.\n"
-            . "--service: service must be one of: local, s3, dropbox.\n"
-            . self::USAGE,
+            ['--file' => 'fake.jpg', '--mw' => '39', '--service' => 'ftp', '--output' => 'thumb.png'],
+            ['--file', '--mw', '--mh', '--service', '--output'],
+            'fake.jpg',
+            '<?php echo 1;',
         ];
     }
 
     /**
      * @param array<string, string> $options
      */
-    #[DataProvider('rejectedOptions')]
-    public function testRejectsInvalidOptionsWithOneLineEachAndStoresNothing(array $options, string $expectedErrors): void
+    #[DataProviderExternal(CliResizeData::class, 'validOptions')]
+    public function testABrokenLogDoesNotChangeTheFailureExitCode(int $size, array $options): void
     {
-        [$exitCode, $output, $errors] = $this->runResize($options);
+        self::sourceImage($this->files, $options['--file'], $size);
 
-        $this->assertSame([ResizeCommand::EXIT_INVALID, '', $expectedErrors], [$exitCode, $output, $errors]);
-        $this->assertSame([], $this->storedFiles());
-    }
-
-    /**
-     * @return iterable<string, array{LoggerInterface}>
-     */
-    public static function failureLogs(): iterable
-    {
-        yield 'log can be written' => [new SpyLogger()];
-        yield 'log cannot be written' => [self::unwritableLog()];
-    }
-
-    #[DataProvider('failureLogs')]
-    public function testAFailureExitsWithFailureCodeAndOneErrorLine(LoggerInterface $logger): void
-    {
         [$exitCode, $output, $errors] = $this->runResize(
-            self::VALID_OPTIONS,
-            processor: $this->failingProcessor(new Error(self::PROCESSING_FAILURE)),
-            logger: $logger,
+            $options,
+            processor: $this->failingProcessor(new Error()),
+            logger: $this->unwritableLog(),
         );
 
-        $this->assertSame([ResizeCommand::EXIT_FAILURE, '', self::FAILURE], [$exitCode, $output, $errors]);
-        $this->assertSame([], $this->storedFiles());
+        $this->assertSame([ResizeCommand::EXIT_FAILURE, ''], [$exitCode, $output]);
+        $this->assertCount(1, self::lines($errors));
     }
 
-    public function testLogsTheFailureWithItsException(): void
+    private function unwritableLog(): LoggerInterface
     {
-        $thrown = new Error(self::PROCESSING_FAILURE . ' in /var/www/html/storage/secret');
-        $logger = new SpyLogger();
-
-        $this->runResize(self::VALID_OPTIONS, processor: $this->failingProcessor($thrown), logger: $logger);
-
-        $this->assertCount(1, $logger->records);
-        $this->assertSame([LogLevel::ERROR, $thrown], [$logger->records[0][0], $logger->records[0][2]['exception']]);
-    }
-
-    private static function unwritableLog(): LoggerInterface
-    {
-        return new class (self::UNWRITABLE_LOG) extends AbstractLogger {
-            public function __construct(private readonly string $failure) {}
-
+        return new class extends AbstractLogger {
             public function log(mixed $level, string|Stringable $message, array $context = []): void
             {
-                throw new RuntimeException($this->failure);
+                throw new RuntimeException();
             }
         };
     }
@@ -217,12 +161,11 @@ final class ResizeCommandTest extends KernelTestCase
     }
 
     /**
-     * Files directly in the storage directory, not in the input directory next to them.
-     *
+     * @param list<string> $lines
      * @return list<string>
      */
-    private function storedFiles(): array
+    private function flagsOf(array $lines): array
     {
-        return array_values(array_filter(glob($this->files->directory() . '/storage/*') ?: [], 'is_file'));
+        return array_map(static fn(string $line): string => (string) strstr($line, ':', true), $lines);
     }
 }

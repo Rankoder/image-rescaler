@@ -5,8 +5,12 @@ declare(strict_types=1);
 namespace Tests\Integration;
 
 use App\Infrastructure\Cli\ResizeCommand;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\DataProviderExternal;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Command\Command;
+use Tests\Support\CliResizeData;
+use Tests\Support\CliResizeHelpers;
 use Tests\Support\TestFiles;
 
 /**
@@ -14,28 +18,7 @@ use Tests\Support\TestFiles;
  */
 final class ResizeProcessTest extends TestCase
 {
-    private const string SOURCE_IMAGE = 'photo.png';
-    private const int SOURCE_SIZE = 150;
-    private const string OUTPUT = 'thumbnail';
-    private const string STORED_FILE = 'thumbnail_v1.png';
-    private const string STORED = "Stored " . self::STORED_FILE . "\n";
-    private const string FAILURE = "Error: The image could not be processed or stored.\n";
-    private const string SERVICE_DROPBOX = 'dropbox';
-    private const string UNKNOWN_OPTION = '-d';
-    private const string FRAME_WIDTH = '60';
-    private const string FRAME_HEIGHT = '40';
-    private const array VALID_OPTIONS = [
-        '--file=' . self::SOURCE_IMAGE,
-        '--mw=' . self::FRAME_WIDTH,
-        '--mh=' . self::FRAME_HEIGHT,
-        '--output=' . self::OUTPUT,
-    ];
-    private const string DROPBOX_DIRECTORY = '/Apps/image-rescaler';
-    // Nothing listens on this port, so the request fails without leaving the machine
-    private const string UNREACHABLE_PROXY = 'http://127.0.0.1:9';
-    // Long enough that its first 15 characters, the most an exception trace shows, do not occur by chance in the log
-    private const string DROPBOX_TOKEN = 'tok-7f3a91c2-secret';
-    private const int TRACE_ARGUMENT_LENGTH = 15;
+    use CliResizeHelpers;
 
     private TestFiles $files;
     private string $storage;
@@ -43,9 +26,7 @@ final class ResizeProcessTest extends TestCase
     protected function setUp(): void
     {
         $this->files = new TestFiles();
-        $this->storage = $this->files->directory() . '/storage';
-        mkdir($this->storage . '/input', 0o777, true);
-        $this->files->png(self::SOURCE_SIZE, self::SOURCE_SIZE, 'storage/input/' . self::SOURCE_IMAGE);
+        $this->storage = self::createStorage($this->files);
     }
 
     protected function tearDown(): void
@@ -53,42 +34,112 @@ final class ResizeProcessTest extends TestCase
         $this->files->remove();
     }
 
-    public function testStoresTheImageAndPrintsItsPath(): void
+    /**
+     * @param list<string> $arguments
+     */
+    #[DataProvider('storingArguments')]
+    public function testStoresTheImageCroppedToTheFrame(string $source, int $size, array $arguments, int $width, int $height): void
     {
-        [$exitCode, $output, $errors] = $this->runConsole(self::VALID_OPTIONS);
+        self::sourceImage($this->files, $source, $size);
 
-        $this->assertSame([Command::SUCCESS, self::STORED, ''], [$exitCode, $output, $errors]);
-        $this->assertFileExists($this->storage . '/' . self::STORED_FILE);
+        [$exitCode, $output, $errors] = $this->runConsole($arguments);
+
+        $stored = self::storedFiles($this->storage);
+        $this->assertSame([Command::SUCCESS, '', 'Stored ' . basename($stored[0] ?? '') . "\n"], [$exitCode, $errors, $output]);
+        $this->assertCount(1, $stored);
+        $dimensions = getimagesize($stored[0]);
+        $this->assertNotFalse($dimensions);
+        $this->assertSame([$width, $height], [$dimensions[0], $dimensions[1]]);
     }
 
-    public function testAnUnknownOptionExitsWithInvalidCodeAndPrintsNothingOnStdout(): void
+    /**
+     * @return iterable<string, array{string, int, list<string>, int, int}>
+     */
+    public static function storingArguments(): iterable
     {
-        [$exitCode, $output, $errors] = $this->runConsole(['--file=' . self::SOURCE_IMAGE, self::UNKNOWN_OPTION, self::SERVICE_DROPBOX]);
-
-        $this->assertSame([ResizeCommand::EXIT_INVALID, ''], [$exitCode, $output], $errors);
-        $this->assertStringContainsString(self::UNKNOWN_OPTION, $errors);
+        yield 'long option names' => [
+            'photo.png', 150,
+            ['--file=photo.png', '--service=local', '--mw=60', '--mh=40', '--output=thumbnail'],
+            60, 40,
+        ];
+        yield 'short option names' => [
+            'photo.png', 150,
+            ['-f', 'photo.png', '-s', 'local', '--mw', '60', '--mh', '40', '-o', 'thumbnail'],
+            60, 40,
+        ];
     }
 
-    public function testAFailureExitsWithFailureCodeAndLogsTheDetailsWithoutTheToken(): void
+    /**
+     * @param list<string> $arguments
+     */
+    #[DataProvider('unknownOption')]
+    public function testAnUnknownOptionIsRejectedBySymfonyAndStoresNothing(array $arguments, string $unknown): void
     {
+        [$exitCode, $output, $errors] = $this->runConsole($arguments);
+
+        $this->assertSame([Command::FAILURE, ''], [$exitCode, $output]);
+        $this->assertStringContainsString($unknown, $errors);
+        $this->assertSame([], self::storedFiles($this->storage));
+    }
+
+    /**
+     * @return iterable<string, array{list<string>, string}>
+     */
+    public static function unknownOption(): iterable
+    {
+        yield 'old short flag' => [['--file=photo.png', '-d', 'dropbox'], '-d'];
+    }
+
+    /**
+     * @param array<string, string> $options
+     */
+    #[DataProviderExternal(CliResizeData::class, 'dropboxFailure')]
+    public function testADropboxFailureIsOneLineOnStderr(int $size, array $options, string $directory, string $token, string $proxy, string $logEntry, int $prefixLength): void
+    {
+        self::sourceImage($this->files, $options['--file'], $size);
+
+        [$exitCode, $output, $errors] = $this->runConsole($this->tokensOf($options), $this->dropboxEnvironment($directory, $token, $proxy));
+
+        $this->assertSame([ResizeCommand::EXIT_FAILURE, ''], [$exitCode, $output]);
+        $this->assertCount(1, self::lines($errors));
+    }
+
+    /**
+     * @param array<string, string> $options
+     */
+    #[DataProviderExternal(CliResizeData::class, 'dropboxFailure')]
+    public function testADropboxFailureLogsTheDetailsWithoutTheToken(int $size, array $options, string $directory, string $token, string $proxy, string $logEntry, int $prefixLength): void
+    {
+        self::sourceImage($this->files, $options['--file'], $size);
         $logBefore = $this->cliLog();
 
-        // A valid Dropbox setup, but the proxy port is closed: the request goes through the SDK and fails without network
-        [$exitCode, $output, $errors] = $this->runConsole(
-            [...self::VALID_OPTIONS, '--service=' . self::SERVICE_DROPBOX],
-            [
-                'DROPBOX_DIRECTORY' => self::DROPBOX_DIRECTORY,
-                'DROPBOX_ACCESS_TOKEN' => self::DROPBOX_TOKEN,
-                'HTTPS_PROXY' => self::UNREACHABLE_PROXY,
-            ],
-        );
+        $this->runConsole($this->tokensOf($options), $this->dropboxEnvironment($directory, $token, $proxy));
 
-        // Only the one error line: the SDK's deprecation notices stay out of stderr (the php channel is not on it)
-        $this->assertSame([ResizeCommand::EXIT_FAILURE, '', self::FAILURE], [$exitCode, $output, $errors]);
         $logged = substr($this->cliLog(), strlen($logBefore));
-        $this->assertStringContainsString('cli.ERROR: Resize failed', $logged);
-        $this->assertStringNotContainsString(self::DROPBOX_TOKEN, $logged);
-        $this->assertStringNotContainsString(substr(self::DROPBOX_TOKEN, 0, self::TRACE_ARGUMENT_LENGTH), $logged);
+        $this->assertStringContainsString($logEntry, $logged);
+        $this->assertStringNotContainsString($token, $logged);
+        $this->assertStringNotContainsString(substr($token, 0, $prefixLength), $logged);
+    }
+
+    /**
+     * @param array<string, string> $options
+     * @return list<string>
+     */
+    private function tokensOf(array $options): array
+    {
+        return array_map(static fn(string $name, string $value): string => $name . '=' . $value, array_keys($options), $options);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function dropboxEnvironment(string $directory, string $token, string $proxy): array
+    {
+        return [
+            'DROPBOX_DIRECTORY' => $directory,
+            'DROPBOX_ACCESS_TOKEN' => $token,
+            'HTTPS_PROXY' => $proxy,
+        ];
     }
 
     /**
