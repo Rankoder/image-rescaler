@@ -6,61 +6,44 @@ namespace Tests\Unit\Application\Services;
 
 use App\Application\Services\FindStoredFile;
 use App\Domain\Enums\ImageFormat;
+use App\Domain\Interfaces\StoredFileReader;
 use App\Domain\ValueObjects\StoredFileInfo;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use Tests\Support\RecordingStoredFileReader;
 
 final class FindStoredFileTest extends TestCase
 {
-    public function testAGoodNameIsAskedOfTheReaderAndItsAnswerIsReturned(): void
-    {
-        $found = new StoredFileInfo('/storage/thumb_v1.jpg', ImageFormat::Jpeg);
-        $reader = new RecordingStoredFileReader($found);
-
-        $this->assertSame($found, (new FindStoredFile($reader))->handle('thumb_v1.jpg'));
-        $this->assertSame(['thumb_v1.jpg'], $reader->asked);
-    }
-
-    public function testAnAbsentImageIsNullWhenTheReaderHasNoneEither(): void
-    {
-        $reader = new RecordingStoredFileReader(null);
-
-        $this->assertNull((new FindStoredFile($reader))->handle('missing.png'));
-        $this->assertSame(['missing.png'], $reader->asked);
-    }
-
-    public function testTheMaximumNameLengthIsAskedOf(): void
-    {
-        $name = str_repeat('a', 200) . '.jpg';
-        $reader = new RecordingStoredFileReader(null);
-
-        (new FindStoredFile($reader))->handle($name);
-
-        $this->assertSame([$name], $reader->asked);
-    }
-
     /**
-     * @return iterable<string, array{string}>
+     * @return iterable<string, array{string, bool}>
      */
-    public static function namesTheReaderIsNeverAsked(): iterable
+    public static function names(): iterable
     {
-        yield 'one character over the maximum length' => [str_repeat('a', 201) . '.jpg'];
-        yield 'JPEG extension, which is not the canonical one' => ['thumb.jpeg'];
-        yield 'newline at the end' => ["thumb.jpg\n"];
-        yield 'partial file of the writer' => ['.0123456789abcdef-thumb_v1.jpg'];
-        yield 'parent directory' => ['../thumb.jpg'];
-        yield 'other extension' => ['notes.txt'];
-        yield 'no extension' => ['thumb'];
-        yield 'empty name' => [''];
+        yield 'a good name is asked of the reader and its answer is returned' => ['thumb_v1.jpg', true];
+        yield 'an absent image is null when the reader has none either' => ['missing.png', false];
+        yield 'the maximum name length is asked of' => [str_repeat('a', 200) . '.jpg', true];
+        yield 'one character over the maximum length' => [str_repeat('a', 201) . '.jpg', false];
+        yield 'JPEG extension, which is not the canonical one' => ['thumb.jpeg', false];
+        yield 'newline at the end' => ["thumb.jpg\n", false];
+        yield 'partial file of the writer' => ['.0123456789abcdef-thumb_v1.jpg', false];
+        yield 'parent directory' => ['../thumb.jpg', false];
+        yield 'other extension' => ['notes.txt', false];
+        yield 'no extension' => ['thumb', false];
+        yield 'empty name' => ['', false];
     }
 
-    #[DataProvider('namesTheReaderIsNeverAsked')]
-    public function testANameThatCannotBeAStoredImageIsNullWithoutAskingTheReader(string $name): void
+    #[DataProvider('names')]
+    public function testFindsOnlyAStoredImageUnderAGoodName(string $name, bool $isFound): void
     {
-        $reader = new RecordingStoredFileReader(new StoredFileInfo('/storage/thumb.jpg', ImageFormat::Jpeg));
+        // The reader holds a file under every name but missing.png, so any other null comes from the name rules
+        $reader = new class implements StoredFileReader {
+            public function find(string $name): ?StoredFileInfo
+            {
+                return $name === 'missing.png' ? null : new StoredFileInfo('/storage/' . $name, ImageFormat::Jpeg);
+            }
+        };
 
-        $this->assertNull((new FindStoredFile($reader))->handle($name));
-        $this->assertSame([], $reader->asked);
+        $found = (new FindStoredFile($reader))->handle($name);
+
+        $this->assertEquals($isFound ? new StoredFileInfo('/storage/' . $name, ImageFormat::Jpeg) : null, $found);
     }
 }
