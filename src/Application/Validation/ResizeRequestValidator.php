@@ -6,6 +6,7 @@ namespace App\Application\Validation;
 
 use App\Domain\Enums\StorageType;
 use App\Domain\Interfaces\ImageLibrary;
+use Symfony\Component\Validator\Constraints\Choice;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\Range;
 use Symfony\Component\Validator\Constraints\Regex;
@@ -97,15 +98,13 @@ final readonly class ResizeRequestValidator
 
     private function storage(?string $value): StorageType|ValidationError
     {
-        $value = Field::given($value);
-        if ($value === null) {
-            return StorageType::Local;
-        }
+        $value = Field::given($value) ?? StorageType::Local->value;
+        $services = array_column(StorageType::cases(), 'value');
 
-        return StorageType::tryFrom($value) ?? new ValidationError(
-            Field::Service,
-            ErrorCode::Unsupported,
-            sprintf('service must be one of: %s.', implode(', ', array_column(StorageType::cases(), 'value'))),
-        );
+        return ValidationError::firstOf(Field::Service, $this->validator->validate($value, new Choice(
+            choices: $services,
+            message: sprintf('service must be one of: %s.', implode(', ', $services)),
+            payload: ErrorCode::Unsupported,
+        ))) ?? StorageType::from($value);
     }
 }

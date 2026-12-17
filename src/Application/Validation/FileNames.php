@@ -16,6 +16,8 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
  */
 final readonly class FileNames
 {
+    // The characters of every name the service gives or accepts, as a regex character-class body
+    public const string SAFE_CHARACTERS = 'A-Za-z0-9_-';
     private const int MAX_LENGTH = 100;
     private const array POLISH_TO_ASCII = [
         'ą' => 'a', 'ć' => 'c', 'ę' => 'e', 'ł' => 'l', 'ń' => 'n', 'ó' => 'o', 'ś' => 's', 'ź' => 'z', 'ż' => 'z',
@@ -36,7 +38,7 @@ final readonly class FileNames
 
         return ValidationError::firstOf($field, $this->validator->validate($value, new Sequentially([
             new Regex(
-                pattern: '/^[A-Za-z0-9_-]+\z/',
+                pattern: '/^[' . self::SAFE_CHARACTERS . ']+\z/',
                 message: sprintf('%s may hold only letters, digits, - and _.', $field->value),
                 payload: ErrorCode::InvalidCharacters,
             ),
@@ -76,7 +78,8 @@ final readonly class FileNames
     private function safeBaseNameOf(string $filename): string
     {
         $ascii = strtr(pathinfo($filename, PATHINFO_FILENAME), self::POLISH_TO_ASCII);
-        $replaced = preg_replace('/[^A-Za-z0-9_-]/u', '_', $ascii) ?? preg_replace('/[^A-Za-z0-9_-]/', '_', $ascii);
+        $unsafe = '/[^' . self::SAFE_CHARACTERS . ']/';
+        $replaced = preg_replace($unsafe . 'u', '_', $ascii) ?? preg_replace($unsafe, '_', $ascii);
         $safe = substr($replaced ?? '', 0, self::MAX_LENGTH);
 
         return $safe === '' ? 'image' : $safe;
@@ -85,6 +88,11 @@ final readonly class FileNames
     private function inputImagePattern(): string
     {
         // Spaces only inside the name and never a leading dot, so hidden and partial files stay out; extension in any case
-        return sprintf('/^[A-Za-z0-9_-][A-Za-z0-9 _-]{0,%d}\.(%s)\z/i', self::MAX_LENGTH - 1, implode('|', ImageFormat::allExtensions()));
+        return sprintf(
+            '/^[%1$s][ %1$s]{0,%2$d}\.(%3$s)\z/i',
+            self::SAFE_CHARACTERS,
+            self::MAX_LENGTH - 1,
+            implode('|', ImageFormat::allExtensions()),
+        );
     }
 }
