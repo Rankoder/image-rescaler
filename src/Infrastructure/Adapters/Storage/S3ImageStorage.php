@@ -8,17 +8,17 @@ use Aws\Exception\AwsException;
 use Aws\S3\S3Client;
 use RuntimeException;
 
-final class S3StorageService extends AbstractStorageService
+final readonly class S3ImageStorage extends VersionedImageStorage
 {
     public function __construct(
-        private readonly S3Client $client,
-        private readonly string $bucket,
-        private readonly string $region,
+        private S3Client $client,
+        private string $bucket,
+        private string $region,
     ) {}
 
-    public function getPublicUrl(string $filePath): string
+    public function publicUrlFor(string $storedName): string
     {
-        return sprintf('https://%s.s3.%s.amazonaws.com/%s', $this->bucket, $this->region, $filePath);
+        return sprintf('https://%s.s3.%s.amazonaws.com/%s', $this->bucket, $this->region, $storedName);
     }
 
     protected function createIfAbsent(string $sourcePath, string $destinationFilename): bool

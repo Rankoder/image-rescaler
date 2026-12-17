@@ -14,8 +14,8 @@ use App\Application\Validation\SourceFile;
 use App\Domain\Enums\ImageFormat;
 use App\Domain\Enums\StorageType;
 use App\Domain\Interfaces\ImageProcessor;
+use App\Domain\Interfaces\ImageStorage;
 use App\Domain\Interfaces\StorageRegistry;
-use App\Domain\Interfaces\StorageServiceInterface;
 use App\Domain\ValueObjects\ImageInfo;
 use Closure;
 use LogicException;
@@ -34,7 +34,7 @@ final class ResizeAndStoreImageTest extends TestCase
     public function testDoesNotResizeWhenSelectingTheStorageFails(): void
     {
         $storages = new class implements StorageRegistry {
-            public function get(StorageType $type): StorageServiceInterface
+            public function get(StorageType $type): ImageStorage
             {
                 throw new RuntimeException('Dropbox access token is not set.');
             }
@@ -62,7 +62,7 @@ final class ResizeAndStoreImageTest extends TestCase
     #[DataProvider('storageTypes')]
     public function testStoresTheResizedImageInTheChosenStorage(StorageType $type): void
     {
-        $storage = new class implements StorageServiceInterface {
+        $storage = new class implements ImageStorage {
             /** @var list<array{string, string}> */
             public array $uploaded = [];
 
@@ -73,17 +73,17 @@ final class ResizeAndStoreImageTest extends TestCase
                 return 'thumb_v1.jpg';
             }
 
-            public function getPublicUrl(string $filePath): string
+            public function publicUrlFor(string $storedName): string
             {
-                return 'https://storage.test/' . $filePath;
+                return 'https://storage.test/' . $storedName;
             }
         };
         $storages = new class ($storage) implements StorageRegistry {
             public ?StorageType $requested = null;
 
-            public function __construct(private readonly StorageServiceInterface $storage) {}
+            public function __construct(private readonly ImageStorage $storage) {}
 
-            public function get(StorageType $type): StorageServiceInterface
+            public function get(StorageType $type): ImageStorage
             {
                 $this->requested = $type;
 

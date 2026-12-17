@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Functional\Infrastructure\Adapters\Storage;
 
-use App\Infrastructure\Adapters\Storage\DropboxStorageService;
+use App\Infrastructure\Adapters\Storage\DropboxImageStorage;
 use Kunnu\Dropbox\Dropbox;
 use Kunnu\Dropbox\DropboxFile;
 use Kunnu\Dropbox\DropboxResponse;
@@ -14,7 +14,7 @@ use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Tests\Support\TestFiles;
 
-final class DropboxStorageServiceTest extends TestCase
+final class DropboxImageStorageTest extends TestCase
 {
     private const string CONFLICT = '{"error_summary": "path/conflict/file/..", "error": {".tag": "path", "reason": {".tag": "conflict"}}}';
 
@@ -85,7 +85,7 @@ final class DropboxStorageServiceTest extends TestCase
             ->with('/sharing/create_shared_link_with_settings', ['path' => '/Apps/thumbnails/thumb_v1.jpg'])
             ->willReturn($this->response(['url' => 'https://www.dropbox.com/s/abc/thumb_v1.jpg?dl=0']));
 
-        $this->assertSame('https://www.dropbox.com/s/abc/thumb_v1.jpg?dl=0', $this->service($dropbox)->getPublicUrl('thumb_v1.jpg'));
+        $this->assertSame('https://www.dropbox.com/s/abc/thumb_v1.jpg?dl=0', $this->service($dropbox)->publicUrlFor('thumb_v1.jpg'));
     }
 
     public function testAnExistingSharedLinkIsReused(): void
@@ -104,7 +104,7 @@ final class DropboxStorageServiceTest extends TestCase
             },
         );
 
-        $this->assertSame('https://www.dropbox.com/s/old/thumb_v1.jpg?dl=0', $this->service($dropbox)->getPublicUrl('thumb_v1.jpg'));
+        $this->assertSame('https://www.dropbox.com/s/old/thumb_v1.jpg?dl=0', $this->service($dropbox)->publicUrlFor('thumb_v1.jpg'));
     }
 
     public function testAFailedLinkKeepsItsCause(): void
@@ -114,7 +114,7 @@ final class DropboxStorageServiceTest extends TestCase
         $dropbox->method('postToAPI')->willThrowException($cause);
 
         try {
-            $this->service($dropbox)->getPublicUrl('thumb_v1.jpg');
+            $this->service($dropbox)->publicUrlFor('thumb_v1.jpg');
             $this->fail('No exception was thrown.');
         } catch (RuntimeException $exception) {
             $this->assertSame($cause, $exception->getPrevious());
@@ -133,7 +133,7 @@ final class DropboxStorageServiceTest extends TestCase
         );
 
         try {
-            $this->service($dropbox)->getPublicUrl('thumb_v1.jpg');
+            $this->service($dropbox)->publicUrlFor('thumb_v1.jpg');
             $this->fail('No exception was thrown.');
         } catch (RuntimeException $exception) {
             $this->assertSame($cause, $exception->getPrevious());
@@ -156,12 +156,12 @@ final class DropboxStorageServiceTest extends TestCase
 
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('Dropbox returned no link for /Apps/thumbnails/thumb_v1.jpg');
-        $this->service($dropbox)->getPublicUrl('thumb_v1.jpg');
+        $this->service($dropbox)->publicUrlFor('thumb_v1.jpg');
     }
 
-    private function service(Dropbox $dropbox, string $directory = '/Apps/thumbnails'): DropboxStorageService
+    private function service(Dropbox $dropbox, string $directory = '/Apps/thumbnails'): DropboxImageStorage
     {
-        return new DropboxStorageService($dropbox, $directory);
+        return new DropboxImageStorage($dropbox, $directory);
     }
 
     /**

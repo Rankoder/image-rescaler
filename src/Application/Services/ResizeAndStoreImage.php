@@ -38,8 +38,8 @@ final readonly class ResizeAndStoreImage
             $request->height,
             $request->format,
         );
-        $path = $storage->upload($croppedPath, $this->names->outputFilenameFor($request));
+        $storedName = $storage->upload($croppedPath, $this->names->outputFilenameFor($request));
 
-        return new StoredImage($path, $storage->getPublicUrl($path));
+        return new StoredImage($storedName, $storage->publicUrlFor($storedName));
     }
 }

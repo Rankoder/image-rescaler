@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Tests\Functional\Infrastructure\Adapters\Storage;
 
 use App\Infrastructure\Helpers\ExclusiveCopy;
-use App\Infrastructure\Adapters\Storage\LocalStorageService;
+use App\Infrastructure\Adapters\Storage\LocalImageStorage;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Symfony\Component\Routing\Generator\UrlGenerator;
@@ -14,17 +14,17 @@ use Symfony\Component\Routing\Route;
 use Symfony\Component\Routing\RouteCollection;
 use Tests\Support\TestFiles;
 
-final class LocalStorageServiceTest extends TestCase
+final class LocalImageStorageTest extends TestCase
 {
     private TestFiles $files;
     private TestFiles $storage;
-    private LocalStorageService $service;
+    private LocalImageStorage $service;
 
     protected function setUp(): void
     {
         $this->files = new TestFiles();
         $this->storage = new TestFiles();
-        $this->service = new LocalStorageService($this->storage->directory(), self::urlGenerator('http://images.test:8081'), new ExclusiveCopy());
+        $this->service = new LocalImageStorage($this->storage->directory(), self::urlGenerator('http://images.test:8081'), new ExclusiveCopy());
     }
 
     protected function tearDown(): void
@@ -49,7 +49,7 @@ final class LocalStorageServiceTest extends TestCase
     public function testCreatesTheDirectoryWhenItIsMissing(): void
     {
         $directory = $this->storage->directory() . '/nested';
-        $service = new LocalStorageService($directory, self::urlGenerator('http://images.test'), new ExclusiveCopy());
+        $service = new LocalImageStorage($directory, self::urlGenerator('http://images.test'), new ExclusiveCopy());
 
         $service->upload($this->files->withContent('x', 'a.png'), 'a.png');
 
@@ -60,7 +60,7 @@ final class LocalStorageServiceTest extends TestCase
     {
         $temporary = $this->files->withContent('image', 'thumb.jpg');
         $blocked = $this->files->withContent('a file where the directory should be', 'blocked');
-        $service = new LocalStorageService($blocked . '/storage', self::urlGenerator('http://images.test'), new ExclusiveCopy());
+        $service = new LocalImageStorage($blocked . '/storage', self::urlGenerator('http://images.test'), new ExclusiveCopy());
 
         try {
             @$service->upload($temporary, 'thumb.jpg');
@@ -72,7 +72,7 @@ final class LocalStorageServiceTest extends TestCase
 
     public function testThePublicUrlIsTheFileRouteOnTheHostAndPortOfTheGenerator(): void
     {
-        $this->assertSame('http://images.test:8081/files/thumb_v1.jpg', $this->service->getPublicUrl('thumb_v1.jpg'));
+        $this->assertSame('http://images.test:8081/files/thumb_v1.jpg', $this->service->publicUrlFor('thumb_v1.jpg'));
     }
 
     /**

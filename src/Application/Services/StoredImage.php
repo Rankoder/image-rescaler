@@ -7,7 +7,7 @@ namespace App\Application\Services;
 final readonly class StoredImage
 {
     public function __construct(
-        public string $path,
+        public string $storedName,
         public string $url,
     ) {}
 }

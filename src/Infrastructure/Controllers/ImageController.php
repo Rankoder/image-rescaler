@@ -36,6 +36,6 @@ final readonly class ImageController
             $form->field('image'),
         ));
 
-        return Json::response(200, ['status' => 'success', 'path' => $stored->path, 'url' => $stored->url]);
+        return Json::response(200, ['status' => 'success', 'path' => $stored->storedName, 'url' => $stored->url]);
     }
 }

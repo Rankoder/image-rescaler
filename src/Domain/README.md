@@ -30,7 +30,7 @@ The core vocabulary of the application: enums, value objects and the interfaces 
 | `StorageCleanup` | `removePartials()`: removes the partial files a killed process left; `clean()`: back to the initial state, returns a `CleanupResult`. Local disk only, never S3 or Dropbox |
 | `StorageRegistry` | `get(StorageType)` |
 | `StoredFileReader` | `find(name)`: the `StoredFileInfo` of a stored image, null when there is none; an unreadable file throws |
-| `StorageServiceInterface` | `upload()`, `getPublicUrl()` |
+| `ImageStorage` | `upload()`, `publicUrlFor()` |
 
 The adapters that implement these ports are listed in `src/Infrastructure/README.md`.
 

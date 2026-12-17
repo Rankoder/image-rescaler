@@ -58,7 +58,7 @@ final class ResizeCommand extends Command
             return $this->failure->write($output, 'The image could not be processed or stored.', 'Resize failed', $failure);
         }
 
-        $output->writeln(sprintf('Stored %s', $stored->path));
+        $output->writeln(sprintf('Stored %s', $stored->storedName));
 
         return Command::SUCCESS;
     }

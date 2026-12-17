@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Functional\Infrastructure\Adapters\Storage;
 
-use App\Infrastructure\Adapters\Storage\S3StorageService;
+use App\Infrastructure\Adapters\Storage\S3ImageStorage;
 use Aws\Command;
 use Aws\CommandInterface;
 use Aws\Exception\AwsException;
@@ -16,11 +16,11 @@ use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Tests\Support\TestFiles;
 
-final class S3StorageServiceTest extends TestCase
+final class S3ImageStorageTest extends TestCase
 {
     private TestFiles $files;
     private MockHandler $responses;
-    private S3StorageService $service;
+    private S3ImageStorage $service;
 
     /** @var list<mixed> */
     private array $puts = [];
@@ -36,7 +36,7 @@ final class S3StorageServiceTest extends TestCase
             'retries' => 0,
             'handler' => $this->responses,
         ]);
-        $this->service = new S3StorageService($client, 'images', 'eu-central-1');
+        $this->service = new S3ImageStorage($client, 'images', 'eu-central-1');
     }
 
     protected function tearDown(): void
@@ -72,7 +72,7 @@ final class S3StorageServiceTest extends TestCase
 
     public function testThePublicUrlNamesTheBucketAndRegion(): void
     {
-        $this->assertSame('https://images.s3.eu-central-1.amazonaws.com/thumb_v1.jpg', $this->service->getPublicUrl('thumb_v1.jpg'));
+        $this->assertSame('https://images.s3.eu-central-1.amazonaws.com/thumb_v1.jpg', $this->service->publicUrlFor('thumb_v1.jpg'));
     }
 
     /**

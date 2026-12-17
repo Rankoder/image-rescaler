@@ -11,7 +11,7 @@ The use cases shared by HTTP and the CLI and the one validation of their input. 
 | `ResizeAndStoreImage` | the resize use case: validate, crop, store | `handle(ResizeInput): StoredImage`, throws `ValidationFailed` |
 | `InputImages` | lists the input directory and adds an image to it under the upload rules | `list()`, `add(?SourceFile, ?string $name)`, throws `ValidationFailed` |
 | `FindStoredFile` | a stored image by its name. A name passes only if it is 1–200 characters of letters, digits, `-` and `_`, followed by the canonical extension of its format: `.jpg`, `.png` or `.webp` (not `.jpeg`). Any other name is refused before the reader is asked | `handle(string $name): ?StoredFileInfo` |
-| `StoredImage` | result of a resize | `path`, `url` |
+| `StoredImage` | result of a resize | `storedName`, `url` |
 
 ### Validation (`Validation/`)
 

@@ -40,7 +40,7 @@ services:
         arguments:
             $temporaryDirectory: '%app.temporary_directory%'
 
-    App\Infrastructure\Adapters\Storage\LocalStorageService:
+    App\Infrastructure\Adapters\Storage\LocalImageStorage:
         arguments:
             $directory: '%app.storage_dir%'
 
@@ -53,13 +53,13 @@ services:
                 region: '%env(app_optional:AWS_REGION)%'
                 version: latest
 
-    App\Infrastructure\Adapters\Storage\S3StorageService:
+    App\Infrastructure\Adapters\Storage\S3ImageStorage:
         arguments:
             $bucket: '%env(app_optional:AWS_BUCKET_NAME)%'
             $region: '%env(app_optional:AWS_REGION)%'
 
-    App\Infrastructure\Adapters\Storage\DropboxStorageService:
-        factory: [App\Infrastructure\Adapters\Storage\DropboxStorageService, fromCredentials]
+    App\Infrastructure\Adapters\Storage\DropboxImageStorage:
+        factory: [App\Infrastructure\Adapters\Storage\DropboxImageStorage, fromCredentials]
         arguments:
             $accessToken: '%env(app_secret:DROPBOX_ACCESS_TOKEN)%'
             $directory: '%app.dropbox_dir%'
@@ -67,9 +67,9 @@ services:
     App\Infrastructure\Adapters\Storage\LazyStorageRegistry:
         arguments:
             $storages: !service_locator
-                local: '@App\Infrastructure\Adapters\Storage\LocalStorageService'
-                s3: '@App\Infrastructure\Adapters\Storage\S3StorageService'
-                dropbox: '@App\Infrastructure\Adapters\Storage\DropboxStorageService'
+                local: '@App\Infrastructure\Adapters\Storage\LocalImageStorage'
+                s3: '@App\Infrastructure\Adapters\Storage\S3ImageStorage'
+                dropbox: '@App\Infrastructure\Adapters\Storage\DropboxImageStorage'
 
     App\Domain\Interfaces\ImageInspector: '@App\Infrastructure\Adapters\Image\LocalImageInspector'
     App\Domain\Interfaces\ImageLibrary: '@App\Infrastructure\Adapters\Filesystem\InputDirectory'

@@ -33,9 +33,9 @@ Configuration and secrets come from `RuntimeEnvironment` via Symfony `%env(...)%
 | | `LocalStoredFileReader` | `StoredFileReader` adapter: an image file directly in the storage directory, by its real path (a symlink pointing elsewhere is not one); a file that exists but cannot be read is an exception |
 | `Adapters/Image/` | `LocalImageInspector` | `ImageInspector` adapter: size, MIME type and dimensions from content (after EXIF orientation for JPEG); `decodes()` decodes the image with GD |
 | | `InterventionImageProcessor` | `ImageProcessor` adapter (Intervention Image, GD driver); writes results to random temporary files, `reencode()` drops embedded metadata |
-| `Adapters/Storage/` | `AbstractStorageService` | `StorageServiceInterface` base: stores under the first free `_v<n>` name |
+| `Adapters/Storage/` | `VersionedImageStorage` | `ImageStorage` base: stores under the first free `_v<n>` name |
 | | `LazyStorageRegistry` | `StorageRegistry` adapter backed by a Symfony `ServiceLocator`; builds a storage only when asked, so missing or invalid S3/Dropbox settings fail only that storage |
-| | `LocalStorageService`, `S3StorageService`, `DropboxStorageService` | the three storages of `StorageType` |
+| | `LocalImageStorage`, `S3ImageStorage`, `DropboxImageStorage` | the three storages of `StorageType` |
 | `Helpers/` | `ExclusiveCopy` | copies a file to a name only if it is free, never exposing a partial file; `isPartial()` recognises the partial files a killed process left; they are invisible to the API and `app:storage:remove-partials` removes them on container start |
 
 Logging is provided by `symfony/monolog-bundle` configured in `config/packages/monolog.yaml`: `php://stderr` in `dev` and `prod` (without the `cli`, `console`, `event` and `deprecation` channels and, in `prod`, `request` as well), and the `cli` channel, which the CLI logs to, and Symfony's `console` channel go to `var/log/cli.log`; `null` in `test`.

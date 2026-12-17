@@ -10,11 +10,11 @@ use Kunnu\Dropbox\DropboxFile;
 use Kunnu\Dropbox\Exceptions\DropboxClientException;
 use RuntimeException;
 
-final class DropboxStorageService extends AbstractStorageService
+final readonly class DropboxImageStorage extends VersionedImageStorage
 {
     public function __construct(
-        private readonly Dropbox $dropbox,
-        private readonly string $directory,
+        private Dropbox $dropbox,
+        private string $directory,
     ) {}
 
     public static function fromCredentials(string $accessToken, string $directory): self
@@ -30,9 +30,9 @@ final class DropboxStorageService extends AbstractStorageService
         return new self(new Dropbox(new DropboxApp('', '', $accessToken)), $directory);
     }
 
-    public function getPublicUrl(string $filePath): string
+    public function publicUrlFor(string $storedName): string
     {
-        $path = $this->path($filePath);
+        $path = $this->path($storedName);
 
         try {
             $link = $this->dropbox->postToAPI('/sharing/create_shared_link_with_settings', ['path' => $path])->getDecodedBody();

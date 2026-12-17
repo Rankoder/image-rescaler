@@ -5,7 +5,7 @@ declare(strict_types=1);
 // One upload in its own process, for the test of parallel uploads: waits until the given moment, so all start together.
 
 use App\Infrastructure\Helpers\ExclusiveCopy;
-use App\Infrastructure\Adapters\Storage\LocalStorageService;
+use App\Infrastructure\Adapters\Storage\LocalImageStorage;
 use Symfony\Component\Routing\Generator\UrlGenerator;
 use Symfony\Component\Routing\RequestContext;
 use Symfony\Component\Routing\RouteCollection;
@@ -21,4 +21,4 @@ copy($source, $temporary);
 
 time_sleep_until((float) $startAt);
 // upload() does not build a url, so the generator needs no routes
-echo (new LocalStorageService($directory, new UrlGenerator(new RouteCollection(), new RequestContext()), new ExclusiveCopy()))->upload($temporary, $name);
+echo (new LocalImageStorage($directory, new UrlGenerator(new RouteCollection(), new RequestContext()), new ExclusiveCopy()))->upload($temporary, $name);
