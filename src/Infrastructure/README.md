@@ -49,7 +49,7 @@ Logging is Monolog; which channel goes where is in `config/packages/monolog.yaml
 1. A case in `StorageType` (Domain).
 2. An adapter in `Adapters/Storage/` extending `VersionedImageStorage`: `createIfAbsent()` and `publicUrlFor()`, as its docblock says.
 3. Its service and its entry in the `LazyStorageRegistry` locator in `config/services.yaml`; settings through `RuntimeEnvironment`.
-4. The value in the `service` enum of `openapi.yaml`, its variables in `.env-example` and `README.md`.
+4. The value in the `service` enum of `openapi.yaml` and in the `--service` help of `ResizeCommand`; its variables in `.env-example` and `README.md`.
 
 ## Dependencies
 
