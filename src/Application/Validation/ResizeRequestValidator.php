@@ -34,38 +34,46 @@ final readonly class ResizeRequestValidator
     {
         $width = $this->frameSide(Field::MaxWidth, $input->maxWidth);
         $height = $this->frameSide(Field::MaxHeight, $input->maxHeight);
-        $source = $this->sourceOf($input);
-        if (!$source instanceof ValidationError) {
-            $source = $this->fileRules->check($source, is_int($width) ? $width : null, is_int($height) ? $height : null);
-        }
+        $image = $this->checkedSource($input, $width, $height);
         $storage = $this->storage($input->service);
         $outputFilename = $this->names->check(Field::OutputFilename, $input->outputFilename);
 
-        ValidationFailed::throwIfAny($source, $width, $height, $storage, $outputFilename);
-        assert(is_array($source) && is_int($width) && is_int($height) && $storage instanceof StorageType);
+        ValidationFailed::throwIfAny($image, $width, $height, $storage, $outputFilename);
+        assert($image instanceof CheckedImage && is_int($width) && is_int($height) && $storage instanceof StorageType);
         assert(!$outputFilename instanceof ValidationError);
 
-        [$file, $format] = $source;
+        return new ResizeRequest($image->file->path, $image->file->name, $image->format, $width, $height, $storage, $outputFilename);
+    }
 
-        return new ResizeRequest($file->path, $file->name, $format, $width, $height, $storage, $outputFilename);
+    // An invalid frame side is not compared with the image
+    private function checkedSource(ResizeInput $input, int|ValidationError $width, int|ValidationError $height): CheckedImage|ValidationError
+    {
+        $source = $this->sourceOf($input);
+
+        return $source instanceof ValidationError
+            ? $source
+            : $this->fileRules->check($source, is_int($width) ? $width : null, is_int($height) ? $height : null);
     }
 
     private function sourceOf(ResizeInput $input): SourceFile|ValidationError|null
     {
         $image = $input->image === '' ? null : $input->image;
-        if ($image === null) {
-            return $input->file;
-        }
-        if ($input->file !== null) {
-            return new ValidationError(Field::Image, ErrorCode::ConflictsWithFile, 'Give either file or image, not both.');
-        }
 
-        // The library answers null for a name that is not a plain image of its directory
-        $path = $this->library->path($image);
+        return match (true) {
+            $image === null => $input->file,
+            $input->file !== null => new ValidationError(Field::Image, ErrorCode::ConflictsWithFile, 'Give either file or image, not both.'),
+            default => $this->inputImage($image),
+        };
+    }
+
+    // The library answers null also for a name that is not a plain image of its directory
+    private function inputImage(string $name): SourceFile|ValidationError
+    {
+        $path = $this->library->path($name);
 
         return $path === null
-            ? SourceFile::rejected(ErrorCode::NotFound, $image, Field::Image)
-            : SourceFile::at($path, $image, Field::Image);
+            ? new ValidationError(Field::Image, ErrorCode::NotFound, 'The image does not exist in the input directory.')
+            : SourceFile::at($path, $name, Field::Image);
     }
 
     private function frameSide(Field $field, ?string $value): int|ValidationError

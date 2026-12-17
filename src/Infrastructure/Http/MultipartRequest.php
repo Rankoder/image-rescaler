@@ -74,7 +74,7 @@ final readonly class MultipartRequest
         return match ($file->getError()) {
             UPLOAD_ERR_OK => SourceFile::at($file->getPathname(), $name),
             UPLOAD_ERR_NO_FILE => null,
-            UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE => SourceFile::rejected(ErrorCode::TooLarge, $name, Field::File),
+            UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE => SourceFile::tooLarge($name),
             default => throw new RuntimeException('The uploaded file could not be stored on the server.'),
         };
     }

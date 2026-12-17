@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Services;
 
+use App\Application\Validation\CheckedImage;
 use App\Application\Validation\ErrorCode;
 use App\Application\Validation\Field;
 use App\Application\Validation\FileNames;
@@ -47,13 +48,12 @@ final readonly class InputImages
         $source = $this->fileRules->check($file);
         $chosenName = $this->names->check(Field::Name, $name);
         ValidationFailed::throwIfAny($directoryFull ? $this->limitReached() : null, $source, $chosenName);
-        assert(is_array($source) && !$chosenName instanceof ValidationError);
+        assert($source instanceof CheckedImage && !$chosenName instanceof ValidationError);
 
-        [$sourceFile, $format] = $source;
-        $baseName = $chosenName ?? $this->names->safeVersionOf(pathinfo($sourceFile->name, PATHINFO_FILENAME));
-        $filename = $baseName . '.' . $format->extension();
+        $baseName = $chosenName ?? $this->names->safeVersionOf(pathinfo($source->file->name, PATHINFO_FILENAME));
+        $filename = $baseName . '.' . $source->format->extension();
 
-        $reencodedPath = $this->processor->reencode($sourceFile->path, $format);
+        $reencodedPath = $this->processor->reencode($source->file->path, $source->format);
         $outcome = $this->library->addWithinLimit($reencodedPath, $filename, self::MAX_IMAGES);
 
         if ($outcome === ImageAddOutcome::AlreadyExists) {

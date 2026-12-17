@@ -13,6 +13,7 @@ services:
         exclude:
             - '../src/Domain/'
             - '../src/Application/Services/StoredImage.php'
+            - '../src/Application/Validation/CheckedImage.php'
             - '../src/Application/Validation/ErrorCode.php'
             - '../src/Application/Validation/Field.php'
             - '../src/Application/Validation/ResizeInput.php'
