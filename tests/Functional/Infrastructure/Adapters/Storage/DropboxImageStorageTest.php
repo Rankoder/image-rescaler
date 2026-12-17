@@ -51,8 +51,9 @@ final class DropboxImageStorageTest extends TestCase
     {
         $calls = [];
         $http = new MockHttpClient(static function (string $method, string $url, array $options) use (&$calls, $taken): MockResponse {
-            $argument = json_decode(substr($options['normalized_headers']['dropbox-api-arg'][0], strlen('Dropbox-API-Arg: ')), true);
-            $calls[] = [$url, $options['body'], $argument];
+            $argument = json_decode(self::header($options, 'Dropbox-API-Arg'), true);
+            assert(is_array($argument));
+            $calls[] = [$url, self::body($options), $argument];
 
             return in_array($argument['path'], $taken, true)
                 ? new MockResponse('{"error_summary": "path/conflict/file/.."}', ['http_code' => 409])
@@ -129,12 +130,33 @@ final class DropboxImageStorageTest extends TestCase
     public function testTheTokenGoesOnlyIntoTheAuthorizationHeader(): void
     {
         $http = new MockHttpClient(function (string $method, string $url, array $options): MockResponse {
-            $this->assertSame(['Authorization: Bearer secret-token'], $options['normalized_headers']['authorization']);
+            $this->assertSame('Bearer secret-token', self::header($options, 'Authorization'));
 
             return self::answer(['url' => 'https://www.dropbox.com/s/abc/thumb_v1.jpg?dl=0']);
         });
 
         (new DropboxImageStorage($http, 'secret-token', self::FOLDER))->publicUrlFor('thumb_v1.jpg');
+    }
+
+    /**
+     * @param array<mixed> $options the request options MockHttpClient passes on
+     */
+    private static function header(array $options, string $name): string
+    {
+        $values = is_array($options['normalized_headers'] ?? null) ? $options['normalized_headers'][strtolower($name)] ?? null : null;
+        assert(is_array($values) && is_string($values[0] ?? null));
+
+        return substr($values[0], strlen($name) + 2);
+    }
+
+    /**
+     * @param array<mixed> $options the request options MockHttpClient passes on
+     */
+    private static function body(array $options): string
+    {
+        assert(is_string($options['body'] ?? null));
+
+        return $options['body'];
     }
 
     /**
@@ -163,7 +185,7 @@ final class DropboxImageStorageTest extends TestCase
     private function answering(array $answers): MockHttpClient
     {
         return new MockHttpClient(function (string $method, string $url, array $options) use ($answers): MockResponse {
-            $this->assertSame(self::PARAMS[$url], json_decode($options['body'], true));
+            $this->assertSame(self::PARAMS[$url], json_decode(self::body($options), true));
 
             return $answers[$url];
         });
