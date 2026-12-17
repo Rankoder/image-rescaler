@@ -41,8 +41,8 @@ final class StorageCommandsTest extends KernelTestCase
         $this->files->remove();
     }
 
-    #[DataProviderExternal(StorageCommandData::class, 'commands')]
-    public function testAMissingDirectoryIsNotAnError(string $command, string $storage, string $input, string $reason): void
+    #[DataProviderExternal(StorageCommandData::class, 'missingDirectories')]
+    public function testAMissingDirectoryIsNotAnError(string $command, string $storage, string $input): void
     {
         $this->useTemporaryDirectories($this->files->directory() . '/' . $storage, $this->files->directory() . '/' . $input);
 
@@ -52,8 +52,8 @@ final class StorageCommandsTest extends KernelTestCase
         $this->assertSame('', $tester->getErrorOutput());
     }
 
-    #[DataProviderExternal(StorageCommandData::class, 'commands')]
-    public function testAFailureIsOneLineOnStderrWithTheDetailsInTheLog(string $command, string $storage, string $input, string $reason): void
+    #[DataProviderExternal(StorageCommandData::class, 'failures')]
+    public function testAFailureIsOneLineOnStderrWithTheDetailsInTheLog(string $command, string $reason): void
     {
         $logger = new SpyLogger();
         $tester = $this->tester($command, new readonly class ($reason) implements StorageCleanup {
