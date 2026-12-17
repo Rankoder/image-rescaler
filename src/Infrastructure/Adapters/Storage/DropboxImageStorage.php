@@ -4,20 +4,25 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Adapters\Storage;
 
-use Kunnu\Dropbox\Dropbox;
-use Kunnu\Dropbox\DropboxApp;
-use Kunnu\Dropbox\DropboxFile;
-use Kunnu\Dropbox\Exceptions\DropboxClientException;
 use RuntimeException;
+use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
+use Symfony\Contracts\HttpClient\HttpClientInterface;
 
+/**
+ * Images in a Dropbox folder, through the Dropbox HTTP API v2.
+ */
 final readonly class DropboxImageStorage extends VersionedImageStorage
 {
+    private const string API = 'https://api.dropboxapi.com/2';
+    private const string CONTENT = 'https://content.dropboxapi.com/2';
+
     public function __construct(
-        private Dropbox $dropbox,
+        private HttpClientInterface $http,
+        private string $accessToken,
         private string $directory,
     ) {}
 
-    public static function fromCredentials(string $accessToken, string $directory): self
+    public static function fromCredentials(HttpClientInterface $http, string $accessToken, string $directory): self
     {
         if ($accessToken === '') {
             throw new RuntimeException('Dropbox access token is not set.');
@@ -27,7 +32,7 @@ final readonly class DropboxImageStorage extends VersionedImageStorage
             throw new RuntimeException(sprintf('DROPBOX_DIRECTORY must start with "/", got "%s".', $directory));
         }
 
-        return new self(new Dropbox(new DropboxApp('', '', $accessToken)), $directory);
+        return new self($http, $accessToken, $directory);
     }
 
     public function publicUrlFor(string $storedName): string
@@ -43,8 +48,8 @@ final readonly class DropboxImageStorage extends VersionedImageStorage
     private function createSharedLink(string $path): ?array
     {
         try {
-            return $this->dropbox->postToAPI('/sharing/create_shared_link_with_settings', ['path' => $path])->getDecodedBody();
-        } catch (DropboxClientException $e) {
+            return $this->api('/sharing/create_shared_link_with_settings', ['path' => $path]);
+        } catch (RuntimeException $e) {
             if (str_contains($e->getMessage(), 'shared_link_already_exists')) {
                 return null;
             }
@@ -60,8 +65,8 @@ final readonly class DropboxImageStorage extends VersionedImageStorage
     private function existingSharedLink(string $path): mixed
     {
         try {
-            $links = $this->dropbox->postToAPI('/sharing/list_shared_links', ['path' => $path, 'direct_only' => true])->getDecodedBody();
-        } catch (DropboxClientException $e) {
+            $links = $this->api('/sharing/list_shared_links', ['path' => $path, 'direct_only' => true]);
+        } catch (RuntimeException $e) {
             throw new RuntimeException(sprintf(
                 '%s is stored on Dropbox and has a shared link, but it could not be listed; the token needs the sharing.read scope. Dropbox said: %s',
                 $path,
@@ -83,18 +88,57 @@ final readonly class DropboxImageStorage extends VersionedImageStorage
 
     protected function createIfAbsent(string $sourcePath, string $destinationFilename): bool
     {
+        // In "add" mode without autorename Dropbox refuses a taken path with a conflict instead of renaming
+        $argument = ['path' => $this->path($destinationFilename), 'mode' => 'add', 'autorename' => false];
+
         try {
-            // In "add" mode without autorename Dropbox refuses a taken path with a conflict instead of renaming
-            $this->dropbox->upload(new DropboxFile($sourcePath), $this->path($destinationFilename), ['mode' => 'add', 'autorename' => false]);
+            $this->call(self::CONTENT . '/files/upload', [
+                'Content-Type' => 'application/octet-stream',
+                'Dropbox-API-Arg' => json_encode($argument, JSON_THROW_ON_ERROR),
+            ], (string) file_get_contents($sourcePath));
 
             return true;
-        } catch (DropboxClientException $e) {
+        } catch (RuntimeException $e) {
             if (str_contains($e->getMessage(), 'conflict')) {
                 return false;
             }
 
             throw new RuntimeException('File upload to Dropbox failed: ' . $e->getMessage(), 0, $e);
         }
+    }
+
+    /**
+     * @param array<string, mixed> $parameters
+     *
+     * @return array<mixed>
+     */
+    private function api(string $endpoint, array $parameters): array
+    {
+        return $this->call(self::API . $endpoint, ['Content-Type' => 'application/json'], json_encode($parameters, JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * @param array<string, string> $headers
+     *
+     * @return array<mixed> the decoded answer
+     */
+    private function call(string $url, array $headers, string $body): array
+    {
+        try {
+            $response = $this->http->request('POST', $url, ['auth_bearer' => $this->accessToken, 'headers' => $headers, 'body' => $body]);
+            $status = $response->getStatusCode();
+            $content = $response->getContent(false);
+        } catch (TransportExceptionInterface $e) {
+            throw new RuntimeException('Dropbox could not be reached: ' . $e->getMessage(), 0, $e);
+        }
+
+        // An error answer carries its reason in error_summary, e.g. path/conflict/file/..
+        if ($status !== 200) {
+            throw new RuntimeException(sprintf('HTTP %d %s', $status, $content));
+        }
+        $decoded = json_decode($content, true);
+
+        return is_array($decoded) ? $decoded : [];
     }
 
     private function path(string $filename): string
