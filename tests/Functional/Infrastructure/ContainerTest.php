@@ -6,53 +6,30 @@ namespace Tests\Functional\Infrastructure;
 
 use App\Domain\Enums\StorageType;
 use App\Domain\Interfaces\StorageRegistry;
-use App\Domain\Interfaces\StorageServiceInterface;
 use App\Infrastructure\Adapters\Storage\DropboxStorageService;
 use App\Infrastructure\Adapters\Storage\LocalStorageService;
 use App\Infrastructure\Adapters\Storage\S3StorageService;
-use App\Infrastructure\Kernel;
 use Aws\Credentials\CredentialsInterface;
 use Aws\S3\S3Client;
+use Closure;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Tests\Support\AsUnprivilegedUser;
+use Tests\Support\HttpKernelTestCase;
 use Tests\Support\TestFiles;
 use Throwable;
 
-final class ContainerTest extends TestCase
+final class ContainerTest extends HttpKernelTestCase
 {
-    private TestFiles $files;
-    private ?Kernel $kernel = null;
-    private ?StorageRegistry $registry = null;
-
-    /** @var array<mixed> */
-    private array $previousEnv = [];
-
-    /** @var array<mixed> */
-    private array $previousServer = [];
-
     protected function setUp(): void
     {
-        $this->previousEnv = $_ENV;
-        $this->previousServer = $_SERVER;
-        $this->files = new TestFiles();
+        parent::setUp();
 
         foreach (['AWS_ACCESS_KEY_ID_FILE', 'AWS_SECRET_ACCESS_KEY_FILE', 'DROPBOX_ACCESS_TOKEN_FILE'] as $fileVar) {
             unset($_ENV[$fileVar], $_SERVER[$fileVar]);
         }
-    }
-
-    protected function tearDown(): void
-    {
-        $this->registry = null;
-        $this->kernel?->shutdown();
-        $this->kernel = null;
-        $_ENV = $this->previousEnv;
-        $_SERVER = $this->previousServer;
-        $this->files->remove();
     }
 
     /**
@@ -79,73 +56,46 @@ final class ContainerTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{StorageType, array<string, string>, class-string<Throwable>, ?string, ?string, bool}>
+     * Each row names the storage, the settings it is misconfigured with (made from the test files) and what using it throws.
+     *
+     * @return iterable<string, array{StorageType, Closure(TestFiles): array<string, string>, class-string<Throwable>}>
      */
     public static function misconfiguredStorages(): iterable
     {
-        yield 'S3 without a region' => [
-            StorageType::S3,
-            ['AWS_REGION' => ''],
-            InvalidArgumentException::class,
-            null,
-            null,
-            false,
-        ];
+        yield 'S3 without a region' => [StorageType::S3, static fn(): array => ['AWS_REGION' => ''], InvalidArgumentException::class];
         yield 'S3 with a missing key file' => [
             StorageType::S3,
-            [],
+            static fn(TestFiles $files): array => ['AWS_ACCESS_KEY_ID_FILE' => $files->directory() . '/missing-secret'],
             RuntimeException::class,
-            'AWS_ACCESS_KEY_ID_FILE',
-            null,
-            false,
         ];
         yield 'S3 with a directory as key file' => [
             StorageType::S3,
-            [],
+            static fn(TestFiles $files): array => ['AWS_ACCESS_KEY_ID_FILE' => $files->directory()],
             RuntimeException::class,
-            'AWS_ACCESS_KEY_ID_FILE',
-            null,
-            true,
         ];
         yield 'S3 with an empty secret file' => [
             StorageType::S3,
-            [],
+            static fn(TestFiles $files): array => ['AWS_SECRET_ACCESS_KEY_FILE' => $files->withContent("\r\n", 'secret-file')],
             RuntimeException::class,
-            'AWS_SECRET_ACCESS_KEY_FILE',
-            "\r\n",
-            false,
         ];
-        yield 'Dropbox without a token' => [
-            StorageType::Dropbox,
-            ['DROPBOX_ACCESS_TOKEN' => ''],
-            RuntimeException::class,
-            null,
-            null,
-            false,
-        ];
+        yield 'Dropbox without a token' => [StorageType::Dropbox, static fn(): array => ['DROPBOX_ACCESS_TOKEN' => ''], RuntimeException::class];
         yield 'Dropbox with a missing token file' => [
             StorageType::Dropbox,
-            [],
+            static fn(TestFiles $files): array => ['DROPBOX_ACCESS_TOKEN_FILE' => $files->directory() . '/missing-secret'],
             RuntimeException::class,
-            'DROPBOX_ACCESS_TOKEN_FILE',
-            null,
-            false,
         ];
         yield 'Dropbox with an empty token file even when plain variable is set' => [
             StorageType::Dropbox,
-            ['DROPBOX_ACCESS_TOKEN' => 'plain-token'],
+            static fn(TestFiles $files): array => [
+                'DROPBOX_ACCESS_TOKEN' => 'plain-token',
+                'DROPBOX_ACCESS_TOKEN_FILE' => $files->withContent("\n", 'secret-file'),
+            ],
             RuntimeException::class,
-            'DROPBOX_ACCESS_TOKEN_FILE',
-            "\n",
-            false,
         ];
         yield 'Dropbox directory without a leading slash' => [
             StorageType::Dropbox,
-            ['DROPBOX_ACCESS_TOKEN' => 'token', 'DROPBOX_DIRECTORY' => 'Apps/thumbnails'],
+            static fn(): array => ['DROPBOX_ACCESS_TOKEN' => 'token', 'DROPBOX_DIRECTORY' => 'Apps/thumbnails'],
             RuntimeException::class,
-            null,
-            null,
-            false,
         ];
     }
 
@@ -160,27 +110,13 @@ final class ContainerTest extends TestCase
     }
 
     /**
-     * @param array<string, string> $settings
+     * @param Closure(TestFiles): array<string, string> $settings
      * @param class-string<Throwable> $failure
      */
     #[DataProvider('misconfiguredStorages')]
-    public function testAMisconfiguredStorageFailsOnlyWhenItIsUsed(
-        StorageType $type,
-        array $settings,
-        string $failure,
-        ?string $secretFileVar,
-        ?string $secretFileContent,
-        bool $secretIsDirectory,
-    ): void {
-        if ($secretFileVar !== null) {
-            $settings[$secretFileVar] = match (true) {
-                $secretIsDirectory => $this->files->directory(),
-                $secretFileContent !== null => $this->files->withContent($secretFileContent, 'secret-file'),
-                default => $this->files->directory() . '/missing-secret',
-            };
-        }
-
-        $registry = $this->storageRegistry($settings);
+    public function testAMisconfiguredStorageFailsOnlyWhenItIsUsed(StorageType $type, Closure $settings, string $failure): void
+    {
+        $registry = $this->storageRegistry($settings($this->files));
 
         $this->assertInstanceOf(LocalStorageService::class, $registry->get(StorageType::Local));
         $this->expectException($failure);
@@ -192,49 +128,40 @@ final class ContainerTest extends TestCase
         $secretFile = $this->files->withContent("secret-value\n", 'locked-secret');
         chmod($secretFile, 0o000);
 
-        $this->registry = $this->storageRegistry(['AWS_SECRET_ACCESS_KEY_FILE' => $secretFile]);
-        $this->assertInstanceOf(LocalStorageService::class, $this->registry->get(StorageType::Local));
+        $registry = $this->storageRegistry(['AWS_SECRET_ACCESS_KEY_FILE' => $secretFile]);
+        $this->assertInstanceOf(LocalStorageService::class, $registry->get(StorageType::Local));
 
         $this->expectException(RuntimeException::class);
-        AsUnprivilegedUser::run($this->getS3FromRegistry(...));
+        AsUnprivilegedUser::run(fn() => $registry->get(StorageType::S3));
     }
 
     /**
-     * @return iterable<string, array{array<string, string>, ?string, string}>
+     * @return iterable<string, array{Closure(TestFiles): array<string, string>, string}>
      */
     public static function secretInputs(): iterable
     {
         yield 'file with trailing LF overrides plain variable' => [
-            ['AWS_ACCESS_KEY_ID' => 'plain-key'],
-            "file-secret\n",
+            static fn(TestFiles $files): array => ['AWS_ACCESS_KEY_ID' => 'plain-key', 'AWS_ACCESS_KEY_ID_FILE' => $files->withContent("file-secret\n", 'aws-key-file')],
             'file-secret',
         ];
         yield 'file with trailing CRLF trims both characters' => [
-            [],
-            "crlf-secret\r\n",
+            static fn(TestFiles $files): array => ['AWS_ACCESS_KEY_ID_FILE' => $files->withContent("crlf-secret\r\n", 'aws-key-file')],
             'crlf-secret',
         ];
         yield 'empty *_FILE variable is ignored in favour of plain variable' => [
-            ['AWS_ACCESS_KEY_ID' => 'fallback-key', 'AWS_ACCESS_KEY_ID_FILE' => ''],
-            null,
+            static fn(): array => ['AWS_ACCESS_KEY_ID' => 'fallback-key', 'AWS_ACCESS_KEY_ID_FILE' => ''],
             'fallback-key',
         ];
     }
 
     /**
-     * @param array<string, string> $settings
+     * @param Closure(TestFiles): array<string, string> $settings
      */
     #[DataProvider('secretInputs')]
-    public function testSecretFilesTakePrecedenceStripNewlinesAndIgnoreEmptyPaths(
-        array $settings,
-        ?string $fileContent,
-        string $expectedSecret,
-    ): void {
-        if ($fileContent !== null) {
-            $settings['AWS_ACCESS_KEY_ID_FILE'] = $this->files->withContent($fileContent, 'aws-key-file');
-        }
+    public function testSecretFilesTakePrecedenceStripNewlinesAndIgnoreEmptyPaths(Closure $settings, string $expectedSecret): void
+    {
+        $client = $this->container($settings($this->files))->get(S3Client::class);
 
-        $client = $this->container($settings)->get(S3Client::class);
         $this->assertInstanceOf(S3Client::class, $client);
         $credentials = $client->getCredentials()->wait();
         $this->assertInstanceOf(CredentialsInterface::class, $credentials);
@@ -258,51 +185,15 @@ final class ContainerTest extends TestCase
     {
         $projectDir = dirname(__DIR__, 3);
 
-        yield 'empty INPUT_DIR falls back to storage/input inside project' => [
-            ['INPUT_DIR' => ''],
-            'app.input_dir',
-            $projectDir . '/storage/input',
-        ];
-        yield 'relative INPUT_DIR resolves against project directory' => [
-            ['INPUT_DIR' => 'storage/custom'],
-            'app.input_dir',
-            $projectDir . '/storage/custom',
-        ];
-        yield 'absolute INPUT_DIR is kept unchanged' => [
-            ['INPUT_DIR' => '/data/input'],
-            'app.input_dir',
-            '/data/input',
-        ];
-        yield 'empty STORAGE_DIR falls back to storage inside project' => [
-            ['STORAGE_DIR' => ''],
-            'app.storage_dir',
-            $projectDir . '/storage',
-        ];
-        yield 'empty DROPBOX_DIRECTORY defaults to /Apps/image-rescaler' => [
-            ['DROPBOX_DIRECTORY' => ''],
-            'app.dropbox_dir',
-            '/Apps/image-rescaler',
-        ];
-        yield 'root DROPBOX_DIRECTORY stays a single slash' => [
-            ['DROPBOX_DIRECTORY' => '/'],
-            'app.dropbox_dir',
-            '/',
-        ];
-        yield 'DROPBOX_DIRECTORY trims trailing slash' => [
-            ['DROPBOX_DIRECTORY' => '/Apps/thumbnails/'],
-            'app.dropbox_dir',
-            '/Apps/thumbnails',
-        ];
-        yield 'empty DEFAULT_URI and APP_PORT default to localhost:8080' => [
-            ['DEFAULT_URI' => '', 'APP_PORT' => ''],
-            'router.request_context.base_url',
-            'http://localhost:8080',
-        ];
-        yield 'empty DEFAULT_URI builds localhost on APP_PORT' => [
-            ['DEFAULT_URI' => '', 'APP_PORT' => '8081'],
-            'router.request_context.base_url',
-            'http://localhost:8081',
-        ];
+        yield 'empty INPUT_DIR falls back to storage/input inside project' => [['INPUT_DIR' => ''], 'app.input_dir', $projectDir . '/storage/input'];
+        yield 'relative INPUT_DIR resolves against project directory' => [['INPUT_DIR' => 'storage/custom'], 'app.input_dir', $projectDir . '/storage/custom'];
+        yield 'absolute INPUT_DIR is kept unchanged' => [['INPUT_DIR' => '/data/input'], 'app.input_dir', '/data/input'];
+        yield 'empty STORAGE_DIR falls back to storage inside project' => [['STORAGE_DIR' => ''], 'app.storage_dir', $projectDir . '/storage'];
+        yield 'empty DROPBOX_DIRECTORY defaults to /Apps/image-rescaler' => [['DROPBOX_DIRECTORY' => ''], 'app.dropbox_dir', '/Apps/image-rescaler'];
+        yield 'root DROPBOX_DIRECTORY stays a single slash' => [['DROPBOX_DIRECTORY' => '/'], 'app.dropbox_dir', '/'];
+        yield 'DROPBOX_DIRECTORY trims trailing slash' => [['DROPBOX_DIRECTORY' => '/Apps/thumbnails/'], 'app.dropbox_dir', '/Apps/thumbnails'];
+        yield 'empty DEFAULT_URI and APP_PORT default to localhost:8080' => [['DEFAULT_URI' => '', 'APP_PORT' => ''], 'router.request_context.base_url', 'http://localhost:8080'];
+        yield 'empty DEFAULT_URI builds localhost on APP_PORT' => [['DEFAULT_URI' => '', 'APP_PORT' => '8081'], 'router.request_context.base_url', 'http://localhost:8081'];
         yield 'DEFAULT_URI is kept with its scheme, port and path' => [
             ['DEFAULT_URI' => 'https://cdn.test:8443/base', 'APP_PORT' => '8081'],
             'router.request_context.base_url',
@@ -314,11 +205,8 @@ final class ContainerTest extends TestCase
      * @param array<string, string> $settings
      */
     #[DataProvider('containerParameters')]
-    public function testContainerParametersResolveEmptyComposeDefaultsAndPaths(
-        array $settings,
-        string $parameter,
-        string $expected,
-    ): void {
+    public function testContainerParametersResolveEmptyComposeDefaultsAndPaths(array $settings, string $parameter, string $expected): void
+    {
         $this->assertSame($expected, $this->container($settings)->getParameter($parameter));
     }
 
@@ -337,17 +225,12 @@ final class ContainerTest extends TestCase
      */
     private function container(array $settings = []): ContainerInterface
     {
-        $this->kernel?->shutdown();
         foreach ($settings as $key => $value) {
             $_ENV[$key] = $_SERVER[$key] = $value;
         }
+        self::bootKernel();
 
-        $this->kernel = new Kernel('test', true);
-        $this->kernel->boot();
-        $container = $this->kernel->getContainer()->get('test.service_container');
-        $this->assertInstanceOf(ContainerInterface::class, $container);
-
-        return $container;
+        return self::getContainer();
     }
 
     /**
@@ -359,12 +242,5 @@ final class ContainerTest extends TestCase
         $this->assertInstanceOf(StorageRegistry::class, $registry);
 
         return $registry;
-    }
-
-    private function getS3FromRegistry(): StorageServiceInterface
-    {
-        $this->assertNotNull($this->registry);
-
-        return $this->registry->get(StorageType::S3);
     }
 }

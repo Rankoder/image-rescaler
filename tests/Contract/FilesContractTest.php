@@ -6,33 +6,24 @@ namespace Tests\Contract;
 
 use Closure;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\TestCase;
 use Tests\Support\AsUnprivilegedUser;
+use Tests\Support\HttpKernelTestCase;
 use Tests\Support\TestFiles;
-use Tests\Support\Wiring;
 
-final class FilesContractTest extends TestCase
+final class FilesContractTest extends HttpKernelTestCase
 {
     use MatchesContract;
 
-    private TestFiles $files;
-    private Wiring $wiring;
-
     protected function setUp(): void
     {
-        $this->files = new TestFiles();
-        $this->wiring = Wiring::forDirectory($this->files->directory());
+        parent::setUp();
+
         $stored = $this->files->jpeg(60, 40, 'storage/thumb_v1.jpg');
         $this->files->withContent('not served', 'storage/notes.txt');
         $this->files->withContent('not an image', 'storage/fake_v1.jpg');
         $this->files->withContent('partial', 'storage/.0123456789abcdef-thumb_v1.jpg');
-        copy($stored, $this->files->directory() . '/storage/input/photo.jpg');
-        symlink($this->files->directory() . '/storage/input/photo.jpg', $this->files->directory() . '/storage/linked_inside_v1.jpg');
-    }
-
-    protected function tearDown(): void
-    {
-        $this->files->remove();
+        copy($stored, $this->input . '/photo.jpg');
+        symlink($this->input . '/photo.jpg', $this->storage . '/linked_inside_v1.jpg');
     }
 
     /**
@@ -53,7 +44,7 @@ final class FilesContractTest extends TestCase
     {
         $stored = $source($this->files);
 
-        $response = $this->wiring->httpKernel()->handle(self::request('GET', '/files/' . $name));
+        $response = $this->handle(self::request('GET', '/files/' . $name));
 
         $this->assertSame([200, $mimeType], [$response->getStatusCode(), $this->header($response, 'Content-Type')]);
         $this->assertSame('nosniff', $this->header($response, 'X-Content-Type-Options'));
@@ -70,7 +61,7 @@ final class FilesContractTest extends TestCase
         $request = self::request('GET', '/files/part.jpg');
         $request->headers->set('Range', 'bytes=0-9');
 
-        $response = $this->wiring->httpKernel()->handle($request);
+        $response = $this->handle($request);
 
         $this->assertSame(206, $response->getStatusCode());
         $this->assertSame('bytes 0-9/' . $size, $this->header($response, 'Content-Range'));
@@ -86,7 +77,7 @@ final class FilesContractTest extends TestCase
         $request = self::request('GET', '/files/part.jpg');
         $request->headers->set('Range', 'bytes=' . $size . '-');
 
-        $response = $this->wiring->httpKernel()->handle($request);
+        $response = $this->handle($request);
 
         $this->assertSame(416, $response->getStatusCode());
         $this->assertSame('bytes */' . $size, $this->header($response, 'Content-Range'));
@@ -98,7 +89,7 @@ final class FilesContractTest extends TestCase
     {
         $this->files->jpeg(60, 40, "storage/thumb.jpg\n");
 
-        $response = $this->wiring->httpKernel()->handle(self::request('GET', '/files/thumb.jpg%0A'));
+        $response = $this->handle(self::request('GET', '/files/thumb.jpg%0A'));
 
         $this->assertErrors(404, [[null, 'not_found']], 'get', '/files/{name}', $response);
     }
@@ -108,7 +99,7 @@ final class FilesContractTest extends TestCase
         $name = str_repeat('a', 200) . '.jpg';
         $stored = $this->files->jpeg(60, 40, 'storage/' . $name);
 
-        $response = $this->wiring->httpKernel()->handle(self::request('GET', '/files/' . $name));
+        $response = $this->handle(self::request('GET', '/files/' . $name));
 
         $this->assertSame([200, 'image/jpeg'], [$response->getStatusCode(), $this->header($response, 'Content-Type')]);
         $this->assertStringEqualsFile($stored, $this->body($response));
@@ -135,7 +126,7 @@ final class FilesContractTest extends TestCase
     #[DataProvider('namesNotServed')]
     public function testAnythingElseIsNotFound(string $name): void
     {
-        $response = $this->wiring->httpKernel()->handle(self::request('GET', '/files/' . $name));
+        $response = $this->handle(self::request('GET', '/files/' . $name));
 
         $this->assertErrors(404, [[null, 'not_found']], 'get', '/files/{name}', $response);
     }
@@ -145,7 +136,7 @@ final class FilesContractTest extends TestCase
         $locked = $this->files->jpeg(60, 40, 'storage/locked.jpg');
         chmod($locked, 0o000);
 
-        $response = AsUnprivilegedUser::run(fn() => $this->wiring->httpKernel()->handle(self::request('GET', '/files/locked.jpg')));
+        $response = AsUnprivilegedUser::run(fn() => $this->handle(self::request('GET', '/files/locked.jpg')));
 
         $this->assertErrors(500, [[null, 'server_error']], 'get', '/files/{name}', $response);
         $this->assertStringNotContainsString($this->files->directory(), $this->body($response));

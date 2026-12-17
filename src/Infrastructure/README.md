@@ -58,6 +58,6 @@ The HTTP contract (paths, fields, limits, error codes) is `openapi.yaml`.
 | Integration | `tests/Integration`: parallel uploads, the image limit under a race (`InputDirectory`), the largest images in their own processes, the three commands through the kernel and `bin/console` as a process | `docker compose exec web composer test:integration` |
 | Contract | `tests/Contract`: responses of `/health`, `/upload`, `/images`, `/files` against `openapi.yaml` | `docker compose exec web composer test:contract` |
 
-- Helpers: `tests/Support`, shared by the suites (`TestFiles`, `Wiring`, `UsesTemporaryDirectories` for kernel tests that need their own storage, `StorageLayout` for the storage and input directories of the storage-command tests, and `AsUnprivilegedUser`, which runs an action as www-data when the tests run as root).
+- Helpers: `tests/Support`, shared by the suites (`TestFiles`, `UsesTemporaryDirectories` for kernel tests that need their own storage, `HttpKernelTestCase`, the base of the HTTP tests, which gives each a storage and an input directory of its own, `StorageLayout` for the layout of those directories, and `AsUnprivilegedUser`, which runs an action as www-data when the tests run as root).
 - S3 and Dropbox have no integration tests, since they need real accounts.
 - Before a PR: `docker compose exec web composer check`.
