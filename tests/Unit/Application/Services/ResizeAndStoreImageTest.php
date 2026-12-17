@@ -19,7 +19,6 @@ use App\Domain\Interfaces\StorageRegistry;
 use App\Domain\ValueObjects\ImageInfo;
 use Closure;
 use LogicException;
-use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Symfony\Component\Validator\Validation;
@@ -45,16 +44,7 @@ final class ResizeAndStoreImageTest extends TestCase
         }
     }
 
-    /**
-     * @return iterable<string, array{StorageType}>
-     */
-    public static function storageTypes(): iterable
-    {
-        yield 'S3' => [StorageType::S3];
-    }
-
-    #[DataProvider('storageTypes')]
-    public function testStoresTheResizedImageInTheChosenStorage(StorageType $type): void
+    public function testStoresTheResizedImageInTheChosenStorage(): void
     {
         $storage = new class implements ImageStorage {
             /** @var list<array{string, string}> */
@@ -86,10 +76,10 @@ final class ResizeAndStoreImageTest extends TestCase
         };
 
         $stored = $this->service($storages)->handle(
-            new ResizeInput(SourceFile::at('/tmp/upload', 'photo.jpg'), '60', '40', $type->value, 'thumb'),
+            new ResizeInput(SourceFile::at('/tmp/upload', 'photo.jpg'), '60', '40', 's3', 'thumb'),
         );
 
-        $this->assertSame($type, $storages->requested);
+        $this->assertSame(StorageType::S3, $storages->requested);
         $this->assertSame([['/tmp/upload', 60, 40, 'jpg']], $this->resized);
         $this->assertSame([['/tmp/cropped.jpg', 'thumb.jpg']], $storage->uploaded);
         $this->assertEquals(new StoredImage('thumb_v1.jpg', 'https://storage.test/thumb_v1.jpg'), $stored);
