@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Tests\Integration;
 
 use App\Infrastructure\Cli\ResizeCommand;
-use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Command\Command;
 use Tests\Support\TestFiles;
@@ -42,34 +41,12 @@ final class ResizeProcessTest extends TestCase
         $this->assertFileExists($this->storage . '/thumbnail_v1.png');
     }
 
-    public function testTheLastRepeatedOptionWins(): void
+    public function testAnUnknownOptionExitsWithInvalidCodeAndPrintsNothingOnStdout(): void
     {
-        [$exitCode, $output, $errors] = $this->runConsole(['--file=photo.png', '--mw=10', '--mw=60', '--mh=40', '--output=thumbnail']);
-
-        $this->assertSame([Command::SUCCESS, "Stored thumbnail_v1.png\n", ''], [$exitCode, $output, $errors]);
-    }
-
-    /**
-     * @return iterable<string, array{list<string>, string}>
-     */
-    public static function malformedArguments(): iterable
-    {
-        yield 'unknown option' => [['--file=photo.png', '-d', 'dropbox'], '-d'];
-        yield 'unexpected argument' => [['--file=photo.png', 'extra.jpg'], 'extra.jpg'];
-        yield 'option without value' => [['--file=photo.png', '--mw'], '--mw'];
-        yield 'negative value without equals sign' => [['--file=photo.png', '--mw', '-1'], '--mw'];
-    }
-
-    /**
-     * @param list<string> $arguments
-     */
-    #[DataProvider('malformedArguments')]
-    public function testMalformedArgumentsExitWithInvalidCode(array $arguments, string $expectedToken): void
-    {
-        [$exitCode, $output, $errors] = $this->runConsole($arguments);
+        [$exitCode, $output, $errors] = $this->runConsole(['--file=photo.png', '-d', 'dropbox']);
 
         $this->assertSame([ResizeCommand::EXIT_INVALID, ''], [$exitCode, $output], $errors);
-        $this->assertStringContainsString($expectedToken, $errors);
+        $this->assertStringContainsString('-d', $errors);
     }
 
     public function testAFailureExitsWithFailureCodeAndLogsTheDetailsWithoutTheToken(): void

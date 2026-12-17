@@ -28,7 +28,6 @@ final class ResizeCommand extends Command
 {
     public const int EXIT_INVALID = 1;
     public const int EXIT_FAILURE = 2;
-    public const string USAGE = 'Usage: bin/console app:image:resize -f <file in the input directory> --mw <max_width> --mh <max_height> [--service <service>] [--output <output_filename>]';
 
     public function __construct(
         private readonly ResizeAndStoreImage $resizeAndStoreImage,
@@ -60,7 +59,6 @@ final class ResizeCommand extends Command
                 $failure->errors,
             ));
         } catch (Throwable $failure) {
-            // Write the error line before logging: in the CLI SAPI error_log() also writes to stderr
             $errorOutput->writeln('Error: The image could not be processed or stored.', OutputInterface::VERBOSITY_QUIET);
             $this->logFailure($failure);
 
@@ -107,7 +105,7 @@ final class ResizeCommand extends Command
      */
     private function writeInvalid(OutputInterface $errorOutput, array $lines): int
     {
-        foreach ([...$lines, self::USAGE] as $line) {
+        foreach ([...$lines, 'Usage: bin/console ' . $this->getSynopsis()] as $line) {
             $errorOutput->writeln($line, OutputInterface::VERBOSITY_QUIET);
         }
 
