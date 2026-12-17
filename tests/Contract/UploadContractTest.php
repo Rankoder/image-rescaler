@@ -174,6 +174,7 @@ final class UploadContractTest extends HttpKernelTestCase
         yield 'no file sent' => ['uploadError' => UPLOAD_ERR_NO_FILE, 'errors' => [['file', 'required']]];
         yield 'partly uploaded file' => ['status' => 400, 'uploadError' => UPLOAD_ERR_PARTIAL, 'errors' => [[null, 'malformed_request']]];
         yield 'frame side above 5000' => ['fields' => ['max_width' => '5001'], 'errors' => [['max_width', 'out_of_range']]];
+        yield 'negative frame side' => ['fields' => ['max_height' => '-1'], 'errors' => [['max_height', 'out_of_range']]];
         yield 'field sent as an array comes with the errors of other fields' => [
             'fields' => ['max_width' => '39', 'service' => ['s3']],
             'errors' => [['max_width', 'out_of_range'], ['service', 'unsupported']],

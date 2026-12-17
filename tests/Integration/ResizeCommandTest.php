@@ -84,6 +84,12 @@ final class ResizeCommandTest extends KernelTestCase
             'notes.txt',
             'not an image',
         ];
+        yield 'negative frame side' => [
+            ['--file' => 'notes.txt', '--mw' => '-1', '--mh' => '40'],
+            ['--file', '--mw'],
+            'notes.txt',
+            'not an image',
+        ];
         yield 'every option wrong at once' => [
             ['--file' => 'fake.jpg', '--mw' => '39', '--service' => 'ftp', '--output' => 'thumb.png'],
             ['--file', '--mw', '--mh', '--service', '--output'],

@@ -99,6 +99,27 @@ final class ResizeRequestValidatorTest extends TestCase
         );
     }
 
+    /**
+     * @return iterable<string, array{string, string, Field}>
+     */
+    public static function negativeSides(): iterable
+    {
+        yield 'negative width' => ['-1', '40', Field::MaxWidth];
+        yield 'negative height' => ['60', '-1', Field::MaxHeight];
+        yield 'minus zero' => ['-0', '40', Field::MaxWidth];
+        yield 'huge negative number' => ['60', '-99999999999999999999999', Field::MaxHeight];
+    }
+
+    #[DataProvider('negativeSides')]
+    public function testANegativeNumberIsOutOfRange(string $width, string $height, Field $field): void
+    {
+        $this->assertFails(
+            [[$field, ErrorCode::OutOfRange]],
+            $this->validator(1000, new ImageInfo('image/png', 300, 200)),
+            new ResizeInput(SourceFile::at('/tmp/upload', 'photo.png'), $width, $height),
+        );
+    }
+
     public function testAHugeNumberIsOutOfRangeRatherThanOverflowing(): void
     {
         $this->assertFails(
