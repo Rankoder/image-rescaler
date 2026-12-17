@@ -94,35 +94,34 @@ abstract class AppTestCase extends KernelTestCase
      */
     protected function consoleProcess(array $arguments, array $environment = []): array
     {
-        return self::finishProcess(self::startProcess(
-            [PHP_BINARY, dirname(__DIR__, 2) . '/bin/console', ...$arguments],
+        return self::runProcesses(
+            [[PHP_BINARY, dirname(__DIR__, 2) . '/bin/console', ...$arguments]],
             ['PATH' => (string) getenv('PATH'), 'APP_ENV' => 'cli_test', 'APP_DEBUG' => '1', 'STORAGE_DIR' => $this->storage, 'INPUT_DIR' => $this->input, ...$environment],
-        ));
+        )[0];
     }
 
     /**
-     * @param list<string> $command
+     * Starts every command before it waits for any.
+     *
+     * @param list<list<string>> $commands
      * @param ?array<string, string> $environment null inherits the environment of the tests
-     * @return array{resource, array<int, resource>}
+     * @return list<array{int, string, string}> the exit code, stdout and stderr of each
      */
-    protected static function startProcess(array $command, ?array $environment = null): array
+    protected static function runProcesses(array $commands, ?array $environment = null): array
     {
-        $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $environment);
-        self::assertIsResource($process);
+        $started = array_map(static function (array $command) use ($environment): array {
+            $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $environment);
+            self::assertIsResource($process);
 
-        return [$process, $pipes];
-    }
+            return [$process, $pipes];
+        }, $commands);
 
-    /**
-     * @param array{resource, array<int, resource>} $started
-     * @return array{int, string, string} the exit code, stdout and stderr
-     */
-    protected static function finishProcess(array $started): array
-    {
-        [$process, $pipes] = $started;
-        $output = (string) stream_get_contents($pipes[1]);
-        $errors = (string) stream_get_contents($pipes[2]);
+        return array_map(static function (array $running): array {
+            [$process, $pipes] = $running;
+            $output = (string) stream_get_contents($pipes[1]);
+            $errors = (string) stream_get_contents($pipes[2]);
 
-        return [proc_close($process), $output, $errors];
+            return [proc_close($process), $output, $errors];
+        }, $started);
     }
 }

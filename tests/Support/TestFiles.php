@@ -125,58 +125,6 @@ final class TestFiles
         }
     }
 
-    // LEGACY-BEGIN
-    public function jpeg(int $width, int $height, string $name = 'image.jpg'): string
-    {
-        return $this->add($name, self::image('jpeg', $width, $height));
-    }
-
-    public function png(int $width, int $height, string $name = 'image.png'): string
-    {
-        return $this->add($name, self::image('png', $width, $height));
-    }
-
-    public function webp(int $width, int $height, string $name = 'image.webp'): string
-    {
-        return $this->add($name, self::image('webp', $width, $height));
-    }
-
-    public function gif(int $width, int $height, string $name = 'image.gif'): string
-    {
-        return $this->add($name, self::image('gif', $width, $height));
-    }
-
-    public function withContent(string $content, string $name): string
-    {
-        return $this->add($name, $content);
-    }
-
-    public function jpegWithExif(int $width, int $height, string $name = 'exif.jpg'): string
-    {
-        return $this->add($name, self::withMetadata('jpeg', $width, $height));
-    }
-
-    public function pngWithText(int $width, int $height, string $name = 'text.png'): string
-    {
-        return $this->add($name, self::withMetadata('png', $width, $height));
-    }
-
-    public function webpWithExif(int $width, int $height, string $name = 'exif.webp'): string
-    {
-        return $this->add($name, self::withMetadata('webp', $width, $height));
-    }
-
-    public function jpegWithOrientation(int $width, int $height, int|string $orientation, string $name = 'oriented.jpg'): string
-    {
-        return $this->add($name, self::rotatedJpeg($width, $height, $orientation));
-    }
-
-    public function oversizedJpeg(int $bytes, string $name = 'big.jpg'): string
-    {
-        return $this->add($name, self::image('jpeg', 100, 100) . str_repeat("\0", $bytes));
-    }
-    // LEGACY-END
-
     private static function removeTree(string $path): void
     {
         if (is_link($path) || is_file($path)) {
