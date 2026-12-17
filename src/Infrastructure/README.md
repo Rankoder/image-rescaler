@@ -7,7 +7,7 @@ Everything that touches the outside world: configuration, DI wiring, HTTP and CL
 | Script | Flow |
 |---|---|
 | `public/index.php` | → `Kernel::handle()` → routing (`config/routes.yaml`, attributes on the controllers) → controller. If the kernel does not boot, the error is written to `error_log` and the client gets the `500` error envelope with `JsonErrorListener::serverError()`, without a stack trace |
-| `bin/console` | → `Kernel::fromEnvironment()` → Symfony console `Application` → `ResizeCommand::execute()` for `app:image:resize` |
+| `bin/console` | → `Kernel::fromEnvironment()` → Symfony console `Application` → the command of the name: `ResizeCommand` (`app:image:resize`), `RemovePartialsCommand` (`app:storage:remove-partials`) or `CleanStorageCommand` (`app:storage:clean`, not in `prod`) |
 
 Configuration and secrets come from `RuntimeEnvironment` via Symfony `%env(...)%` processors in `config/services.yaml`; no class reads `.env` or `getenv()` directly.
 
@@ -22,17 +22,21 @@ Configuration and secrets come from `RuntimeEnvironment` via Symfony `%env(...)%
 | | `ImagesController` | `GET /images`, `POST /images` → `InputImages` |
 | | `FileController` | `GET /files/{name}` → `FindStoredFile`: serves the stored image as a `BinaryFileResponse` with its format as `Content-Type`; no stored image is a `NotFoundHttpException` |
 | `Cli/` | `ResizeCommand` | Symfony command `app:image:resize`: `-f`/`--file`, `--mw`, `--mh`, `-s`/`--service`, `-o`/`--output`; exit codes `0` (stored), `1` (invalid options) and `2` (processing or storage failure, logged to `cli.log`) |
+| | `RemovePartialsCommand` | `app:storage:remove-partials`: calls `StorageCleanup::removePartials()`, silent on success; the containers run it on start |
+| | `CleanStorageCommand` | `app:storage:clean` (`#[WhenNot('prod')]`): calls `StorageCleanup::clean()` and prints how many files it removed |
+| | `FailureReport` | how a command fails: one `Error:` line on stderr, the details in `cli.log`, exit code `2`; the same for all three commands |
 | `Http/` | `JsonErrorListener` | the one error boundary. Before routing it answers `405` to any method other than `GET`, `POST` or `HEAD` (with `Allow`), and `404` to a path with a trailing slash or a front-controller name in it (`/index.php/health`). It maps `ValidationFailed` (`422`), `BadRequestHttpException` (`400`), not-found and wrong-method-on-a-route (`404`) and any other failure (`500`, logged, not shown) to the error envelope of `openapi.yaml` |
 | | `MultipartRequest` | reads a multipart form from the Symfony `Request`: fields, the file as a `SourceFile`, unreadable requests as exceptions |
 | | `Json` | the JSON response of every endpoint, with unescaped slashes |
 | `Adapters/Filesystem/` | `InputDirectory` | `ImageLibrary` adapter; accepts only plain image names (`NameRule::isInputImage()`) inside the input directory and removes the temporary file in `addWithinLimit()` |
+| | `LocalStorageCleanup` | `StorageCleanup` adapter: partial files, and the reset of the storage and input directories with the samples from `resources/images/`; never follows a symlink |
 | | `LocalStoredFileReader` | `StoredFileReader` adapter: an image file directly in the storage directory, by its real path (a symlink pointing elsewhere is not one); a file that exists but cannot be read is an exception |
 | `Adapters/Image/` | `LocalImageInspector` | `ImageInspector` adapter: size, MIME type and dimensions from content (after EXIF orientation for JPEG) |
 | | `InterventionImageProcessor` | `ImageProcessor` adapter (Intervention Image, GD driver); writes results to random temporary files, `reencode()` drops embedded metadata |
 | `Adapters/Storage/` | `AbstractStorageService` | `StorageServiceInterface` base: stores under the first free `_v<n>` name |
 | | `LazyStorageRegistry` | `StorageRegistry` adapter backed by a Symfony `ServiceLocator`; builds a storage only when asked, so missing or invalid S3/Dropbox settings fail only that storage |
 | | `LocalStorageService`, `S3StorageService`, `DropboxStorageService` | the three storages of `StorageType` |
-| `Helpers/` | `ExclusiveCopy` | copies a file to a name only if it is free, never exposing a partial file; partial files left by a killed process are invisible to the API and removed on container start (`docker/remove-partials.sh`) |
+| `Helpers/` | `ExclusiveCopy` | copies a file to a name only if it is free, never exposing a partial file; `isPartial()` recognises the partial files a killed process left; they are invisible to the API and `app:storage:remove-partials` removes them on container start |
 
 Logging is provided by `symfony/monolog-bundle` configured in `config/packages/monolog.yaml`: `php://stderr` in `dev` and `prod` (without the `cli`, `console`, `event` and `deprecation` channels and, in `prod`, `request` as well), and the `cli` channel, which the CLI logs to, goes to `var/log/cli.log`; `null` in `test`.
 
@@ -51,9 +55,9 @@ The HTTP contract (paths, fields, limits, error codes) is `openapi.yaml`.
 | Suite | Location | Command |
 |---|---|---|
 | Functional | `tests/Functional/Infrastructure` mirrors this module: `Adapters/` (filesystem, image, storage with mocked S3 and Dropbox clients), `Helpers/` (`ExclusiveCopy`), `ContainerTest`; `tests/Functional/RoutesTest.php` (the routes through `Kernel` and `public/index.php`) | `docker compose exec web composer test:functional` |
-| Integration | `tests/Integration`: parallel uploads, the image limit under a race (`InputDirectory`), the largest images in their own processes, `ResizeCommand` through the kernel, `bin/console` as a process, `RemovePartialsScriptTest` | `docker compose exec web composer test:integration` |
+| Integration | `tests/Integration`: parallel uploads, the image limit under a race (`InputDirectory`), the largest images in their own processes, the three commands through the kernel and `bin/console` as a process | `docker compose exec web composer test:integration` |
 | Contract | `tests/Contract`: responses of `/health`, `/upload`, `/images`, `/files` against `openapi.yaml` | `docker compose exec web composer test:contract` |
 
-- Helpers: `tests/Support`, shared by the suites (`TestFiles`, `Wiring`, `UsesTemporaryDirectories` for kernel tests that need their own storage, and `AsUnprivilegedUser`, which runs an action as www-data when the tests run as root).
+- Helpers: `tests/Support`, shared by the suites (`TestFiles`, `Wiring`, `UsesTemporaryDirectories` for kernel tests that need their own storage, `StorageLayout` for the storage and input directories of the storage-command tests, and `AsUnprivilegedUser`, which runs an action as www-data when the tests run as root).
 - S3 and Dropbox have no integration tests, since they need real accounts.
 - Before a PR: `docker compose exec web composer check`.

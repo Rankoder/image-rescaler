@@ -11,6 +11,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Command\Command;
 use Tests\Support\CliResizeData;
 use Tests\Support\CliResizeHelpers;
+use Tests\Support\RunsConsoleProcess;
 use Tests\Support\TestFiles;
 
 /**
@@ -19,6 +20,7 @@ use Tests\Support\TestFiles;
 final class ResizeProcessTest extends TestCase
 {
     use CliResizeHelpers;
+    use RunsConsoleProcess;
 
     private TestFiles $files;
     private string $storage;
@@ -132,25 +134,10 @@ final class ResizeProcessTest extends TestCase
      */
     private function runConsole(array $arguments, array $environment = []): array
     {
-        $process = proc_open(
-            [PHP_BINARY, dirname(__DIR__, 2) . '/bin/console', 'app:image:resize', ...$arguments],
-            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
-            null,
-            [
-                'PATH' => (string) getenv('PATH'),
-                'APP_ENV' => 'cli_test',
-                'APP_DEBUG' => '1',
-                'STORAGE_DIR' => $this->storage,
-                'INPUT_DIR' => self::inputDirectory($this->files),
-                ...$environment,
-            ],
+        return $this->runConsoleProcess(
+            ['app:image:resize', ...$arguments],
+            ['STORAGE_DIR' => $this->storage, 'INPUT_DIR' => self::inputDirectory($this->files), ...$environment],
         );
-        $this->assertIsResource($process);
-        $output = (string) stream_get_contents($pipes[1]);
-        $errors = (string) stream_get_contents($pipes[2]);
-
-        return [proc_close($process), $output, $errors];
     }
 
     private function cliLog(): string

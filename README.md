@@ -197,7 +197,7 @@ To send these requests from PhpStorm, with ready examples and checks of the resp
 
 ## CLI
 
-The CLI is the Symfony console command `app:image:resize`, run through `bin/console`. It reads images only from the input directory, `storage/input/` (`INPUT_DIR` overrides it), the same one `GET /images` lists, and goes through the same validation and processing as the API:
+The CLI is `bin/console` with three commands: `app:image:resize`, described here, and the two storage commands described at the end of this section. `app:image:resize` reads images only from the input directory, `storage/input/` (`INPUT_DIR` overrides it), the same one `GET /images` lists, and goes through the same validation and processing as the API:
 
 ```sh
 cp photo.jpg storage/input/
@@ -217,6 +217,20 @@ A negative number needs an equals sign (`--mw=-1`); a repeated option takes its 
 
 Exit codes: `0` when the image is stored; `1` when options are invalid: the validation reports one line per invalid option on stderr, followed by the usage line, and Symfony's own text reports an unknown option, an unexpected argument or a missing value; `2` when processing or storage fails: `Error: The image could not be processed or stored.` on stderr, while the exception details go to `var/log/cli.log`, not to stderr.
 
+### Storage commands
+
+| Command | What it does |
+|---------|--------------|
+| `app:storage:remove-partials` | removes the partial files (`.{16 hex}-{name}`) a killed process left directly in the storage directory and in the input directory, wherever it lies; symlinks and every other file stay; prints nothing. Both containers run it on start, and a failure there is a warning on stderr, not a reason to stop the container |
+| `app:storage:clean` | not available in `prod`; brings the local directories back to their initial state: removes the files and symlinks in the storage directory except `.gitkeep`, and in the input directory except `.lock` and `.gitkeep`, then puts the sample images back; prints how many files it removed. An input directory outside the storage directory may hold someone's own images, so the command leaves it alone and says so. Subdirectories and symlink targets stay. It does not touch S3 or Dropbox |
+
+```sh
+docker compose exec web bin/console app:storage:clean
+# Removed 3 files.
+```
+
+Both exit with `0` on success, also when a directory does not exist, and with `2` on a failure, reported like in `app:image:resize`.
+
 ## Development
 
 Tests and quality tools run in the container as Composer scripts:
@@ -232,7 +246,7 @@ docker compose exec web composer check               # cs, phpstan and test in o
 
 The architecture rules are PHPStan rules from phpat, written as methods of one class in `tests/Architecture`, one rule per method, each stating its reason in `because()`. Calls to I/O functions (`file_put_contents`, `getenv`) and scripts without a class (`bin/console`, `public/index.php`) are out of their reach and stay with code review.
 
-The tests are in four suites, each run by its own Composer script: unit (`test:unit`) covers single classes; functional (`test:functional`) covers HTTP routing (the Symfony routes and `JsonErrorListener`), container/env resolution (`ContainerTest`) or a service with its external client mocked; integration (`test:integration`) covers parallel uploads, the image limit under a race, the largest images processed in their own processes, the CLI (`app:image:resize` through the kernel, and `bin/console` as a process with its own environment, both in a temporary directory without mocks) and `docker/remove-partials.sh`; contract (`test:contract`) sends one request per rule of `openapi.yaml` and checks every response against it. `tests/Architecture` holds the phpat rules above, which run inside PHPStan, not PHPUnit. `tests/Support` holds shared helpers, not tests. S3 and Dropbox have no integration tests, since they need real accounts.
+The tests are in four suites, each run by its own Composer script: unit (`test:unit`) covers single classes; functional (`test:functional`) covers HTTP routing (the Symfony routes and `JsonErrorListener`), container/env resolution (`ContainerTest`) or a service with its external client mocked; integration (`test:integration`) covers parallel uploads, the image limit under a race, the largest images processed in their own processes, the CLI (the three commands through the kernel, and `bin/console` as a process with its own environment, both in a temporary directory without mocks); contract (`test:contract`) sends one request per rule of `openapi.yaml` and checks every response against it. `tests/Architecture` holds the phpat rules above, which run inside PHPStan, not PHPUnit. `tests/Support` holds shared helpers, not tests. S3 and Dropbox have no integration tests, since they need real accounts.
 
 Tests take their environment variables from `phpunit.xml`, not from `.env`, and run in random order, so they cannot lean on each other. PHPUnit prints the seed; `docker compose exec web vendor/bin/phpunit --random-seed <seed>` repeats that order.
 
@@ -249,12 +263,11 @@ src/
 └── Infrastructure/        Symfony kernel, config, HTTP controllers, CLI, adapters and helpers (see its README)
 config/                    Symfony bundles, Monolog and DI service definitions
 public/index.php           HTTP entry point → Kernel → routing (config/routes.yaml) → controllers
-bin/console                Symfony console: the CLI entry point (`app:image:resize`)
+bin/console                Symfony console: the CLI entry point (`app:image:resize`, `app:storage:remove-partials`, `app:storage:clean`)
 openapi.yaml               API contract
 resources/images/          sample images, copied into the input directory on start
-docker/entrypoint.sh       dev container start: dependencies, storage and input dirs, Apache
-docker/entrypoint-prod.sh  prod container start: partial cleanup, Apache
-docker/remove-partials.sh  removes orphaned partial files from storage on start
+docker/entrypoint.sh       dev container start: dependencies, storage and input dirs, partial cleanup, sample images, Apache
+docker/entrypoint-prod.sh  prod container start: partial cleanup (`app:storage:remove-partials`), Apache
 docker/php.ini             PHP settings: errors to the log, not to responses
 docker/xdebug.ini          Xdebug settings, dev image only
 docs/                      step-by-step guides, linked from this README

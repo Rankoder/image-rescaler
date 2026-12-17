@@ -8,6 +8,7 @@ Symfony REST API and CLI tool that crops images to an exact frame and stores the
 - **Commands:**
   - `docker compose exec web composer check` — CS, PHPStan (level max + phpat architecture rules) and all tests; must pass before a PR.
   - `docker compose exec web composer test` — PHPUnit (`test:unit`, `test:functional`, `test:integration`, `test:contract` for single suites).
+  - `docker compose exec web bin/console app:storage:clean` — outside `prod`, back to the initial state: empties `storage/` and the input directory and restores the sample images.
   - `docker compose exec web bin/console cache:clear` — run it after changing code, config or packages, before checking anything without debug (`APP_DEBUG=0`); set `APP_ENV` to the environment you check.
 - **Details:** full setup, endpoints, CLI options and project structure are in `README.md` — read it on demand instead of loading it on every session.
 
