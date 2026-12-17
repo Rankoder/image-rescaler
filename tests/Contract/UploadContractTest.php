@@ -9,15 +9,13 @@ use App\Domain\Interfaces\StorageRegistry;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
-use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\HttpKernelTestCase;
 use Tests\Support\SpyLogger;
-use Tests\Support\StorageLayout;
 use Tests\Support\TestFiles;
 use Tests\Support\ThrowingStorageRegistry;
-use Tests\Support\UsesTemporaryDirectories;
 
 /**
  * One case per rule of openapi.yaml; every response is also checked against the contract.
@@ -26,10 +24,9 @@ use Tests\Support\UsesTemporaryDirectories;
  * the client filename or the upload error, and the expected result. A request that PHP cut short, or that never
  * had a file part, is a row of rawRequests() instead.
  */
-final class UploadContractTest extends KernelTestCase
+final class UploadContractTest extends HttpKernelTestCase
 {
     use MatchesContract;
-    use UsesTemporaryDirectories;
 
     private const string BASE_URL = 'http://localhost:8080';
 
@@ -39,27 +36,13 @@ final class UploadContractTest extends KernelTestCase
     /** The client filename of the valid request. */
     private const string CLIENT_FILENAME = 'photo.jpg';
 
-    private TestFiles $files;
-    private string $storage;
     private string $outputName;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->files = new TestFiles();
-        $layout = StorageLayout::create($this->files, 'input outside storage');
-        $this->storage = $layout['storage'];
-        $this->useTemporaryDirectories($this->storage, $layout['input']);
         $this->outputName = uniqid('contract_test_');
-    }
-
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->restoreTemporaryDirectories();
-        $this->files->remove();
     }
 
     /**
@@ -349,15 +332,15 @@ final class UploadContractTest extends KernelTestCase
         );
     }
 
-    /** @return list<string> everything in the storage directory, partial files included */
+    /** @return list<string> everything in the storage directory but the input directory, partial files included */
     private function storedFiles(): array
     {
-        return array_values(array_diff(scandir($this->storage) ?: [], ['.', '..']));
+        return array_values(array_diff(scandir($this->storage) ?: [], ['.', '..', basename($this->input)]));
     }
 
     private function send(Request $request): Response
     {
-        $response = self::bootKernel()->handle($request);
+        $response = $this->handle($request);
         $this->assertMatchesContract('post', '/upload', $response);
 
         return $response;

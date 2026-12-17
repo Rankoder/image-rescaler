@@ -13,10 +13,9 @@ final class HealthContractTest extends KernelTestCase
 
     public function testHealthAnswersAsTheContractSays(): void
     {
-        $response = self::bootKernel()->handle(self::request('GET', '/health'));
+        $response = $this->handle(self::request('GET', '/health'));
 
-        $this->assertSame(200, $response->getStatusCode());
-        $this->assertSame('no-store, private', $this->header($response, 'Cache-Control'));
+        $this->assertSame([200, 'no-store, private'], [$response->getStatusCode(), $this->header($response, 'Cache-Control')]);
         $this->assertMatchesContract('get', '/health', $response);
     }
 }

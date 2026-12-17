@@ -11,42 +11,18 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
-use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\KernelInterface;
+use Tests\Support\HttpKernelTestCase;
 use Tests\Support\HttpTestHelpers;
 use Tests\Support\SpyLogger;
-use Tests\Support\StorageLayout;
-use Tests\Support\TestFiles;
-use Tests\Support\UsesTemporaryDirectories;
 use Throwable;
 use TypeError;
 
 /** The routes through the kernel, and the front controller public/index.php in a process of its own. */
-final class RoutesTest extends KernelTestCase
+final class RoutesTest extends HttpKernelTestCase
 {
     use HttpTestHelpers;
-    use UsesTemporaryDirectories;
-
-    private TestFiles $files;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        $this->files = new TestFiles();
-        $layout = StorageLayout::create($this->files);
-        $this->useTemporaryDirectories($layout['storage'], $layout['input']);
-    }
-
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->restoreTemporaryDirectories();
-        $this->files->remove();
-    }
 
     /**
      * @return iterable<string, array{string, int, string}>
@@ -250,11 +226,6 @@ final class RoutesTest extends KernelTestCase
         $this->kernelLoggingTo($logger)->handle($request);
 
         $this->assertSame([], $logger->records);
-    }
-
-    private function handle(Request $request): Response
-    {
-        return self::bootKernel()->handle($request);
     }
 
     private function kernelLoggingTo(SpyLogger $logger): KernelInterface
