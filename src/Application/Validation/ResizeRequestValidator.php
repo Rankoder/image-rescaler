@@ -14,7 +14,8 @@ use Symfony\Component\Validator\Constraints\Sequentially;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 /**
- * The one validation of a resize for every entry point; reports all invalid fields at once.
+ * The one validation of a resize for every entry point; reports all invalid fields at once. The frame limits are
+ * those of openapi.yaml.
  */
 final readonly class ResizeRequestValidator
 {
@@ -67,7 +68,6 @@ final readonly class ResizeRequestValidator
         };
     }
 
-    // The library answers null also for a name that is not a plain image of its directory
     private function inputImage(string $name): SourceFile|ValidationError
     {
         $path = $this->library->path($name);

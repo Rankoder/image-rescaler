@@ -36,11 +36,12 @@ Added:
 - enums instead of strings with a fixed set of values (e.g. storage type),
 - dependencies injected through the constructor; no `new` of services and no `.env` reads inside classes,
 - no docblocks that repeat the signature; a comment only where the code cannot say "why",
+- one thing has one description, closest to the code (class docblock, `openapi.yaml` for limits and error codes); module READMEs are maps, and every README points there instead of repeating it,
 - file type checked by content (MIME), not by extension; user-supplied names and paths always validated.
 
 ## Module READMEs
 
-Each module has its own `README.md` (`src/Domain/README.md`, `src/Application/README.md`, `src/Infrastructure/README.md`) covering its purpose, public API, dependencies and how to test. Read a module's README as a map before opening its classes.
+Each module has its own `README.md` (`src/Domain/README.md`, `src/Application/README.md`, `src/Infrastructure/README.md`) covering its purpose, a map of its classes (one sentence each), dependencies and how to test. Read a module's README as a map before opening its classes; the details are in the class docblocks.
 
 ## Guides
 
@@ -54,5 +55,5 @@ A change that invalidates this file or a README updates it in the same task.
 |---------------|-------------|
 | HTTP endpoint, parameters or status codes | `openapi.yaml`, `README.md`, `http/api.http` |
 | Environment variable | `.env-example`, `README.md`, application startup |
-| Client-visible behaviour | module `README.md`, contract tests |
+| Client-visible behaviour | `openapi.yaml` (HTTP) or `README.md` (CLI), contract tests |
 | Composer dependency | `composer.lock`, `prod` image |

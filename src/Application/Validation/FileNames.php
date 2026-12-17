@@ -11,8 +11,9 @@ use Symfony\Component\Validator\Constraints\Sequentially;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 /**
- * The file names of the service: names a client chooses, plain names of input images, and the names images are
- * added and stored under.
+ * The name rules of the service: names a client chooses, plain names of input images, and the names images are added
+ * and stored under, before the storage adds its `_v<n>` suffix. The names GET /files/{name} serves are FindStoredFile's.
+ * Patterns and lengths are those of openapi.yaml.
  */
 final readonly class FileNames
 {

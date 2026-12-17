@@ -10,6 +10,7 @@ use App\Domain\ValueObjects\ImageInfo;
 
 /**
  * The rules every source image follows, uploaded or taken from the input directory; the first broken one is the error.
+ * The limits are those of openapi.yaml.
  */
 final readonly class ImageFileRules
 {

@@ -7,6 +7,9 @@ namespace App\Application\Validation;
 use App\Domain\Enums\ImageFormat;
 use App\Domain\Enums\StorageType;
 
+/**
+ * A resize input that passed ResizeRequestValidator; a null output name means the client chose none.
+ */
 final readonly class ResizeRequest
 {
     public function __construct(

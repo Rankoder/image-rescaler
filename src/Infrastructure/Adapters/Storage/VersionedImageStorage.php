@@ -9,8 +9,9 @@ use App\Infrastructure\Helpers\LocalDisk;
 use RuntimeException;
 
 /**
- * Stores under the first free name with a _v<n> suffix. Each adapter creates the file only if the
- * name is still free, in one step, so two uploads at the same moment never get the same name.
+ * The base of every storage: upload() stores under the first free name with a _v<n> suffix (_v1, _v2, …), so nothing
+ * stored is ever overwritten. A storage adds publicUrlFor() and createIfAbsent(), which must
+ * create the file only if the name is still free, in one step, so two uploads at the same moment never get the same name.
  */
 abstract readonly class VersionedImageStorage implements ImageStorage
 {

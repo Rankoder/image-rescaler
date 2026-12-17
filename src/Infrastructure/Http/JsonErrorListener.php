@@ -17,8 +17,10 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\KernelEvents;
 
 /**
- * Puts every failure of the HTTP layer into one error envelope. It rejects methods and paths before routing and maps
- * the exceptions of the controllers; a failure it does not know is logged, and the client gets no details of it.
+ * The one error boundary of HTTP: every failure becomes the error envelope of openapi.yaml.
+ * Before routing, a method other than GET, POST and HEAD is 405, and a trailing slash or a front controller in the
+ * path is 404. After it, ValidationFailed is 422, BadRequestHttpException 400, and a missing route or a wrong method
+ * on an existing one 404. Any other failure is logged and answered with 500, without its details.
  */
 final readonly class JsonErrorListener implements EventSubscriberInterface
 {
@@ -83,7 +85,6 @@ final readonly class JsonErrorListener implements EventSubscriberInterface
                 $failure->errors,
             )),
             $failure instanceof BadRequestHttpException => self::envelope(400, [self::error('malformed_request', $failure->getMessage())]),
-            // A wrong method on an existing route counts as a missing one
             $failure instanceof NotFoundHttpException, $failure instanceof MethodNotAllowedHttpException => self::notFound(),
             default => $this->logged($failure),
         };
