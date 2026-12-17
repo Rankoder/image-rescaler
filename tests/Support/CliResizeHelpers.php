@@ -14,15 +14,31 @@ trait CliResizeHelpers
      */
     protected static function createStorage(TestFiles $files): string
     {
-        $storage = $files->directory() . '/storage';
-        mkdir($storage . '/input', 0o777, true);
+        $input = self::inputDirectory($files);
+        mkdir($input, 0o777, true);
 
-        return $storage;
+        return dirname($input);
+    }
+
+    /**
+     * The one place that knows where the input directory lies inside the storage directory.
+     */
+    protected static function inputDirectory(TestFiles $files): string
+    {
+        return $files->directory() . '/' . dirname(self::inputPath('x'));
+    }
+
+    /**
+     * Path of a file in the input directory, relative to the directory of the test files.
+     */
+    protected static function inputPath(string $name): string
+    {
+        return 'storage/input/' . $name;
     }
 
     protected static function sourceImage(TestFiles $files, string $name, int $size): void
     {
-        $files->png($size, $size, 'storage/input/' . $name);
+        $files->png($size, $size, self::inputPath($name));
     }
 
     /**

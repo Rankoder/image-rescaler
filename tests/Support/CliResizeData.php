@@ -20,10 +20,9 @@ final class CliResizeData
     }
 
     /**
-     * Valid options for Dropbox, the environment with its directory, token and a refused proxy,
-     * and the log entry and token prefix length to look for.
+     * Valid options for Dropbox and the environment with its directory, token and a refused proxy.
      *
-     * @return iterable<string, array{int, array<string, string>, array<string, string>, string, int}>
+     * @return iterable<string, array{int, array<string, string>, array<string, string>}>
      */
     public static function dropboxFailure(): iterable
     {
@@ -36,9 +35,19 @@ final class CliResizeData
                     'DROPBOX_ACCESS_TOKEN' => 'tok-7f3a91c2-secret',
                     'HTTPS_PROXY' => 'http://127.0.0.1:9',
                 ],
-                'cli.ERROR',
-                15,
             ];
+        }
+    }
+
+    /**
+     * The same failure, with the log entry and the token prefix length to look for.
+     *
+     * @return iterable<string, array{int, array<string, string>, array<string, string>, string, int}>
+     */
+    public static function dropboxFailureLog(): iterable
+    {
+        foreach (self::dropboxFailure() as $name => [$size, $options, $environment]) {
+            yield $name => [$size, $options, $environment, 'cli.ERROR', 15];
         }
     }
 }

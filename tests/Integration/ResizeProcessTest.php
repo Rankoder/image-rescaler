@@ -87,7 +87,7 @@ final class ResizeProcessTest extends TestCase
      * @param array<string, string> $environment
      */
     #[DataProviderExternal(CliResizeData::class, 'dropboxFailure')]
-    public function testADropboxFailureIsOneLineOnStderr(int $size, array $options, array $environment, string $logEntry, int $prefixLength): void
+    public function testADropboxFailureIsOneLineOnStderr(int $size, array $options, array $environment): void
     {
         self::sourceImage($this->files, $options['--file'], $size);
 
@@ -101,7 +101,7 @@ final class ResizeProcessTest extends TestCase
      * @param array<string, string> $options
      * @param array<string, string> $environment
      */
-    #[DataProviderExternal(CliResizeData::class, 'dropboxFailure')]
+    #[DataProviderExternal(CliResizeData::class, 'dropboxFailureLog')]
     public function testADropboxFailureLogsTheDetailsWithoutTheToken(int $size, array $options, array $environment, string $logEntry, int $prefixLength): void
     {
         self::sourceImage($this->files, $options['--file'], $size);
@@ -142,7 +142,7 @@ final class ResizeProcessTest extends TestCase
                 'APP_ENV' => 'cli_test',
                 'APP_DEBUG' => '1',
                 'STORAGE_DIR' => $this->storage,
-                'INPUT_DIR' => $this->storage . '/input',
+                'INPUT_DIR' => self::inputDirectory($this->files),
                 ...$environment,
             ],
         );

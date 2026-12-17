@@ -40,7 +40,7 @@ final class ResizeCommandTest extends KernelTestCase
 
         $this->files = new TestFiles();
         $this->storage = self::createStorage($this->files);
-        $this->useTemporaryDirectories($this->storage, $this->storage . '/input');
+        $this->useTemporaryDirectories($this->storage, self::inputDirectory($this->files));
     }
 
     protected function tearDown(): void
@@ -58,7 +58,7 @@ final class ResizeCommandTest extends KernelTestCase
     #[DataProvider('rejectedOptions')]
     public function testRejectsTheWrongOptionsWithOneLineEachAndStoresNothing(array $options, array $wrongFlags, string $fileName, string $content): void
     {
-        $this->files->withContent($content, 'storage/input/' . $fileName);
+        $this->files->withContent($content, self::inputPath($fileName));
 
         [$exitCode, $output, $errors] = $this->runResize($options);
 
