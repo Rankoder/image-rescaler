@@ -22,14 +22,14 @@ final class StorageCommandData
     }
 
     /**
-     * Each command with the reason the disk fails.
+     * Each command with the name of a file it cannot remove: a partial file, which both commands remove.
      *
      * @return iterable<string, array{string, string}>
      */
     public static function failures(): iterable
     {
         foreach (self::commands() as $name => [$command]) {
-            yield $name => [$command, 'disk is gone'];
+            yield $name => [$command, '.0123456789abcdef-x.jpg'];
         }
     }
 

@@ -51,7 +51,7 @@ final class RemovePartialsCommandTest extends StorageCommandTestCase
     #[DataProvider('symlinks')]
     public function testKeepsASymlinkNamedLikeAPartialFileAndItsTarget(string $targetName, string $linkName): void
     {
-        ['storage' => $storage, 'input' => $input] = StorageLayout::create($this->files, 'input inside storage');
+        ['storage' => $storage, 'input' => $input] = StorageLayout::create($this->files);
         $target = $this->files->withContent('outside', $targetName);
         $link = $storage . '/' . $linkName;
         symlink($target, $link);

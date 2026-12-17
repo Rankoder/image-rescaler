@@ -18,7 +18,7 @@ final class StorageLayout
      *
      * @return array{storage: string, input: string}
      */
-    public static function create(TestFiles $files, string $layout): array
+    public static function create(TestFiles $files, string $layout = 'input inside storage'): array
     {
         $root = $files->directory();
         $storage = $root . '/storage';

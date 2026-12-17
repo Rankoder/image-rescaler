@@ -33,7 +33,7 @@ final class StorageProcessTest extends TestCase
     #[DataProvider('commands')]
     public function testRemovesTheFileTheCommandIsAfter(string $command, string $name, string $output): void
     {
-        ['storage' => $storage, 'input' => $input] = StorageLayout::create($this->files, 'input inside storage');
+        ['storage' => $storage, 'input' => $input] = StorageLayout::create($this->files);
         $path = $this->files->withContent('content', 'storage/' . $name);
 
         [$exitCode, $stdout, $errors] = $this->runConsole($command, $storage, $input);

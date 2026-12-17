@@ -7,11 +7,13 @@ namespace App\Infrastructure\Adapters\Filesystem;
 use App\Domain\Interfaces\StorageCleanup;
 use App\Domain\ValueObjects\CleanupResult;
 use App\Infrastructure\Helpers\ExclusiveCopy;
+use RuntimeException;
 
 /**
  * StorageCleanup on the local disk: the storage and input directories, and the sample images shipped with the
  * application. The partial-file name is recognised by ExclusiveCopy::isPartial(), which holds the pattern. It lists
- * only the files directly in those directories, never follows a symlink and never touches S3 or Dropbox.
+ * only the files directly in those directories, never follows a symlink and never touches S3 or Dropbox. A file it
+ * cannot remove or a directory it cannot read is an exception, so the command fails instead of cleaning less.
  */
 final readonly class LocalStorageCleanup implements StorageCleanup
 {
@@ -62,12 +64,23 @@ final readonly class LocalStorageCleanup implements StorageCleanup
         foreach ($this->entries($directory) as $name) {
             $path = $directory . '/' . $name;
             $isRemovable = is_link($path) ? $withSymlinks : is_file($path);
-            if ($isRemovable && $removes($name) && unlink($path)) {
+            if ($isRemovable && $removes($name)) {
+                $this->remove($path);
                 ++$removed;
             }
         }
 
         return $removed;
+    }
+
+    /**
+     * A file that is already gone, removed by another container on the same volume, is not a failure.
+     */
+    private function remove(string $path): void
+    {
+        if (!@unlink($path) && (is_link($path) || file_exists($path))) {
+            throw new RuntimeException(sprintf('Cannot remove "%s"', $path));
+        }
     }
 
     /**
@@ -79,7 +92,12 @@ final readonly class LocalStorageCleanup implements StorageCleanup
             return [];
         }
 
-        return array_values(array_diff(scandir($directory) ?: [], ['.', '..']));
+        $names = @scandir($directory);
+        if ($names === false) {
+            throw new RuntimeException(sprintf('Cannot read directory "%s"', $directory));
+        }
+
+        return array_values(array_diff($names, ['.', '..']));
     }
 
     /**

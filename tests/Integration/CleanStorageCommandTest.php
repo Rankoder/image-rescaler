@@ -17,7 +17,7 @@ final class CleanStorageCommandTest extends StorageCommandTestCase
     #[DataProvider('files')]
     public function testRemovesFilesFromTheTwoDirectoriesExceptThePlaceholders(string $directory, string $name, bool $isRemoved): void
     {
-        $directories = StorageLayout::create($this->files, 'input inside storage');
+        $directories = StorageLayout::create($this->files);
         $path = $directories[$directory] . '/' . $name;
         file_put_contents($path, 'content');
 
@@ -47,7 +47,7 @@ final class CleanStorageCommandTest extends StorageCommandTestCase
     #[DataProvider('symlinks')]
     public function testRemovesASymlinkAndKeepsItsTargetAndTheSubdirectories(string $targetName, string $linkName, string $subdirectory): void
     {
-        ['storage' => $storage, 'input' => $input] = StorageLayout::create($this->files, 'input inside storage');
+        ['storage' => $storage, 'input' => $input] = StorageLayout::create($this->files);
         $target = $this->files->withContent('outside', $targetName);
         $link = $storage . '/' . $linkName;
         symlink($target, $link);
