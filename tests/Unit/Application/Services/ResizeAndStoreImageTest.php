@@ -22,6 +22,7 @@ use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use Symfony\Component\Validator\Validation;
 use Tests\Support\FakeImageInspector;
 use Tests\Support\InMemoryImageLibrary;
 
@@ -125,10 +126,11 @@ final class ResizeAndStoreImageTest extends TestCase
         return new ResizeAndStoreImage(
             new ResizeRequestValidator(
                 new ImageFileRules(new FakeImageInspector(image: new ImageInfo('image/jpeg', 300, 200))),
-                new NameRule(),
+                new NameRule(Validation::createValidator()),
                 new InMemoryImageLibrary(),
+                Validation::createValidator(),
             ),
-            new NameRule(),
+            new NameRule(Validation::createValidator()),
             $processor,
             $storages,
         );

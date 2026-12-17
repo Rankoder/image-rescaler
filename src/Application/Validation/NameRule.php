@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace App\Application\Validation;
 
 use App\Domain\Enums\ImageFormat;
+use Symfony\Component\Validator\Constraints\Length;
+use Symfony\Component\Validator\Constraints\Regex;
+use Symfony\Component\Validator\Constraints\Sequentially;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 /**
  * File names of the service: the name a client chooses (letters, digits, - and _, up to 100 characters),
@@ -19,6 +23,8 @@ final readonly class NameRule
         'Ą' => 'A', 'Ć' => 'C', 'Ę' => 'E', 'Ł' => 'L', 'Ń' => 'N', 'Ó' => 'O', 'Ś' => 'S', 'Ź' => 'Z', 'Ż' => 'Z',
     ];
 
+    public function __construct(private ValidatorInterface $validator) {}
+
     /**
      * @return string|null|ValidationError null when no name is given
      */
@@ -27,22 +33,19 @@ final readonly class NameRule
         if ($value === null || $value === '') {
             return null;
         }
-        if (preg_match('/^[A-Za-z0-9_-]+\z/', $value) !== 1) {
-            return new ValidationError(
-                $field,
-                ErrorCode::InvalidCharacters,
-                sprintf('%s may hold only letters, digits, - and _.', $field->value),
-            );
-        }
-        if (strlen($value) > self::MAX_LENGTH) {
-            return new ValidationError(
-                $field,
-                ErrorCode::TooLong,
-                sprintf('%s can be at most %d characters long.', $field->value, self::MAX_LENGTH),
-            );
-        }
 
-        return $value;
+        return ValidationError::firstOf($field, $this->validator->validate($value, new Sequentially([
+            new Regex(
+                pattern: '/^[A-Za-z0-9_-]+\z/',
+                message: sprintf('%s may hold only letters, digits, - and _.', $field->value),
+                payload: ErrorCode::InvalidCharacters,
+            ),
+            new Length(
+                max: self::MAX_LENGTH,
+                maxMessage: sprintf('%s can be at most %d characters long.', $field->value, self::MAX_LENGTH),
+                payload: ErrorCode::TooLong,
+            ),
+        ]))) ?? $value;
     }
 
     public function isInputImage(string $name): bool

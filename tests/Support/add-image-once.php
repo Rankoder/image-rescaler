@@ -7,6 +7,7 @@ declare(strict_types=1);
 use App\Application\Validation\NameRule;
 use App\Infrastructure\Adapters\Filesystem\InputDirectory;
 use App\Infrastructure\Helpers\ExclusiveCopy;
+use Symfony\Component\Validator\Validation;
 
 require __DIR__ . '/../../vendor/autoload.php';
 
@@ -19,6 +20,6 @@ $temporary = $source . '.' . getmypid();
 copy($source, $temporary);
 
 time_sleep_until((float) $startAt);
-echo (new InputDirectory($directory, new ExclusiveCopy(), new NameRule()))
+echo (new InputDirectory($directory, new ExclusiveCopy(), new NameRule(Validation::createValidator())))
     ->addWithinLimit($temporary, $name, (int) $limit)
     ->name;

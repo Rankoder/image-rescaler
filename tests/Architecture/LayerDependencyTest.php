@@ -8,6 +8,10 @@ use App\Infrastructure\Kernel;
 use PHPat\Selector\Selector;
 use PHPat\Test\Builder\Rule;
 use PHPat\Test\PHPat;
+use Symfony\Component\Validator\Constraints\File;
+use Symfony\Component\Validator\Constraints\FileValidator;
+use Symfony\Component\Validator\Constraints\Image;
+use Symfony\Component\Validator\Constraints\ImageValidator;
 
 final class LayerDependencyTest
 {
@@ -32,9 +36,25 @@ final class LayerDependencyTest
             ->classes(
                 Selector::inNamespace('App\Application'),
                 Selector::inNamespace('App\Domain'),
+                Selector::inNamespace('Symfony\Component\Validator'),
                 Selector::isStandardClass(),
             )
-            ->because('L3: Application reaches the outside world only through Domain interfaces');
+            ->because('L3: Application reaches the outside world only through Domain interfaces; the validator is a library without I/O');
+    }
+
+    // The validator's file and image constraints read files; Application reaches files only through the ports
+    public function test_application_uses_no_file_constraint_of_the_validator(): Rule
+    {
+        return PHPat::rule()
+            ->classes(Selector::inNamespace('App\Application'))
+            ->shouldNotDependOn()
+            ->classes(
+                Selector::classname(File::class),
+                Selector::classname(FileValidator::class),
+                Selector::classname(Image::class),
+                Selector::classname(ImageValidator::class),
+            )
+            ->because('L3: files and images are read only through ImageInspector and ImageLibrary');
     }
 
     public function test_a_domain_port_is_implemented_only_under_adapters(): Rule

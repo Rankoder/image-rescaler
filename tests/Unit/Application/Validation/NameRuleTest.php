@@ -10,6 +10,7 @@ use App\Domain\Enums\ImageFormat;
 use App\Domain\Enums\StorageType;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Validator\Validation;
 
 final class NameRuleTest extends TestCase
 {
@@ -28,7 +29,7 @@ final class NameRuleTest extends TestCase
     {
         $request = new ResizeRequest('/tmp/source', $sourceName, $format, 60, 40, StorageType::Local, $chosen);
 
-        $this->assertMatchesRegularExpression($pattern, (new NameRule())->outputFilenameFor($request));
+        $this->assertMatchesRegularExpression($pattern, (new NameRule(Validation::createValidator()))->outputFilenameFor($request));
     }
 
     /**
@@ -48,7 +49,7 @@ final class NameRuleTest extends TestCase
     #[DataProvider('looseNames')]
     public function testALooseNameIsMadeSafePerCharacter(string $name, string $expected): void
     {
-        $this->assertSame($expected, (new NameRule())->safeVersionOf($name));
+        $this->assertSame($expected, (new NameRule(Validation::createValidator()))->safeVersionOf($name));
     }
 
     /**
@@ -79,6 +80,6 @@ final class NameRuleTest extends TestCase
     #[DataProvider('names')]
     public function testOnlyPlainImageNamesAreInputImages(string $name, bool $isInputImage): void
     {
-        $this->assertSame($isInputImage, (new NameRule())->isInputImage($name));
+        $this->assertSame($isInputImage, (new NameRule(Validation::createValidator()))->isInputImage($name));
     }
 }

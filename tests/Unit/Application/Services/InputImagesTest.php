@@ -15,6 +15,7 @@ use App\Domain\Interfaces\ImageProcessor;
 use App\Domain\ValueObjects\ImageInfo;
 use LogicException;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Validator\Validation;
 use Tests\Support\AssertsValidationFailure;
 use Tests\Support\FakeImageInspector;
 use Tests\Support\InMemoryImageLibrary;
@@ -98,6 +99,6 @@ final class InputImagesTest extends TestCase
             }
         };
 
-        return new InputImages($this->library, new ImageFileRules(new FakeImageInspector(image: $image)), new NameRule(), $processor);
+        return new InputImages($this->library, new ImageFileRules(new FakeImageInspector(image: $image)), new NameRule(Validation::createValidator()), $processor);
     }
 }

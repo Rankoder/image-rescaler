@@ -6,11 +6,12 @@ namespace Tests\Functional\Infrastructure\Adapters\Filesystem;
 
 use App\Application\Validation\NameRule;
 use App\Domain\Enums\ImageAddOutcome;
-use App\Infrastructure\Helpers\ExclusiveCopy;
 use App\Infrastructure\Adapters\Filesystem\InputDirectory;
+use App\Infrastructure\Helpers\ExclusiveCopy;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use Symfony\Component\Validator\Validation;
 use Tests\Support\TestFiles;
 
 final class InputDirectoryTest extends TestCase
@@ -36,7 +37,7 @@ final class InputDirectoryTest extends TestCase
 
         $this->assertSame(
             (string) realpath($path),
-            (new InputDirectory($this->input->directory(), new ExclusiveCopy(), new NameRule()))->path('photo.jpg'),
+            (new InputDirectory($this->input->directory(), new ExclusiveCopy(), new NameRule(Validation::createValidator())))->path('photo.jpg'),
         );
     }
 
@@ -48,7 +49,7 @@ final class InputDirectoryTest extends TestCase
         $this->input->jpeg(50, 50, 'inner/photo.jpg');
         symlink($directory . '/inner/photo.jpg', $directory . '/inner-link.jpg');
 
-        $inputs = new InputDirectory($directory, new ExclusiveCopy(), new NameRule());
+        $inputs = new InputDirectory($directory, new ExclusiveCopy(), new NameRule(Validation::createValidator()));
 
         $this->assertNull($inputs->path('link.jpg'));
         $this->assertNull($inputs->path('inner-link.jpg'));
@@ -66,7 +67,7 @@ final class InputDirectoryTest extends TestCase
     #[DataProvider('notFound')]
     public function testAMissingFileOrDirectoryIsNotFound(string $name, string $subdirectory): void
     {
-        $directory = new InputDirectory($this->input->directory() . '/' . $subdirectory, new ExclusiveCopy(), new NameRule());
+        $directory = new InputDirectory($this->input->directory() . '/' . $subdirectory, new ExclusiveCopy(), new NameRule(Validation::createValidator()));
 
         $this->assertNull($directory->path($name));
     }
@@ -75,7 +76,7 @@ final class InputDirectoryTest extends TestCase
     {
         mkdir($this->input->directory() . '/sub.jpg');
 
-        $found = (new InputDirectory($this->input->directory(), new ExclusiveCopy(), new NameRule()))->path('sub.jpg');
+        $found = (new InputDirectory($this->input->directory(), new ExclusiveCopy(), new NameRule(Validation::createValidator())))->path('sub.jpg');
 
         $this->assertNull($found);
     }
@@ -95,7 +96,7 @@ final class InputDirectoryTest extends TestCase
         $this->input->jpeg(50, 50, '.0123-hidden.jpg');
         $this->input->withContent('notes', 'notes.txt');
 
-        $this->assertNull((new InputDirectory($this->input->directory(), new ExclusiveCopy(), new NameRule()))->path($name));
+        $this->assertNull((new InputDirectory($this->input->directory(), new ExclusiveCopy(), new NameRule(Validation::createValidator())))->path($name));
     }
 
     public function testListsOnlyPlainInputImagesSorted(): void
@@ -107,7 +108,7 @@ final class InputDirectoryTest extends TestCase
         $this->input->withContent('notes', 'notes.txt');
         mkdir($this->input->directory() . '/sub.jpg');
 
-        $names = (new InputDirectory($this->input->directory(), new ExclusiveCopy(), new NameRule()))->names();
+        $names = (new InputDirectory($this->input->directory(), new ExclusiveCopy(), new NameRule(Validation::createValidator())))->names();
 
         $this->assertSame(['a.jpg', 'b.png', 'my photo.JPG'], $names);
     }
@@ -118,7 +119,7 @@ final class InputDirectoryTest extends TestCase
         symlink($target, $this->input->directory() . '/link.jpg');
         $this->input->jpeg(10, 10, 'inside.jpg');
         $added = $this->outside->withContent('second', 'second.jpg');
-        $directory = new InputDirectory($this->input->directory(), new ExclusiveCopy(), new NameRule());
+        $directory = new InputDirectory($this->input->directory(), new ExclusiveCopy(), new NameRule(Validation::createValidator()));
 
         $this->assertSame(['inside.jpg'], $directory->names());
         $this->assertSame(ImageAddOutcome::Added, $directory->addWithinLimit($added, 'second.jpg', 2));
@@ -127,7 +128,7 @@ final class InputDirectoryTest extends TestCase
 
     public function testAddsAFileUnlessTheNameIsTaken(): void
     {
-        $directory = new InputDirectory($this->input->directory(), new ExclusiveCopy(), new NameRule());
+        $directory = new InputDirectory($this->input->directory(), new ExclusiveCopy(), new NameRule(Validation::createValidator()));
         $first = $this->outside->withContent('first', 'first.jpg');
         $second = $this->outside->withContent('second', 'second.jpg');
 
@@ -140,7 +141,7 @@ final class InputDirectoryTest extends TestCase
 
     public function testEnforcesTheImageLimitWhenAdding(): void
     {
-        $directory = new InputDirectory($this->input->directory(), new ExclusiveCopy(), new NameRule());
+        $directory = new InputDirectory($this->input->directory(), new ExclusiveCopy(), new NameRule(Validation::createValidator()));
         $first = $this->outside->withContent('first', 'first.jpg');
         $second = $this->outside->withContent('second', 'second.jpg');
         $third = $this->outside->withContent('third', 'third.jpg');
@@ -158,7 +159,7 @@ final class InputDirectoryTest extends TestCase
     {
         $temporary = $this->outside->withContent('image', 'temp.jpg');
         $blocked = $this->outside->withContent('a file where the directory should be', 'blocked');
-        $directory = new InputDirectory($blocked . '/input', new ExclusiveCopy(), new NameRule());
+        $directory = new InputDirectory($blocked . '/input', new ExclusiveCopy(), new NameRule(Validation::createValidator()));
 
         try {
             @$directory->addWithinLimit($temporary, 'photo.jpg', 10);
