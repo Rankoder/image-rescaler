@@ -1,6 +1,6 @@
 # Image Rescaler
 
-A plain-PHP REST API and CLI tool that crops an image to a thumbnail of exactly the requested size and stores it in the chosen storage: local filesystem, Amazon S3 or Dropbox.
+A Symfony REST API and CLI tool that crops an image to a thumbnail of exactly the requested size and stores it in the chosen storage: local filesystem, Amazon S3 or Dropbox.
 
 ## How this was built
 

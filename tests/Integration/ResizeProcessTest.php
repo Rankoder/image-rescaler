@@ -76,16 +76,20 @@ final class ResizeProcessTest extends TestCase
     {
         $logBefore = $this->cliLog();
 
-        // The Dropbox directory without a leading slash fails before any request leaves the machine
+        // A valid Dropbox setup, but the proxy port is closed: the request goes through the SDK and fails without network
         [$exitCode, $output, $errors] = $this->runConsole(
             ['--file=photo.png', '--mw=60', '--mh=40', '--service=dropbox'],
-            ['DROPBOX_DIRECTORY' => 'Apps', 'DROPBOX_ACCESS_TOKEN' => self::DROPBOX_TOKEN],
+            [
+                'DROPBOX_DIRECTORY' => '/Apps/image-rescaler',
+                'DROPBOX_ACCESS_TOKEN' => self::DROPBOX_TOKEN,
+                'HTTPS_PROXY' => 'http://127.0.0.1:9',
+            ],
         );
 
+        // Only the one error line: the SDK's deprecation notices stay out of stderr (the php channel is not on it)
         $this->assertSame([ResizeCommand::EXIT_FAILURE, '', "Error: The image could not be processed or stored.\n"], [$exitCode, $output, $errors]);
         $logged = substr($this->cliLog(), strlen($logBefore));
         $this->assertStringContainsString('cli.ERROR: Resize failed', $logged);
-        $this->assertStringContainsString('DROPBOX_DIRECTORY must start with', $logged);
         $this->assertStringNotContainsString(self::DROPBOX_TOKEN, $logged);
         $this->assertStringNotContainsString(substr(self::DROPBOX_TOKEN, 0, 15), $logged);
     }
