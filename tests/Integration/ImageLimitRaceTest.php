@@ -4,34 +4,25 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
-use PHPUnit\Framework\TestCase;
-use Tests\Support\TestFiles;
-use Tests\Support\Wiring;
+use App\Domain\Interfaces\ImageLibrary;
+use Tests\Support\HttpKernelTestCase;
 
 /**
  * Eight processes add a different image to an input directory with nine images, all at the same moment:
  * exactly one of them fits the limit of ten.
  */
-final class ImageLimitRaceTest extends TestCase
+final class ImageLimitRaceTest extends HttpKernelTestCase
 {
     private const int PROCESSES = 8;
     private const int LIMIT = 10;
 
-    private TestFiles $files;
-    private Wiring $wiring;
-
     protected function setUp(): void
     {
-        $this->files = new TestFiles();
-        $this->wiring = Wiring::forDirectory($this->files->directory());
+        parent::setUp();
+
         for ($i = 1; $i <= self::LIMIT - 1; $i++) {
             $this->files->jpeg(60, 40, "storage/input/image_{$i}.jpg");
         }
-    }
-
-    protected function tearDown(): void
-    {
-        $this->files->remove();
     }
 
     public function testOnlyOneOfRacingAddsFitsTheLimit(): void
@@ -42,7 +33,7 @@ final class ImageLimitRaceTest extends TestCase
         $processes = [];
         for ($i = 1; $i <= self::PROCESSES; $i++) {
             $process = proc_open(
-                [PHP_BINARY, __DIR__ . '/../Support/add-image-once.php', $this->wiring->inputDirectory(), $source, "new_{$i}.jpg", $startAt, (string) self::LIMIT],
+                [PHP_BINARY, __DIR__ . '/../Support/add-image-once.php', $this->input, $source, "new_{$i}.jpg", $startAt, (string) self::LIMIT],
                 [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
                 $pipes,
             );
@@ -60,6 +51,9 @@ final class ImageLimitRaceTest extends TestCase
         $counts = array_count_values($outcomes);
         $this->assertSame(1, $counts['Added'] ?? 0, 'More than one add fitted the limit.');
         $this->assertSame(self::PROCESSES - 1, $counts['LimitReached'] ?? 0);
-        $this->assertCount(self::LIMIT, $this->wiring->imageLibrary()->names());
+        self::bootKernel();
+        $library = self::getContainer()->get(ImageLibrary::class);
+        $this->assertInstanceOf(ImageLibrary::class, $library);
+        $this->assertCount(self::LIMIT, $library->names());
     }
 }

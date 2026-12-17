@@ -8,7 +8,7 @@ parameters:
         - public
         - src
         - tests
-        - bin/resize
+        - bin/console
     phpat:
         show_rule_names: true
 

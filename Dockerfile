@@ -70,8 +70,8 @@ RUN composer install --no-interaction --no-scripts --no-autoloader
 COPY . /var/www/html/
 RUN composer dump-autoload --optimize
 
-COPY docker/entrypoint.sh docker/remove-partials.sh /usr/local/bin/
-RUN chmod +x /usr/local/bin/entrypoint.sh /usr/local/bin/remove-partials.sh
+COPY docker/entrypoint.sh /usr/local/bin/
+RUN chmod +x /usr/local/bin/entrypoint.sh
 
 ENTRYPOINT ["entrypoint.sh"]
 CMD ["apache2-foreground"]
@@ -102,14 +102,14 @@ COPY --from=vendor /var/www/html/vendor ./vendor
 COPY config ./config
 COPY public ./public
 COPY src ./src
-COPY bin/resize ./bin/
+COPY bin/console ./bin/
 
 RUN install -d -o www-data -g www-data storage storage/input var var/cache var/log
 # A new storage volume starts with the sample images; an existing one keeps its own content
 COPY --chown=www-data:www-data resources/images/ storage/input/
 
-COPY docker/entrypoint-prod.sh docker/remove-partials.sh /usr/local/bin/
-RUN chmod +x /usr/local/bin/entrypoint-prod.sh /usr/local/bin/remove-partials.sh
+COPY docker/entrypoint-prod.sh /usr/local/bin/
+RUN chmod +x /usr/local/bin/entrypoint-prod.sh
 
 USER www-data
 

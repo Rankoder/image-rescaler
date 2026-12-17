@@ -5,23 +5,26 @@ declare(strict_types=1);
 namespace Tests\Contract;
 
 use Closure;
+use App\Domain\Interfaces\StorageRegistry;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\HttpKernelTestCase;
 use Tests\Support\SpyLogger;
 use Tests\Support\TestFiles;
 use Tests\Support\ThrowingStorageRegistry;
-use Tests\Support\Wiring;
 
 /**
  * One case per rule of openapi.yaml; every response is also checked against the contract.
  *
  * A row of a data provider names only what differs from the valid request (validRequest()): the fields, the image,
- * the client filename or the upload error, and the expected result.
+ * the client filename or the upload error, and the expected result. A request that PHP cut short, or that never
+ * had a file part, is a row of rawRequests() instead.
  */
-final class UploadContractTest extends TestCase
+final class UploadContractTest extends HttpKernelTestCase
 {
     use MatchesContract;
 
@@ -33,20 +36,13 @@ final class UploadContractTest extends TestCase
     /** The client filename of the valid request. */
     private const string CLIENT_FILENAME = 'photo.jpg';
 
-    private TestFiles $files;
-    private Wiring $wiring;
     private string $outputName;
 
     protected function setUp(): void
     {
-        $this->files = new TestFiles();
-        $this->wiring = Wiring::forDirectory($this->files->directory());
-        $this->outputName = uniqid('contract_test_');
-    }
+        parent::setUp();
 
-    protected function tearDown(): void
-    {
-        $this->files->remove();
+        $this->outputName = uniqid('contract_test_');
     }
 
     /**
@@ -54,9 +50,7 @@ final class UploadContractTest extends TestCase
      */
     public static function croppedImages(): iterable
     {
-        yield 'the valid request is cropped to the frame' => [
-            'size' => [(int) self::FRAME['max_width'], (int) self::FRAME['max_height']],
-        ];
+        yield 'the valid request is cropped to the frame' => ['size' => [(int) self::FRAME['max_width'], (int) self::FRAME['max_height']]];
         yield 'the largest frame side' => [
             'size' => [5000, 40],
             'fields' => ['max_width' => '5000', 'max_height' => '40'],
@@ -86,25 +80,14 @@ final class UploadContractTest extends TestCase
         ?Closure $source = null,
         string $clientFilename = self::CLIENT_FILENAME,
     ): void {
-        $response = $this->upload($fields, $source === null ? null : $source($this->files), $clientFilename);
+        $response = $this->send($this->validRequest($fields, $source === null ? null : $source($this->files), $clientFilename));
 
         $storedName = $this->outputName . '_v1.jpg';
         $this->assertSame(200, $response->getStatusCode());
         $this->assertSame($storedName, $this->json($response)['path']);
-        $stored = getimagesize($this->wiring->storedPath($storedName));
+        $stored = getimagesize($this->storage . '/' . $storedName);
         $this->assertNotFalse($stored);
         $this->assertSame([$size[0], $size[1], IMAGETYPE_JPEG], [$stored[0], $stored[1], $stored[2]]);
-    }
-
-    public function testSuccessResponseDoesNotEscapeSlashesInUrl(): void
-    {
-        $response = $this->upload();
-
-        $storedName = $this->outputName . '_v1.jpg';
-        $rawBody = $this->body($response);
-        $this->assertSame(200, $response->getStatusCode());
-        $this->assertStringContainsString('"url":"' . self::BASE_URL . '/files/' . $storedName . '"', $rawBody);
-        $this->assertStringNotContainsString('\/', $rawBody);
     }
 
     /**
@@ -112,12 +95,9 @@ final class UploadContractTest extends TestCase
      */
     public static function requestAddresses(): iterable
     {
+        yield 'the default address' => [self::BASE_URL . '/upload', [], self::BASE_URL];
         yield 'another host and port' => ['http://images.test:8081/upload', [], 'http://images.test:8081'];
-        yield 'a forwarded host does not change the url' => [
-            'http://images.test:8081/upload',
-            ['X-Forwarded-Host' => 'evil.test'],
-            'http://images.test:8081',
-        ];
+        yield 'a forwarded host does not change the url' => ['http://images.test:8081/upload', ['X-Forwarded-Host' => 'evil.test'], 'http://images.test:8081'];
     }
 
     /**
@@ -127,14 +107,14 @@ final class UploadContractTest extends TestCase
     public function testTheUrlFollowsTheAddressOfTheRequest(string $uri, array $headers, string $origin): void
     {
         $request = $this->validRequest(uri: $uri);
-        foreach ($headers as $name => $value) {
-            $request->headers->set($name, $value);
-        }
+        $request->headers->add($headers);
 
         $response = $this->send($request);
 
+        $rawBody = $this->body($response);
         $this->assertSame(200, $response->getStatusCode());
-        $this->assertSame($origin . '/files/' . $this->outputName . '_v1.jpg', $this->json($response)['url']);
+        $this->assertStringContainsString('"url":"' . $origin . '/files/' . $this->outputName . '_v1.jpg"', $rawBody);
+        $this->assertStringNotContainsString('\/', $rawBody);
     }
 
     public function testAClientFilenameWithAPathOnlyShapesASafeNameInStorage(): void
@@ -142,30 +122,14 @@ final class UploadContractTest extends TestCase
         $publicDir = __DIR__ . '/../../public/';
         $publicBefore = scandir($publicDir);
 
-        $response = $this->upload(clientFilename: '../public/shell.jpg', withOutputName: false);
+        $response = $this->send($this->validRequest(clientFilename: '../public/shell.jpg', withOutputName: false));
 
         $path = $this->json($response)['path'] ?? null;
         $this->assertSame(200, $response->getStatusCode());
         $this->assertIsString($path);
         $this->assertMatchesRegularExpression('/^resized_shell_\w+_v1\.jpg$/', $path);
-        $this->assertFileExists($this->wiring->storedPath($path));
+        $this->assertFileExists($this->storage . '/' . $path);
         $this->assertSame($publicBefore, scandir($publicDir));
-    }
-
-    public function testARequestThatIsNotMultipartIsMalformed(): void
-    {
-        $request = $this->multipartRequest('/upload', contentType: 'application/json');
-
-        $response = $this->wiring->httpKernel()->handle($request);
-
-        $this->assertErrors(400, [[null, 'malformed_request']], 'post', '/upload', $response);
-    }
-
-    public function testMissingRequiredFieldsAreAllReportedAtOnce(): void
-    {
-        $response = $this->send($this->multipartRequest('/upload'));
-
-        $this->assertErrors(422, [['file', 'required'], ['max_width', 'required'], ['max_height', 'required']], 'post', '/upload', $response);
     }
 
     /**
@@ -203,27 +167,11 @@ final class UploadContractTest extends TestCase
             'source' => static fn(TestFiles $files): string => $files->jpeg(50, 30),
             'errors' => [['file', 'smaller_than_frame']],
         ];
-        yield 'upload over the PHP upload limit' => [
-            'uploadError' => UPLOAD_ERR_INI_SIZE,
-            'errors' => [['file', 'too_large']],
-        ];
-        yield 'upload over the PHP form limit' => [
-            'uploadError' => UPLOAD_ERR_FORM_SIZE,
-            'errors' => [['file', 'too_large']],
-        ];
-        yield 'no file sent' => [
-            'uploadError' => UPLOAD_ERR_NO_FILE,
-            'errors' => [['file', 'required']],
-        ];
-        yield 'partly uploaded file' => [
-            'status' => 400,
-            'uploadError' => UPLOAD_ERR_PARTIAL,
-            'errors' => [[null, 'malformed_request']],
-        ];
-        yield 'frame side above 5000' => [
-            'fields' => ['max_width' => '5001'],
-            'errors' => [['max_width', 'out_of_range']],
-        ];
+        yield 'upload over the PHP upload limit' => ['uploadError' => UPLOAD_ERR_INI_SIZE, 'errors' => [['file', 'too_large']]];
+        yield 'upload over the PHP form limit' => ['uploadError' => UPLOAD_ERR_FORM_SIZE, 'errors' => [['file', 'too_large']]];
+        yield 'no file sent' => ['uploadError' => UPLOAD_ERR_NO_FILE, 'errors' => [['file', 'required']]];
+        yield 'partly uploaded file' => ['status' => 400, 'uploadError' => UPLOAD_ERR_PARTIAL, 'errors' => [[null, 'malformed_request']]];
+        yield 'frame side above 5000' => ['fields' => ['max_width' => '5001'], 'errors' => [['max_width', 'out_of_range']]];
         yield 'field sent as an array comes with the errors of other fields' => [
             'fields' => ['max_width' => '39', 'service' => ['s3']],
             'errors' => [['max_width', 'out_of_range'], ['service', 'unsupported']],
@@ -235,12 +183,7 @@ final class UploadContractTest extends TestCase
         yield 'errors of different fields come together' => [
             'source' => static fn(TestFiles $files): string => $files->gif(150, 150),
             'clientFilename' => 'photo.gif',
-            'fields' => [
-                'max_width' => '39',
-                'max_height' => 'abc',
-                'service' => 'ftp',
-                'output_filename' => '../x',
-            ],
+            'fields' => ['max_width' => '39', 'max_height' => 'abc', 'service' => 'ftp', 'output_filename' => '../x'],
             'errors' => [
                 ['file', 'unsupported_type'],
                 ['max_width', 'out_of_range'],
@@ -249,18 +192,9 @@ final class UploadContractTest extends TestCase
                 ['output_filename', 'invalid_characters'],
             ],
         ];
-        yield 'service sent as an array' => [
-            'fields' => ['service' => ['s3']],
-            'errors' => [['service', 'unsupported']],
-        ];
-        yield 'max_width sent as an array' => [
-            'fields' => ['max_width' => ['60']],
-            'errors' => [['max_width', 'not_integer']],
-        ];
-        yield 'max_height sent as an array' => [
-            'fields' => ['max_height' => ['40']],
-            'errors' => [['max_height', 'not_integer']],
-        ];
+        yield 'service sent as an array' => ['fields' => ['service' => ['s3']], 'errors' => [['service', 'unsupported']]];
+        yield 'max_width sent as an array' => ['fields' => ['max_width' => ['60']], 'errors' => [['max_width', 'not_integer']]];
+        yield 'max_height sent as an array' => ['fields' => ['max_height' => ['40']], 'errors' => [['max_height', 'not_integer']]];
         yield 'output_filename sent as an array' => [
             'fields' => ['output_filename' => ['thumbnail']],
             'errors' => [['output_filename', 'invalid_characters']],
@@ -293,81 +227,86 @@ final class UploadContractTest extends TestCase
         string $clientFilename = self::CLIENT_FILENAME,
         int $uploadError = UPLOAD_ERR_OK,
     ): void {
-        $response = $this->upload(
-            $fields,
-            $source === null ? null : $source($this->files),
-            $clientFilename,
-            $uploadError,
-        );
+        $request = $this->validRequest($fields, $source === null ? null : $source($this->files), $clientFilename, $uploadError);
+        $response = $this->send($request);
 
-        $this->assertErrors($status, $errors, 'post', '/upload', $response);
-        $this->assertSame([], $this->wiring->storedMatching($this->outputName));
+        $this->assertErrorEnvelope($status, $errors, $response);
+        $this->assertSame([], $this->storedFiles());
     }
 
-    public function testAChunkedRequestWithAnOversizedFileReportsTheFileAlone(): void
+    /**
+     * What is left of a request that PHP cut short or that never had a file part: the upload errors of the file
+     * parts, the fields, and the headers of the request.
+     *
+     * @return iterable<string, array<string, mixed>>
+     */
+    public static function rawRequests(): iterable
     {
+        yield 'a request that is not multipart' => ['errors' => [[null, 'malformed_request']], 'status' => 400, 'headers' => ['Content-Type' => 'application/json']];
+        yield 'a request with no fields and no file reports all of them at once' => ['errors' => [['file', 'required'], ['max_width', 'required'], ['max_height', 'required']]];
         // no Content-Length: PHP may have dropped the fields after the file, so the file is reported alone
-        $request = $this->multipartRequest('/upload', ['file' => $this->uploadedFile($this->validImage(), self::CLIENT_FILENAME, UPLOAD_ERR_INI_SIZE)]);
-
-        $this->assertErrors(422, [['file', 'too_large']], 'post', '/upload', $this->send($request));
-    }
-
-    public function testAKnownLengthRequestWithAnOversizedFileStillReportsItsOtherFields(): void
-    {
-        $request = $this->multipartRequest(
-            '/upload',
-            ['file' => $this->uploadedFile($this->validImage(), self::CLIENT_FILENAME, UPLOAD_ERR_INI_SIZE)],
-            ['max_width' => '39'],
-        );
-        $request->headers->set('Content-Length', '1024');
-
-        $this->assertErrors(422, [
-            ['file', 'too_large'],
-            ['max_width', 'out_of_range'],
-            ['max_height', 'required'],
-        ], 'post', '/upload', $this->send($request));
-    }
-
-    public function testARequestOverThePhpPostLimitIsTooLargeRatherThanMissingEverything(): void
-    {
+        yield 'a chunked request with an oversized file reports the file alone' => ['errors' => [['file', 'too_large']], 'uploadErrors' => ['file' => UPLOAD_ERR_INI_SIZE]];
+        yield 'a request of known length with an oversized file still reports its other fields' => [
+            'errors' => [['file', 'too_large'], ['max_width', 'out_of_range'], ['max_height', 'required']],
+            'uploadErrors' => ['file' => UPLOAD_ERR_INI_SIZE],
+            'fields' => ['max_width' => '39'],
+            'headers' => ['Content-Length' => '1024'],
+        ];
         // PHP hands such a request over with no fields and no files
-        $request = $this->multipartRequest('/upload');
-        $request->headers->set('Content-Length', (string) ($this->wiring->postMaxSize() + 1));
-
-        $this->assertErrors(422, [['file', 'too_large']], 'post', '/upload', $this->send($request));
+        yield 'a request over the PHP post limit is too large rather than missing everything' => [
+            'errors' => [['file', 'too_large']],
+            'headers' => ['Content-Length' => (string) (ini_parse_quantity((string) ini_get('post_max_size')) + 1)],
+        ];
+        yield 'an image sent as an array without a file is not found' => [
+            'errors' => [['image', 'not_found']],
+            'fields' => self::FRAME + ['service' => 'local', 'output_filename' => 'thumbnail', 'image' => ['landscape.jpg']],
+        ];
     }
 
-    public function testAnImageSentAsAnArrayWithoutAFileIsNotFound(): void
-    {
-        $request = $this->multipartRequest('/upload', fields: self::FRAME + [
-            'service' => 'local',
-            'output_filename' => $this->outputName,
-            'image' => ['landscape.jpg'],
-        ]);
+    /**
+     * @param list<array{?string, string}> $errors
+     * @param array<string, int> $uploadErrors the upload error of each file part, by field name
+     * @param array<string, string|list<string>> $fields
+     * @param array<string, string> $headers
+     */
+    #[DataProvider('rawRequests')]
+    public function testRejectsTheRequestAsItArrivedFromPhp(
+        array $errors,
+        int $status = 422,
+        array $uploadErrors = [],
+        array $fields = [],
+        array $headers = [],
+    ): void {
+        $files = array_map(fn(int $error): UploadedFile => $this->uploadedFile('/not/uploaded', self::CLIENT_FILENAME, $error), $uploadErrors);
+        $request = $this->multipartRequest('/upload', $files, $fields);
+        $request->headers->add($headers);
 
-        $this->assertErrors(422, [['image', 'not_found']], 'post', '/upload', $this->send($request));
+        $this->assertErrorEnvelope($status, $errors, $this->send($request));
+        $this->assertSame([], $this->storedFiles());
     }
 
     public function testAStorageFailureReturnsTheErrorEnvelope(): void
     {
         $failure = new RuntimeException('Storage offline');
         $logger = new SpyLogger();
-        $kernel = $this->wiring->httpKernel(
-            storages: new ThrowingStorageRegistry($failure),
-            logger: $logger,
-        );
+        $kernel = self::bootKernel();
+        self::getContainer()->set(StorageRegistry::class, new ThrowingStorageRegistry($failure));
+        self::getContainer()->set(LoggerInterface::class, $logger);
 
-        $this->assertErrors(500, [[null, 'server_error']], 'post', '/upload', $kernel->handle($this->validRequest()));
+        $response = $kernel->handle($this->validRequest());
+
+        $this->assertMatchesContract('post', '/upload', $response);
+        $this->assertErrorEnvelope(500, [[null, 'server_error']], $response);
         $this->assertCount(1, $logger->records);
         $this->assertSame(['error', $failure], [$logger->records[0][0], $logger->records[0][2]['exception']]);
     }
 
     public function testMethodNotAllowedResponseMatchesTheContract(): void
     {
-        $response = $this->wiring->httpKernel()->handle(self::request('PUT', '/upload'));
+        $response = $this->send(self::request('PUT', '/upload'));
 
         $this->assertSame('GET, POST, HEAD', $this->header($response, 'Allow'));
-        $this->assertErrors(405, [[null, 'method_not_allowed']], 'post', '/upload', $response);
+        $this->assertErrorEnvelope(405, [[null, 'method_not_allowed']], $response);
     }
 
     /**
@@ -388,32 +327,20 @@ final class UploadContractTest extends TestCase
 
         return $this->multipartRequest(
             $uri,
-            ['file' => $this->uploadedFile($source ?? $this->validImage(), $clientFilename, $uploadError)],
+            ['file' => $this->uploadedFile($source ?? $this->files->jpeg(150, 150), $clientFilename, $uploadError)],
             $fields + self::FRAME + $defaults,
         );
     }
 
-    /**
-     * @param array<string, string|list<string>> $fields
-     */
-    private function upload(
-        array $fields = [],
-        ?string $source = null,
-        string $clientFilename = self::CLIENT_FILENAME,
-        int $uploadError = UPLOAD_ERR_OK,
-        bool $withOutputName = true,
-    ): Response {
-        return $this->send($this->validRequest($fields, $source, $clientFilename, $uploadError, $withOutputName));
-    }
-
-    private function validImage(): string
+    /** @return list<string> everything in the storage directory but the input directory, partial files included */
+    private function storedFiles(): array
     {
-        return $this->files->jpeg(150, 150);
+        return array_values(array_diff(scandir($this->storage) ?: [], ['.', '..', basename($this->input)]));
     }
 
     private function send(Request $request): Response
     {
-        $response = $this->wiring->httpKernel()->handle($request);
+        $response = $this->handle($request);
         $this->assertMatchesContract('post', '/upload', $response);
 
         return $response;

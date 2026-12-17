@@ -4,19 +4,11 @@ declare(strict_types=1);
 
 namespace App\Infrastructure;
 
-use App\Application\Services\ResizeAndStoreImage;
-use App\Domain\Interfaces\ImageLibrary;
-use App\Domain\Interfaces\ImageProcessor;
-use App\Domain\Interfaces\StorageRegistry;
-use App\Infrastructure\Controllers\FileController;
-use Aws\S3\S3Client;
-use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Kernel\MicroKernelTrait;
-use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\HttpKernel\Kernel as BaseKernel;
 
-final class Kernel extends BaseKernel implements CompilerPassInterface
+final class Kernel extends BaseKernel
 {
     use MicroKernelTrait;
 
@@ -35,25 +27,6 @@ final class Kernel extends BaseKernel implements CompilerPassInterface
     public function getProjectDir(): string
     {
         return dirname(__DIR__, 2);
-    }
-
-    public function process(ContainerBuilder $container): void
-    {
-        if ($this->environment !== 'test') {
-            return;
-        }
-
-        foreach ([
-            ResizeAndStoreImage::class,
-            FileController::class,
-            S3Client::class,
-            ImageLibrary::class,
-            ImageProcessor::class,
-            StorageRegistry::class,
-            LoggerInterface::class,
-        ] as $id) {
-            $container->findDefinition($id)->setPublic(true);
-        }
     }
 
     protected function build(ContainerBuilder $container): void

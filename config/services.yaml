@@ -76,6 +76,13 @@ services:
     App\Domain\Interfaces\ImageProcessor: '@App\Infrastructure\Adapters\Image\InterventionImageProcessor'
     App\Domain\Interfaces\StorageRegistry: '@App\Infrastructure\Adapters\Storage\LazyStorageRegistry'
     App\Domain\Interfaces\StoredFileReader: '@App\Infrastructure\Adapters\Filesystem\LocalStoredFileReader'
+    App\Domain\Interfaces\StorageCleanup: '@App\Infrastructure\Adapters\Filesystem\LocalStorageCleanup'
+
+    App\Infrastructure\Adapters\Filesystem\LocalStorageCleanup:
+        arguments:
+            $storageDirectory: '%app.storage_dir%'
+            $inputDirectory: '%app.input_dir%'
+            $samplesDirectory: '%kernel.project_dir%/resources/images'
 
     App\Infrastructure\Adapters\Filesystem\LocalStoredFileReader:
         arguments:
@@ -89,5 +96,6 @@ services:
         arguments:
             $postMaxSize: '%app.post_max_size%'
 
-    App\Infrastructure\Cli\ResizeCommand:
-        public: true
+    App\Infrastructure\Cli\FailureReport:
+        arguments:
+            $logger: '@monolog.logger.cli'
