@@ -14,8 +14,28 @@ use Tests\Support\TestFiles;
  */
 final class ResizeProcessTest extends TestCase
 {
+    private const string SOURCE_IMAGE = 'photo.png';
+    private const int SOURCE_SIZE = 150;
+    private const string OUTPUT = 'thumbnail';
+    private const string STORED_FILE = 'thumbnail_v1.png';
+    private const string STORED = "Stored " . self::STORED_FILE . "\n";
+    private const string FAILURE = "Error: The image could not be processed or stored.\n";
+    private const string SERVICE_DROPBOX = 'dropbox';
+    private const string UNKNOWN_OPTION = '-d';
+    private const string FRAME_WIDTH = '60';
+    private const string FRAME_HEIGHT = '40';
+    private const array VALID_OPTIONS = [
+        '--file=' . self::SOURCE_IMAGE,
+        '--mw=' . self::FRAME_WIDTH,
+        '--mh=' . self::FRAME_HEIGHT,
+        '--output=' . self::OUTPUT,
+    ];
+    private const string DROPBOX_DIRECTORY = '/Apps/image-rescaler';
+    // Nothing listens on this port, so the request fails without leaving the machine
+    private const string UNREACHABLE_PROXY = 'http://127.0.0.1:9';
     // Long enough that its first 15 characters, the most an exception trace shows, do not occur by chance in the log
     private const string DROPBOX_TOKEN = 'tok-7f3a91c2-secret';
+    private const int TRACE_ARGUMENT_LENGTH = 15;
 
     private TestFiles $files;
     private string $storage;
@@ -25,7 +45,7 @@ final class ResizeProcessTest extends TestCase
         $this->files = new TestFiles();
         $this->storage = $this->files->directory() . '/storage';
         mkdir($this->storage . '/input', 0o777, true);
-        $this->files->png(150, 150, 'storage/input/photo.png');
+        $this->files->png(self::SOURCE_SIZE, self::SOURCE_SIZE, 'storage/input/' . self::SOURCE_IMAGE);
     }
 
     protected function tearDown(): void
@@ -35,18 +55,18 @@ final class ResizeProcessTest extends TestCase
 
     public function testStoresTheImageAndPrintsItsPath(): void
     {
-        [$exitCode, $output, $errors] = $this->runConsole(['--file=photo.png', '--mw=60', '--mh=40', '--output=thumbnail']);
+        [$exitCode, $output, $errors] = $this->runConsole(self::VALID_OPTIONS);
 
-        $this->assertSame([Command::SUCCESS, "Stored thumbnail_v1.png\n", ''], [$exitCode, $output, $errors]);
-        $this->assertFileExists($this->storage . '/thumbnail_v1.png');
+        $this->assertSame([Command::SUCCESS, self::STORED, ''], [$exitCode, $output, $errors]);
+        $this->assertFileExists($this->storage . '/' . self::STORED_FILE);
     }
 
     public function testAnUnknownOptionExitsWithInvalidCodeAndPrintsNothingOnStdout(): void
     {
-        [$exitCode, $output, $errors] = $this->runConsole(['--file=photo.png', '-d', 'dropbox']);
+        [$exitCode, $output, $errors] = $this->runConsole(['--file=' . self::SOURCE_IMAGE, self::UNKNOWN_OPTION, self::SERVICE_DROPBOX]);
 
         $this->assertSame([ResizeCommand::EXIT_INVALID, ''], [$exitCode, $output], $errors);
-        $this->assertStringContainsString('-d', $errors);
+        $this->assertStringContainsString(self::UNKNOWN_OPTION, $errors);
     }
 
     public function testAFailureExitsWithFailureCodeAndLogsTheDetailsWithoutTheToken(): void
@@ -55,20 +75,20 @@ final class ResizeProcessTest extends TestCase
 
         // A valid Dropbox setup, but the proxy port is closed: the request goes through the SDK and fails without network
         [$exitCode, $output, $errors] = $this->runConsole(
-            ['--file=photo.png', '--mw=60', '--mh=40', '--service=dropbox'],
+            [...self::VALID_OPTIONS, '--service=' . self::SERVICE_DROPBOX],
             [
-                'DROPBOX_DIRECTORY' => '/Apps/image-rescaler',
+                'DROPBOX_DIRECTORY' => self::DROPBOX_DIRECTORY,
                 'DROPBOX_ACCESS_TOKEN' => self::DROPBOX_TOKEN,
-                'HTTPS_PROXY' => 'http://127.0.0.1:9',
+                'HTTPS_PROXY' => self::UNREACHABLE_PROXY,
             ],
         );
 
         // Only the one error line: the SDK's deprecation notices stay out of stderr (the php channel is not on it)
-        $this->assertSame([ResizeCommand::EXIT_FAILURE, '', "Error: The image could not be processed or stored.\n"], [$exitCode, $output, $errors]);
+        $this->assertSame([ResizeCommand::EXIT_FAILURE, '', self::FAILURE], [$exitCode, $output, $errors]);
         $logged = substr($this->cliLog(), strlen($logBefore));
         $this->assertStringContainsString('cli.ERROR: Resize failed', $logged);
         $this->assertStringNotContainsString(self::DROPBOX_TOKEN, $logged);
-        $this->assertStringNotContainsString(substr(self::DROPBOX_TOKEN, 0, 15), $logged);
+        $this->assertStringNotContainsString(substr(self::DROPBOX_TOKEN, 0, self::TRACE_ARGUMENT_LENGTH), $logged);
     }
 
     /**
