@@ -226,16 +226,28 @@ final class RoutesTest extends KernelTestCase
         $this->assertSame(['error', $failure], [$logger->records[0][0], $logger->records[0][2]['exception']]);
     }
 
-    public function testClientErrorsDoNotLogErrors(): void
+    /**
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function clientErrors(): iterable
+    {
+        $multipart = 'multipart/form-data; boundary=contract';
+
+        yield 'an unknown path' => ['GET', '/nope', $multipart];
+        yield 'an upload that is not multipart' => ['POST', '/upload', 'application/json'];
+        yield 'an image that is not multipart' => ['POST', '/images', 'application/json'];
+        yield 'an upload with nothing in it' => ['POST', '/upload', $multipart];
+        yield 'an image with nothing in it' => ['POST', '/images', $multipart];
+    }
+
+    #[DataProvider('clientErrors')]
+    public function testClientErrorsDoNotLogErrors(string $method, string $uri, string $contentType): void
     {
         $logger = new SpyLogger();
-        $kernel = $this->kernelLoggingTo($logger);
+        $request = self::request($method, $uri);
+        $request->headers->set('Content-Type', $contentType);
 
-        $kernel->handle(self::request('GET', '/nope'));
-        $kernel->handle($this->multipartRequest('/upload', contentType: 'application/json'));
-        $kernel->handle($this->multipartRequest('/images', contentType: 'application/json'));
-        $kernel->handle($this->multipartRequest('/upload'));
-        $kernel->handle($this->multipartRequest('/images'));
+        $this->kernelLoggingTo($logger)->handle($request);
 
         $this->assertSame([], $logger->records);
     }
