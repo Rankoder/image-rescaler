@@ -38,14 +38,14 @@ Configuration and secrets come from `RuntimeEnvironment` via Symfony `%env(...)%
 | | `LocalStorageService`, `S3StorageService`, `DropboxStorageService` | the three storages of `StorageType` |
 | `Helpers/` | `ExclusiveCopy` | copies a file to a name only if it is free, never exposing a partial file; `isPartial()` recognises the partial files a killed process left; they are invisible to the API and `app:storage:remove-partials` removes them on container start |
 
-Logging is provided by `symfony/monolog-bundle` configured in `config/packages/monolog.yaml`: `php://stderr` in `dev` and `prod` (without the `cli`, `console`, `event` and `deprecation` channels and, in `prod`, `request` as well), and the `cli` channel, which the CLI logs to, goes to `var/log/cli.log`; `null` in `test`.
+Logging is provided by `symfony/monolog-bundle` configured in `config/packages/monolog.yaml`: `php://stderr` in `dev` and `prod` (without the `cli`, `console`, `event` and `deprecation` channels and, in `prod`, `request` as well), and the `cli` channel, which the CLI logs to, and Symfony's `console` channel go to `var/log/cli.log`; `null` in `test`.
 
 The HTTP contract (paths, fields, limits, error codes) is `openapi.yaml`.
 
 ## Dependencies
 
 - May depend on Domain, Application and vendor packages. Its layout and boundaries are the rules in `tests/Architecture/LayerDependencyTest.php` (phpat, run by PHPStan).
-- Classes here use Symfony (`framework-bundle`, `monolog-bundle`, `yaml`, `dependency-injection`, `http-foundation`, `routing`, `event-dispatcher`), the AWS SDK, the Dropbox client, Intervention Image and PSR-3/PSR-11. PSR-7 is test-only (`nyholm/psr7` and `psr/http-message`, for the OpenAPI validator).
+- Classes here use Symfony (`framework-bundle`, `monolog-bundle`, `yaml`, `dependency-injection`, `http-foundation`, `http-kernel`, `routing`, `event-dispatcher`, `console`), the AWS SDK, the Dropbox client, Intervention Image and PSR-3/PSR-11. PSR-7 is test-only (`nyholm/psr7` and `psr/http-message`, for the OpenAPI validator).
 - Adapters implementing a Domain port live under `Adapters/` (`L4`); controllers and commands live in their own directories.
 - `MultipartRequest` uses Application value types to build `SourceFile` and `ValidationError` with `ErrorCode` and `Field`.
 - Scripts without a class (`public/index.php`, `bin/console`) and calls to I/O functions are outside the phpat rules and stay with code review.
