@@ -36,7 +36,7 @@ Added:
 - enums instead of strings with a fixed set of values (e.g. storage type),
 - dependencies injected through the constructor; no `new` of services and no `.env` reads inside classes,
 - no docblocks that repeat the signature; a comment only where the code cannot say "why",
-- one thing has one description, closest to the code (class docblock, `openapi.yaml` for limits and error codes); READMEs are maps that point there instead of repeating it,
+- one thing has one description, closest to the code (class docblock, `openapi.yaml` for limits and error codes); module READMEs are maps, and every README points there instead of repeating it,
 - file type checked by content (MIME), not by extension; user-supplied names and paths always validated.
 
 ## Module READMEs
