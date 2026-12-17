@@ -6,6 +6,11 @@ namespace App\Application\Validation;
 
 use App\Domain\Enums\StorageType;
 use App\Domain\Interfaces\ImageLibrary;
+use Symfony\Component\Validator\Constraints\NotBlank;
+use Symfony\Component\Validator\Constraints\Range;
+use Symfony\Component\Validator\Constraints\Regex;
+use Symfony\Component\Validator\Constraints\Sequentially;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 /**
  * The one validation of a resize for every entry point; reports all invalid fields at once.
@@ -19,6 +24,7 @@ final readonly class ResizeRequestValidator
         private ImageFileRules $fileRules,
         private NameRule $names,
         private ImageLibrary $library,
+        private ValidatorInterface $validator,
     ) {}
 
     /**
@@ -64,25 +70,21 @@ final readonly class ResizeRequestValidator
 
     private function frameSide(Field $field, ?string $value): int|ValidationError
     {
-        if ($value === null || $value === '') {
-            return new ValidationError($field, ErrorCode::Required, sprintf('%s is required.', $field->value));
-        }
-        // A negative whole number is a number out of range, not a malformed one
-        if (preg_match('/^-?\d+\z/', $value) !== 1) {
-            return new ValidationError($field, ErrorCode::NotInteger, sprintf('%s must be a whole number.', $field->value));
-        }
-
-        $side = (int) $value;
-        if ($side < self::MIN_FRAME_SIDE || $side > self::MAX_FRAME_SIDE) {
-            return new ValidationError($field, ErrorCode::OutOfRange, sprintf(
-                '%s must be between %d and %d.',
-                $field->value,
-                self::MIN_FRAME_SIDE,
-                self::MAX_FRAME_SIDE,
-            ));
-        }
-
-        return $side;
+        return ValidationError::firstOf($field, $this->validator->validate($value, new Sequentially([
+            new NotBlank(message: sprintf('%s is required.', $field->value), payload: ErrorCode::Required),
+            // A negative whole number is a number out of range, not a malformed one
+            new Regex(
+                pattern: '/^-?\d+\z/',
+                message: sprintf('%s must be a whole number.', $field->value),
+                payload: ErrorCode::NotInteger,
+            ),
+            new Range(
+                notInRangeMessage: sprintf('%s must be between %d and %d.', $field->value, self::MIN_FRAME_SIDE, self::MAX_FRAME_SIDE),
+                min: self::MIN_FRAME_SIDE,
+                max: self::MAX_FRAME_SIDE,
+                payload: ErrorCode::OutOfRange,
+            ),
+        ]))) ?? (int) $value;
     }
 
     private function storage(?string $value): StorageType|ValidationError

@@ -33,6 +33,7 @@ The limits these classes check and the error codes they return are part of the H
 
 - Uses Domain: the ports `ImageInspector`, `ImageLibrary`, `ImageProcessor`, `StorageRegistry`, `StoredFileReader`, the value objects and the enums.
 - Holds the use cases: it validates and processes, and reaches files, network and environment only through Domain ports. The rules are in `tests/Architecture/LayerDependencyTest.php` (phpat, run by PHPStan).
+- Uses `symfony/validator` for the rules of single fields (`NameRule::check()`, the frame sides), each constraint carrying its `ErrorCode` as the payload; never its file or image constraints.
 - Calls to I/O functions are outside the rules' reach and stay with code review.
 - Used by: Infrastructure (controllers, `ResizeCommand`, `Kernel`, `JsonErrorListener`, `InputDirectory`, and `MultipartRequest`, which builds `SourceFile` and `ValidationError`).
 

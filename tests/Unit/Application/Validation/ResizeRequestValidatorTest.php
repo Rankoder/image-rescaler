@@ -17,6 +17,7 @@ use App\Domain\Enums\StorageType;
 use App\Domain\ValueObjects\ImageInfo;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Validator\Validation;
 use Tests\Support\AssertsValidationFailure;
 use Tests\Support\FakeImageInspector;
 use Tests\Support\InMemoryImageLibrary;
@@ -83,8 +84,9 @@ final class ResizeRequestValidatorTest extends TestCase
     {
         $validator = new ResizeRequestValidator(
             new ImageFileRules(new FakeImageInspector(1000, new ImageInfo('image/webp', 300, 200), decodes: false)),
-            new NameRule(),
+            new NameRule(Validation::createValidator()),
             new InMemoryImageLibrary([]),
+            Validation::createValidator(),
         );
 
         $this->assertFails([[Field::File, ErrorCode::UnsupportedType]], $validator, new ResizeInput(SourceFile::at('/tmp/upload', 'photo.webp'), '60', '40'));
@@ -212,8 +214,9 @@ final class ResizeRequestValidatorTest extends TestCase
     {
         return new ResizeRequestValidator(
             new ImageFileRules(new FakeImageInspector($bytes, $image)),
-            new NameRule(),
+            new NameRule(Validation::createValidator()),
             new InMemoryImageLibrary($library),
+            Validation::createValidator(),
         );
     }
 }

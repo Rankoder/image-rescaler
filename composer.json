@@ -50,6 +50,7 @@
         "symfony/http-kernel": "^8.2",
         "symfony/monolog-bundle": "^4.1",
         "symfony/routing": "^8.2",
+        "symfony/validator": "^8.2",
         "symfony/yaml": "^8.2"
     },
     "require-dev": {
