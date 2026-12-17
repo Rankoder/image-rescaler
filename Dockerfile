@@ -102,7 +102,7 @@ COPY --from=vendor /var/www/html/vendor ./vendor
 COPY config ./config
 COPY public ./public
 COPY src ./src
-COPY bin/resize ./bin/
+COPY bin/console ./bin/
 
 RUN install -d -o www-data -g www-data storage storage/input var var/cache var/log
 # A new storage volume starts with the sample images; an existing one keeps its own content

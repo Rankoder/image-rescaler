@@ -90,4 +90,5 @@ services:
             $postMaxSize: '%app.post_max_size%'
 
     App\Infrastructure\Cli\ResizeCommand:
-        public: true
+        arguments:
+            $logger: '@monolog.logger.cli'

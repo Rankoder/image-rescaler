@@ -1,6 +1,6 @@
 # image-rescaler
 
-Plain-PHP REST API and CLI tool that crops images to an exact frame and stores them in local storage, Amazon S3 or Dropbox.
+Symfony REST API and CLI tool that crops images to an exact frame and stores them in local storage, Amazon S3 or Dropbox.
 
 - **Runtime:** PHP and Composer run only in Docker, in the `web` service (`docker compose up --build -d`).
 - **Port:** configured via `APP_PORT` in `.env` (`8080` by default). Every additional worktree, including a throwaway one, needs its own `APP_PORT` and `COMPOSE_PROJECT_NAME`. Git does not work inside a worktree's container; run it on the host.
@@ -8,6 +8,7 @@ Plain-PHP REST API and CLI tool that crops images to an exact frame and stores t
 - **Commands:**
   - `docker compose exec web composer check` — CS, PHPStan (level max + phpat architecture rules) and all tests; must pass before a PR.
   - `docker compose exec web composer test` — PHPUnit (`test:unit`, `test:functional`, `test:integration`, `test:contract` for single suites).
+  - `docker compose exec web bin/console cache:clear` — run it after changing code, config or packages, before checking anything without debug (`APP_DEBUG=0`); set `APP_ENV` to the environment you check.
 - **Details:** full setup, endpoints, CLI options and project structure are in `README.md` — read it on demand instead of loading it on every session.
 
 ## Git

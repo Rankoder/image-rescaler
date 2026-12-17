@@ -7,7 +7,7 @@ Everything that touches the outside world: configuration, DI wiring, HTTP and CL
 | Script | Flow |
 |---|---|
 | `public/index.php` | → `Kernel::handle()` → routing (`config/routes.yaml`, attributes on the controllers) → controller. If the kernel does not boot, the error is written to `error_log` and the client gets the `500` error envelope with `JsonErrorListener::serverError()`, without a stack trace |
-| `bin/resize` | → `Kernel::boot()` → `ResizeCommand::run()` |
+| `bin/console` | → `Kernel::fromEnvironment()` → Symfony console `Application` → `ResizeCommand::execute()` for `app:image:resize` |
 
 Configuration and secrets come from `RuntimeEnvironment` via Symfony `%env(...)%` processors in `config/services.yaml`; no class reads `.env` or `getenv()` directly.
 
@@ -21,7 +21,7 @@ Configuration and secrets come from `RuntimeEnvironment` via Symfony `%env(...)%
 | | `ImageController` | `POST /upload` → `ResizeAndStoreImage` |
 | | `ImagesController` | `GET /images`, `POST /images` → `InputImages` |
 | | `FileController` | `GET /files/{name}` → `FindStoredFile`: serves the stored image as a `BinaryFileResponse` with its format as `Content-Type`; no stored image is a `NotFoundHttpException` |
-| `Cli/` | `ResizeCommand` | `bin/resize -f <file in the input directory> -w <max_width> -h <max_height> [-s <service>] [-o <output_filename>]`; exit codes `0` (stored), `1` (invalid options) and `2` (processing or storage failure) |
+| `Cli/` | `ResizeCommand` | Symfony command `app:image:resize`: `-f`/`--file`, `--mw`, `--mh`, `-s`/`--service`, `-o`/`--output`; exit codes `0` (stored), `1` (invalid options) and `2` (processing or storage failure, logged to `cli.log`) |
 | `Http/` | `JsonErrorListener` | the one error boundary. Before routing it answers `405` to any method other than `GET`, `POST` or `HEAD` (with `Allow`), and `404` to a path with a trailing slash or a front-controller name in it (`/index.php/health`). It maps `ValidationFailed` (`422`), `BadRequestHttpException` (`400`), not-found and wrong-method-on-a-route (`404`) and any other failure (`500`, logged, not shown) to the error envelope of `openapi.yaml` |
 | | `MultipartRequest` | reads a multipart form from the Symfony `Request`: fields, the file as a `SourceFile`, unreadable requests as exceptions |
 | | `Json` | the JSON response of every endpoint, with unescaped slashes |
@@ -34,7 +34,7 @@ Configuration and secrets come from `RuntimeEnvironment` via Symfony `%env(...)%
 | | `LocalStorageService`, `S3StorageService`, `DropboxStorageService` | the three storages of `StorageType` |
 | `Helpers/` | `ExclusiveCopy` | copies a file to a name only if it is free, never exposing a partial file; partial files left by a killed process are invisible to the API and removed on container start (`docker/remove-partials.sh`) |
 
-Logging is provided by `symfony/monolog-bundle` configured in `config/packages/monolog.yaml` (`php://stderr` in `dev` and `prod`, `null` in `test`).
+Logging is provided by `symfony/monolog-bundle` configured in `config/packages/monolog.yaml`: `php://stderr` in `dev` and `prod` (without the `cli`, `console`, `event` and `deprecation` channels and, in `prod`, `request` as well), and the `cli` channel, which the CLI logs to, goes to `var/log/cli.log`; `null` in `test`.
 
 The HTTP contract (paths, fields, limits, error codes) is `openapi.yaml`.
 
@@ -44,16 +44,16 @@ The HTTP contract (paths, fields, limits, error codes) is `openapi.yaml`.
 - Classes here use Symfony (`framework-bundle`, `monolog-bundle`, `yaml`, `dependency-injection`, `http-foundation`, `routing`, `event-dispatcher`), the AWS SDK, the Dropbox client, Intervention Image and PSR-3/PSR-11. PSR-7 is test-only (`nyholm/psr7` and `psr/http-message`, for the OpenAPI validator).
 - Adapters implementing a Domain port live under `Adapters/` (`L4`); controllers and commands live in their own directories.
 - `MultipartRequest` uses Application value types to build `SourceFile` and `ValidationError` with `ErrorCode` and `Field`.
-- Scripts without a class (`public/index.php`, `bin/resize`) and calls to I/O functions are outside the phpat rules and stay with code review.
+- Scripts without a class (`public/index.php`, `bin/console`) and calls to I/O functions are outside the phpat rules and stay with code review.
 
 ## How to test
 
 | Suite | Location | Command |
 |---|---|---|
 | Functional | `tests/Functional/Infrastructure` mirrors this module: `Adapters/` (filesystem, image, storage with mocked S3 and Dropbox clients), `Helpers/` (`ExclusiveCopy`), `ContainerTest`; `tests/Functional/RoutesTest.php` (the routes through `Kernel` and `public/index.php`) | `docker compose exec web composer test:functional` |
-| Integration | `tests/Integration`: parallel uploads, the image limit under a race (`InputDirectory`), the largest images in their own processes, `ResizeCommand`, `bin/resize` with invalid options, `RemovePartialsScriptTest` | `docker compose exec web composer test:integration` |
+| Integration | `tests/Integration`: parallel uploads, the image limit under a race (`InputDirectory`), the largest images in their own processes, `ResizeCommand` through the kernel, `bin/console` as a process, `RemovePartialsScriptTest` | `docker compose exec web composer test:integration` |
 | Contract | `tests/Contract`: responses of `/health`, `/upload`, `/images`, `/files` against `openapi.yaml` | `docker compose exec web composer test:contract` |
 
-- Helpers: `tests/Support`, shared by the suites (`TestFiles`, `Wiring`, and `AsUnprivilegedUser`, which runs an action as www-data when the tests run as root).
+- Helpers: `tests/Support`, shared by the suites (`TestFiles`, `Wiring`, `UsesTemporaryDirectories` for kernel tests that need their own storage, and `AsUnprivilegedUser`, which runs an action as www-data when the tests run as root).
 - S3 and Dropbox have no integration tests, since they need real accounts.
 - Before a PR: `docker compose exec web composer check`.
