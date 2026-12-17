@@ -14,6 +14,10 @@ use App\Domain\Enums\ImageFormat;
 final readonly class NameRule
 {
     private const int MAX_LENGTH = 100;
+    private const array POLISH_TO_ASCII = [
+        'ą' => 'a', 'ć' => 'c', 'ę' => 'e', 'ł' => 'l', 'ń' => 'n', 'ó' => 'o', 'ś' => 's', 'ź' => 'z', 'ż' => 'z',
+        'Ą' => 'A', 'Ć' => 'C', 'Ę' => 'E', 'Ł' => 'L', 'Ń' => 'N', 'Ó' => 'O', 'Ś' => 'S', 'Ź' => 'Z', 'Ż' => 'Z',
+    ];
 
     /**
      * @return string|null|ValidationError null when no name is given
@@ -54,10 +58,13 @@ final readonly class NameRule
         return $baseName . '.' . $request->format->extension();
     }
 
-    // A name taken from somewhere the client controls only loosely, such as an uploaded file's own name
+    // A name taken from somewhere the client controls only loosely, such as an uploaded file's own name.
+    // Polish letters become ASCII, any other character one _; a name that is not UTF-8 is replaced byte by byte.
     public function safeVersionOf(string $value): string
     {
-        $safe = substr(preg_replace('/[^A-Za-z0-9_-]/', '_', $value) ?? '', 0, self::MAX_LENGTH);
+        $ascii = strtr($value, self::POLISH_TO_ASCII);
+        $replaced = preg_replace('/[^A-Za-z0-9_-]/u', '_', $ascii) ?? preg_replace('/[^A-Za-z0-9_-]/', '_', $ascii);
+        $safe = substr($replaced ?? '', 0, self::MAX_LENGTH);
 
         return $safe === '' ? 'image' : $safe;
     }
