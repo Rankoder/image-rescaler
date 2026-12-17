@@ -2,37 +2,27 @@
 
 The core vocabulary of the application: enums, value objects and the interfaces (ports) that Application calls and Infrastructure implements. No logic that touches files, network or environment.
 
-## Public API
+## Map
 
-### Enums (`Enums/`)
+Each class says in its docblock what it is; this is where to find it.
 
-| Enum | Cases | Notes |
+| Directory | Class | In one sentence |
 |---|---|---|
-| `StorageType` | `Local` (`local`), `S3` (`s3`), `Dropbox` (`dropbox`) | values are the accepted `service` field |
-| `ImageFormat` | `Jpeg`, `Png`, `Webp`, backed by the MIME type | `extension()`, `extensions()`, `allExtensions()`, `label()` |
-| `ImageAddOutcome` | `Added`, `AlreadyExists`, `LimitReached` | result of adding an image to the input directory |
+| `Enums/` | `StorageType` | the storages an image can go to |
+| | `ImageFormat` | the accepted formats and their extensions |
+| | `ImageAddOutcome` | what adding an image to the input directory did |
+| `ValueObjects/` | `ImageInfo` | type and dimensions read from an image's content |
+| | `StoredFileInfo` | a stored image: its real path and format |
+| | `CleanupResult` | what a clean-up of the local directories did |
+| `Interfaces/` | `ImageInspector` | reads a source image for the validation |
+| | `ImageProcessor` | crops or re-encodes an image into a temporary file |
+| | `ImageLibrary` | the input directory |
+| | `ImageStorage` | a storage: stores a file under a free versioned name and gives its URL |
+| | `StorageRegistry` | the `ImageStorage` of each `StorageType` |
+| | `StoredFileReader` | the images stored with the local service, by name |
+| | `StorageCleanup` | housekeeping of the local storage and input directories |
 
-### Value objects (`ValueObjects/`)
-
-| Class | Holds |
-|---|---|
-| `ImageInfo` | `mimeType`, `width`, `height` read from the file's content |
-| `CleanupResult` | `removed` and `inputSkipped`: what `StorageCleanup::clean()` did |
-| `StoredFileInfo` | `path` (the real path of a stored image) and `format` (`ImageFormat`) |
-
-### Interfaces (`Interfaces/`)
-
-| Interface | Methods |
-|---|---|
-| `ImageInspector` | `sizeInBytes()`, `inspect()` (null when not an image), `decodes()` (whether the whole image decodes; asked last, of an image within the limits) |
-| `ImageLibrary` | `names()`, `path()` (null also for a name that is not a plain image of the directory), `addWithinLimit()` |
-| `ImageProcessor` | `cover()`, `reencode()`: each writes a new temporary file |
-| `StorageCleanup` | `removePartials()`, `clean()`: housekeeping of the local storage and input directories |
-| `StorageRegistry` | `get(StorageType)` |
-| `StoredFileReader` | `find(name)`: the `StoredFileInfo` of a stored image, null when there is none; an unreadable file throws |
-| `ImageStorage` | `upload()` (removes the source file), `publicUrlFor()` |
-
-The adapters that implement these ports are listed in `src/Infrastructure/README.md`.
+The adapters that implement the interfaces are in `src/Infrastructure/README.md`.
 
 ## Dependencies
 

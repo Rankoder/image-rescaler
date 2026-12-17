@@ -14,8 +14,8 @@ use Symfony\Component\DependencyInjection\Attribute\WhenNot;
 use Throwable;
 
 /**
- * Brings the local storage and input directories back to their initial state. It is not there in prod, where it
- * could wipe real data, and it never touches S3 or Dropbox.
+ * StorageCleanup::clean() as a command that reports how many files it removed. It is not there in prod, where it
+ * could wipe real data.
  */
 #[WhenNot('prod')]
 #[AsCommand(name: 'app:storage:clean', description: 'Removes stored and added images and restores the samples (not in prod)')]

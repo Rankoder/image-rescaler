@@ -30,9 +30,6 @@ final readonly class LocalStoredFileReader implements StoredFileReader
         return $format === null ? null : new StoredFileInfo($path, $format);
     }
 
-    /**
-     * Null unless the real path of the name is a file directly in the storage directory.
-     */
     private function storedPath(string $name): ?string
     {
         $root = realpath($this->storageDirectory);
@@ -41,9 +38,6 @@ final readonly class LocalStoredFileReader implements StoredFileReader
         return $root !== false && $path !== false && dirname($path) === $root ? $path : null;
     }
 
-    /**
-     * Null for a file that is not an image. A file that exists but cannot be read is a failure, not a 404.
-     */
     private function imageFormat(string $path): ?ImageFormat
     {
         $type = @(new finfo(FILEINFO_MIME_TYPE))->file($path);

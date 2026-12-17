@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace App\Domain\Enums;
 
+/**
+ * The image formats the service accepts, backed by the MIME type read from the content.
+ */
 enum ImageFormat: string
 {
     case Jpeg = 'image/jpeg';
     case Png = 'image/png';
     case Webp = 'image/webp';
 
+    // The canonical extension: every name the service gives ends with it, and GET /files/{name} serves no other
     public function extension(): string
     {
         return $this->extensions()[0];

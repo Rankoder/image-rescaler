@@ -7,7 +7,7 @@ namespace App\Domain\Interfaces;
 use App\Domain\ValueObjects\StoredFileInfo;
 
 /**
- * The stored images: the files the service saved, served by name.
+ * The images stored with the local service, looked up by name for GET /files/{name}.
  */
 interface StoredFileReader
 {

@@ -9,6 +9,9 @@ use App\Domain\ValueObjects\ImageInfo;
 use finfo;
 use RuntimeException;
 
+/**
+ * ImageInspector on finfo, getimagesize() and EXIF; only decodes() decodes the image, with GD.
+ */
 final readonly class LocalImageInspector implements ImageInspector
 {
     public function sizeInBytes(string $path): int

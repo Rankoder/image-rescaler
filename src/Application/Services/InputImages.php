@@ -17,7 +17,8 @@ use App\Domain\Interfaces\ImageLibrary;
 use App\Domain\Interfaces\ImageProcessor;
 
 /**
- * The images in the input directory: listing them and adding new ones under the same rules as an upload.
+ * The images in the input directory: listing them and adding new ones under the same rules as an upload, re-encoded
+ * to drop embedded metadata. The limit on their number is the one of openapi.yaml.
  */
 final readonly class InputImages
 {

@@ -10,7 +10,8 @@ use Symfony\Component\DependencyInjection\Exception\EnvNotFoundException;
 use Symfony\Component\DependencyInjection\Exception\RuntimeException;
 
 /**
- * Resolves runtime environment variables, optional *_FILE secrets and directory paths.
+ * The app_* env var processors of config/services.yaml: *_FILE secrets, directories relative to the project, and the
+ * defaults of empty variables. The variables themselves are described in README.md (Configuration).
  */
 final readonly class RuntimeEnvironment implements EnvVarProcessorInterface
 {
@@ -91,9 +92,6 @@ final readonly class RuntimeEnvironment implements EnvVarProcessorInterface
     }
 
     /**
-     * The URI that generates absolute URLs outside an HTTP request (the CLI), with its scheme. Empty DEFAULT_URI means
-     * http://localhost:APP_PORT, and an empty APP_PORT means 8080.
-     *
      * @param Closure(string): mixed $getEnv
      */
     private function defaultUri(Closure $getEnv, string $name): string

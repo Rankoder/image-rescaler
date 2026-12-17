@@ -6,43 +6,50 @@ Everything that touches the outside world: configuration, DI wiring, HTTP and CL
 
 | Script | Flow |
 |---|---|
-| `public/index.php` | → `Kernel::handle()` → routing (`config/routes.yaml`, attributes on the controllers) → controller. If the kernel does not boot, the error is written to `error_log` and the client gets the `500` error envelope with `JsonErrorListener::serverError()`, without a stack trace |
-| `bin/console` | → `Kernel::fromEnvironment()` → Symfony console `Application` → the command of the name: `ResizeCommand` (`app:image:resize`), `RemovePartialsCommand` (`app:storage:remove-partials`) or `CleanStorageCommand` (`app:storage:clean`, not in `prod`) |
+| `public/index.php` | `Kernel` → routing (`config/routes.yaml` loads the attributes of the controllers) → controller; a kernel that does not boot is answered with `JsonErrorListener::serverError()` |
+| `bin/console` | `Kernel` → Symfony console → one of the commands in `Cli/` |
 
-Configuration and secrets come from `RuntimeEnvironment` via Symfony `%env(...)%` processors in `config/services.yaml`; no class reads `.env` or `getenv()` directly.
+Configuration reaches the classes only through the DI container (`config/services.yaml`, with the `RuntimeEnvironment` processors); no class reads `.env` or `getenv()`.
 
-## Public API
+## Map
 
-| Area | Class | Role |
+Each class says in its docblock what it is; this is where to find it. The HTTP contract is `openapi.yaml`, the CLI is described in the main `README.md`.
+
+| Directory | Class | In one sentence |
 |---|---|---|
-| root | `Kernel` | Symfony `MicroKernelTrait` kernel loading `config/bundles.php`, `config/packages/*.yaml` and `config/services.yaml` |
-| `Config/` | `RuntimeEnvironment` | Symfony `EnvVarProcessorInterface` resolving `*_FILE` secrets, `INPUT_DIR`, `STORAGE_DIR`, `DROPBOX_DIRECTORY`, `DEFAULT_URI`/`APP_PORT` and optional AWS settings |
-| `Controllers/` | `HealthController` | `GET /health` (`#[Route]`) |
+| root | `Kernel` | the Symfony kernel of both entry points |
+| `Config/` | `RuntimeEnvironment` | the env var processors: `*_FILE` secrets, directories, defaults |
+| `Controllers/` | `HealthController` | `GET /health` |
 | | `ImageController` | `POST /upload` → `ResizeAndStoreImage` |
 | | `ImagesController` | `GET /images`, `POST /images` → `InputImages` |
-| | `FileController` | `GET /files/{name}` → `FindStoredFile`: serves the stored image as a `BinaryFileResponse` with its format as `Content-Type`; no stored image is a `NotFoundHttpException` |
-| `Cli/` | `ResizeCommand` | `app:image:resize`: `-f`/`--file`, `--mw`, `--mh`, `-s`/`--service`, `-o`/`--output`; exit codes `0` (stored), `1` (invalid options), `2` (failure, logged to `cli.log`) |
-| | `RemovePartialsCommand` | `app:storage:remove-partials`: calls `StorageCleanup::removePartials()`, silent on success; the containers run it on start |
-| | `CleanStorageCommand` | `app:storage:clean` (`#[WhenNot('prod')]`): calls `StorageCleanup::clean()` and prints how many files it removed |
-| | `FailureReport` | how a command fails: one `Error:` line on stderr, the details in `cli.log`, exit code `2`; the same for all three commands |
-| `Http/` | `JsonErrorListener` | the one error boundary: rejects methods and paths the API does not have before routing, and maps every failure to the error envelope of `openapi.yaml` |
-| | `MultipartRequest` | reads a multipart form from the Symfony `Request`: fields, the file as a `SourceFile`, unreadable requests as exceptions |
-| | `MultipartRequestResolver` | hands a controller argument typed `MultipartRequest` the form, once it is readable |
-| | `Json` | the JSON response of every endpoint, with unescaped slashes |
-| `Adapters/Filesystem/` | `InputDirectory` | `ImageLibrary` adapter: the plain images (`FileNames::isInputImage()`) directly in the input directory |
-| | `LocalStorageCleanup` | `StorageCleanup` adapter; restores the samples from `resources/images/` |
-| | `LocalStoredFileReader` | `StoredFileReader` adapter: an image file directly in the storage directory, by its real path (a symlink pointing elsewhere is not one); a file that exists but cannot be read is an exception |
-| `Adapters/Image/` | `LocalImageInspector` | `ImageInspector` adapter: size, MIME type and dimensions from content (after EXIF orientation for JPEG); `decodes()` decodes the image with GD |
-| | `InterventionImageProcessor` | `ImageProcessor` adapter (Intervention Image, GD driver); writes results to random temporary files, `reencode()` drops embedded metadata |
-| `Adapters/Storage/` | `VersionedImageStorage` | `ImageStorage` base: stores under the first free `_v<n>` name |
-| | `LazyStorageRegistry` | `StorageRegistry` adapter backed by a Symfony `ServiceLocator`; builds a storage only when asked, so missing or invalid S3/Dropbox settings fail only that storage |
+| | `FileController` | `GET /files/{name}` → `FindStoredFile` |
+| `Cli/` | `ResizeCommand` | `app:image:resize` → `ResizeAndStoreImage` |
+| | `RemovePartialsCommand` | `app:storage:remove-partials` → `StorageCleanup` |
+| | `CleanStorageCommand` | `app:storage:clean` → `StorageCleanup`, not in `prod` |
+| | `FailureReport` | how every command fails: one line on stderr, details in the log, exit code `2` |
+| `Http/` | `JsonErrorListener` | the one error boundary: which failure gets which status |
+| | `MultipartRequest` | reads a multipart form: fields, the file, unreadable requests |
+| | `MultipartRequestResolver` | hands a controller its readable `MultipartRequest` |
+| | `Json` | the JSON response of every endpoint |
+| `Adapters/Filesystem/` | `InputDirectory` | `ImageLibrary` on the local input directory |
+| | `LocalStoredFileReader` | `StoredFileReader` on the local storage directory |
+| | `LocalStorageCleanup` | `StorageCleanup` of the local directories |
+| `Adapters/Image/` | `LocalImageInspector` | `ImageInspector` on finfo, EXIF and GD |
+| | `InterventionImageProcessor` | `ImageProcessor` on Intervention Image |
+| `Adapters/Storage/` | `VersionedImageStorage` | the base of every storage: the `_v<n>` versioning of stored names |
 | | `LocalImageStorage`, `S3ImageStorage`, `DropboxImageStorage` | the three storages of `StorageType` |
-| `Helpers/` | `ExclusiveCopy` | copies a file to a name only if it is free, never exposing a partial file; `isPartial()` recognises the partial files |
-| | `LocalDisk` | creates a missing directory and removes a temporary file for the adapters that write to the disk |
+| | `LazyStorageRegistry` | `StorageRegistry` that builds a storage only when asked |
+| `Helpers/` | `ExclusiveCopy` | copies a file to a free name without ever showing a partial file |
+| | `LocalDisk` | directory and file chores of the adapters that write to the disk |
 
-Logging is provided by `symfony/monolog-bundle` configured in `config/packages/monolog.yaml`: `php://stderr` in `dev` and `prod` (without the `cli`, `console`, `http_client`, `event` and `deprecation` channels and, in `prod`, `request` as well), and the `cli` channel, which the CLI logs to, and Symfony's `console` and `http_client` channels go to `var/log/cli.log`; `null` in `test`.
+Logging is Monolog; which channel goes where is in `config/packages/monolog.yaml`.
 
-The HTTP contract (paths, fields, limits, error codes) is `openapi.yaml`.
+### Adding a storage
+
+1. A case in `StorageType` (Domain).
+2. An adapter in `Adapters/Storage/` extending `VersionedImageStorage`: `createIfAbsent()` and `publicUrlFor()`, as its docblock says.
+3. Its service and its entry in the `LazyStorageRegistry` locator in `config/services.yaml`; settings through `RuntimeEnvironment`.
+4. The `service` value in `openapi.yaml`, `README.md` (API and CLI) and the `--service` help of `ResizeCommand`; its variables in `.env-example` and `README.md`.
 
 ## Dependencies
 

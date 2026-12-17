@@ -6,6 +6,9 @@ namespace App\Application\Validation;
 
 use DomainException;
 
+/**
+ * All the validation errors of one request; each entry point turns them into its own answer.
+ */
 final class ValidationFailed extends DomainException
 {
     /**

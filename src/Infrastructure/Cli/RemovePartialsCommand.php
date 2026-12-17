@@ -12,8 +12,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
 /**
- * Removes the partial files a killed process left in the storage and input directories; the containers run it
- * on start. It says nothing when it succeeds and does not touch any other file.
+ * StorageCleanup::removePartials() as a command, which the containers run on start; it says nothing when it succeeds.
  */
 #[AsCommand(name: 'app:storage:remove-partials', description: 'Removes partial files left by a killed process')]
 final class RemovePartialsCommand extends Command

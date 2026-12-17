@@ -27,10 +27,7 @@ final readonly class ExclusiveCopy
         }
     }
 
-    /**
-     * Whether the file name is one of the partial files this class writes, so orphans left by a killed process
-     * can be found and removed (by StorageCleanup).
-     */
+    // For StorageCleanup, which removes the partial files a killed process left
     public function isPartial(string $filename): bool
     {
         return preg_match('/^\.[0-9a-f]{16}-/', $filename) === 1;

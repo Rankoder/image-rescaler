@@ -9,6 +9,9 @@ use App\Domain\Interfaces\ImageProcessor;
 use Intervention\Image\Interfaces\ImageInterface;
 use Intervention\Image\ImageManager;
 
+/**
+ * ImageProcessor on Intervention Image with the GD driver.
+ */
 final readonly class InterventionImageProcessor implements ImageProcessor
 {
     public function __construct(

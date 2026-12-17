@@ -8,6 +8,9 @@ use Symfony\Bundle\FrameworkBundle\Kernel\MicroKernelTrait;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\HttpKernel\Kernel as BaseKernel;
 
+/**
+ * The Symfony kernel of both entry points; fromEnvironment() takes prod when APP_ENV is empty.
+ */
 final class Kernel extends BaseKernel
 {
     use MicroKernelTrait;

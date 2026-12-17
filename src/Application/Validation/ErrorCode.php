@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace App\Application\Validation;
 
+/**
+ * The validation error codes; openapi.yaml lists and explains them. The codes of the HTTP layer itself
+ * (malformed_request, method_not_allowed, server_error, not_found for a route) are set in Infrastructure.
+ */
 enum ErrorCode: string
 {
     case Required = 'required';

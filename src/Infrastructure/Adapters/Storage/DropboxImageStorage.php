@@ -9,7 +9,7 @@ use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
- * Images in a Dropbox folder, through the Dropbox HTTP API v2.
+ * Images in a Dropbox folder, through the Dropbox HTTP API v2; the URL is the file's shared link, created or reused.
  */
 final readonly class DropboxImageStorage extends VersionedImageStorage
 {

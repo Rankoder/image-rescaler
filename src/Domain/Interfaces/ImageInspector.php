@@ -6,6 +6,9 @@ namespace App\Domain\Interfaces;
 
 use App\Domain\ValueObjects\ImageInfo;
 
+/**
+ * Reads a source image for ImageFileRules from its content, never from its name.
+ */
 interface ImageInspector
 {
     public function sizeInBytes(string $path): int;

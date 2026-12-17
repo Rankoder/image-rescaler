@@ -13,6 +13,9 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpKernel\Attribute\AsController;
 use Symfony\Component\Routing\Attribute\Route;
 
+/**
+ * POST /upload: the resize use case over HTTP.
+ */
 #[AsController]
 final readonly class ImageController
 {

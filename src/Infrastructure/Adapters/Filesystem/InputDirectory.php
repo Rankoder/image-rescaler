@@ -12,7 +12,8 @@ use App\Infrastructure\Helpers\LocalDisk;
 use RuntimeException;
 
 /**
- * The input directory on the local disk; a name that resolves outside it is no image of it.
+ * The input directory on the local disk. Adding takes an exclusive lock on its .lock file, so the limit holds for
+ * parallel requests.
  */
 final readonly class InputDirectory implements ImageLibrary
 {
