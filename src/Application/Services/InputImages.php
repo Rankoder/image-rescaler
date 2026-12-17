@@ -6,8 +6,8 @@ namespace App\Application\Services;
 
 use App\Application\Validation\ErrorCode;
 use App\Application\Validation\Field;
+use App\Application\Validation\FileNames;
 use App\Application\Validation\ImageFileRules;
-use App\Application\Validation\NameRule;
 use App\Application\Validation\SourceFile;
 use App\Application\Validation\ValidationError;
 use App\Application\Validation\ValidationFailed;
@@ -25,7 +25,7 @@ final readonly class InputImages
     public function __construct(
         private ImageLibrary $library,
         private ImageFileRules $fileRules,
-        private NameRule $names,
+        private FileNames $names,
         private ImageProcessor $processor,
     ) {}
 

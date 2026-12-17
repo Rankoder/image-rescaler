@@ -34,7 +34,7 @@ services:
 
     App\Infrastructure\Adapters\Filesystem\InputDirectory:
         arguments:
-            $path: '%app.input_dir%'
+            $directory: '%app.input_dir%'
 
     App\Infrastructure\Adapters\Image\InterventionImageProcessor:
         arguments:

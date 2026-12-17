@@ -19,7 +19,7 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
  *
  * Two shapes PHP hands over that the rules do not expect:
  * - A field sent as an array (`service[]=s3`) is read as the text `[]`. The rule of that field rejects the text with the
- *   code it gives any bad value: `ResizeRequestValidator` for the upload fields, `NameRule` for `name` on `POST /images`.
+ *   code it gives any bad value: `ResizeRequestValidator` for the upload fields, `FileNames` for `name` on `POST /images`.
  *   So the field is never silently dropped. A file sent as an array (`file[]`) is still missing.
  * - Without a Content-Length header (a chunked upload), a file over upload_max_filesize is reported alone, even when
  *   the other fields arrived and are wrong. When the

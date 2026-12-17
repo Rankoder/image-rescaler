@@ -6,8 +6,8 @@ namespace Tests\Unit\Application\Validation;
 
 use App\Application\Validation\ErrorCode;
 use App\Application\Validation\Field;
+use App\Application\Validation\FileNames;
 use App\Application\Validation\ImageFileRules;
-use App\Application\Validation\NameRule;
 use App\Application\Validation\ResizeInput;
 use App\Application\Validation\ResizeRequest;
 use App\Application\Validation\ResizeRequestValidator;
@@ -84,7 +84,7 @@ final class ResizeRequestValidatorTest extends TestCase
     {
         $validator = new ResizeRequestValidator(
             new ImageFileRules(new FakeImageInspector(1000, new ImageInfo('image/webp', 300, 200), decodes: false)),
-            new NameRule(Validation::createValidator()),
+            new FileNames(Validation::createValidator()),
             new InMemoryImageLibrary([]),
             Validation::createValidator(),
         );
@@ -214,7 +214,7 @@ final class ResizeRequestValidatorTest extends TestCase
     {
         return new ResizeRequestValidator(
             new ImageFileRules(new FakeImageInspector($bytes, $image)),
-            new NameRule(Validation::createValidator()),
+            new FileNames(Validation::createValidator()),
             new InMemoryImageLibrary($library),
             Validation::createValidator(),
         );

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Services;
 
-use App\Application\Validation\NameRule;
+use App\Application\Validation\FileNames;
 use App\Application\Validation\ResizeInput;
 use App\Application\Validation\ResizeRequestValidator;
 use App\Application\Validation\ValidationFailed;
@@ -18,7 +18,7 @@ final readonly class ResizeAndStoreImage
 {
     public function __construct(
         private ResizeRequestValidator $validator,
-        private NameRule $names,
+        private FileNames $names,
         private ImageProcessor $processor,
         private StorageRegistry $storages,
     ) {}

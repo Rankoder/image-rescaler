@@ -7,8 +7,8 @@ namespace Tests\Unit\Application\Services;
 use App\Application\Services\InputImages;
 use App\Application\Validation\ErrorCode;
 use App\Application\Validation\Field;
+use App\Application\Validation\FileNames;
 use App\Application\Validation\ImageFileRules;
-use App\Application\Validation\NameRule;
 use App\Application\Validation\SourceFile;
 use App\Domain\Enums\ImageFormat;
 use App\Domain\Interfaces\ImageProcessor;
@@ -99,6 +99,6 @@ final class InputImagesTest extends TestCase
             }
         };
 
-        return new InputImages($this->library, new ImageFileRules(new FakeImageInspector(image: $image)), new NameRule(Validation::createValidator()), $processor);
+        return new InputImages($this->library, new ImageFileRules(new FakeImageInspector(image: $image)), new FileNames(Validation::createValidator()), $processor);
     }
 }

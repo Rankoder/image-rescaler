@@ -15,7 +15,7 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
  * the plain name of an image in the input directory (the same characters and spaces, an image extension in
  * any case), and the name a resized image is stored under.
  */
-final readonly class NameRule
+final readonly class FileNames
 {
     private const int MAX_LENGTH = 100;
     private const array POLISH_TO_ASCII = [

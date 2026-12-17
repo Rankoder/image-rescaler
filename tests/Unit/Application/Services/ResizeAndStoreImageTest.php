@@ -6,8 +6,8 @@ namespace Tests\Unit\Application\Services;
 
 use App\Application\Services\ResizeAndStoreImage;
 use App\Application\Services\StoredImage;
+use App\Application\Validation\FileNames;
 use App\Application\Validation\ImageFileRules;
-use App\Application\Validation\NameRule;
 use App\Application\Validation\ResizeInput;
 use App\Application\Validation\ResizeRequestValidator;
 use App\Application\Validation\SourceFile;
@@ -126,11 +126,11 @@ final class ResizeAndStoreImageTest extends TestCase
         return new ResizeAndStoreImage(
             new ResizeRequestValidator(
                 new ImageFileRules(new FakeImageInspector(image: new ImageInfo('image/jpeg', 300, 200))),
-                new NameRule(Validation::createValidator()),
+                new FileNames(Validation::createValidator()),
                 new InMemoryImageLibrary(),
                 Validation::createValidator(),
             ),
-            new NameRule(Validation::createValidator()),
+            new FileNames(Validation::createValidator()),
             $processor,
             $storages,
         );

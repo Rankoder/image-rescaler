@@ -22,7 +22,7 @@ final readonly class ResizeRequestValidator
 
     public function __construct(
         private ImageFileRules $fileRules,
-        private NameRule $names,
+        private FileNames $names,
         private ImageLibrary $library,
         private ValidatorInterface $validator,
     ) {}
