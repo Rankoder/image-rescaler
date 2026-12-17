@@ -54,5 +54,16 @@ jobs:
 
       - run: curl --fail --silent http://localhost:8080/health
 
+      # The sample images are in place, and what Apache answers itself is the API's JSON
+      - name: Live image answers
+        run: |
+          url=$(curl --fail --silent -F image=landscape.jpg -F max_width=60 -F max_height=40 http://localhost:8080/upload | jq -r .url)
+          curl --fail --silent --output /dev/null "$url"
+          answer() { curl --silent --output /dev/null --write-out '%{http_code} %{content_type}' --path-as-is "$@"; }
+          for path in '/files/..%2F' '/.htaccess' '/server-status'; do
+            test "$(answer "http://localhost:8080$path")" = '404 application/json'
+          done
+          test "$(answer -X TRACE http://localhost:8080/)" = '405 application/json'
+
       - if: failure()
         run: docker compose -f compose.prod.yaml logs web
