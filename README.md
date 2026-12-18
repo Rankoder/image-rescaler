@@ -23,6 +23,25 @@ Afterwards I skimmed all the reviews to see what actually paid off:
 - None of the agents asked whether something was needed or could be simpler. That judgement
   stayed with me.
 
+Looking through the resulting codebase layer by layer, the trade-off is clear: it works and passes
+every check, but it is heavier and less coherent than it needs to be:
+
+- **DTO and validation sprawl:** simple input flows are split across too many thin classes
+  (`ResizeInput`, `ResizeRequest`, `SourceFile`, `CheckedImage`, separate error/field enums) with
+  repetitive field-by-field mapping.
+- **Inconsistency and weak DRY:** similar concerns are solved differently across layers — some
+  adapters stay self-contained, others fragment into single-use helpers and long `if` chains.
+- **Test bloat:** two earlier cleanup audits brought the suite down to ~180 tests (and ~200 before
+  the Symfony migration); after the rebuild it grew to ~330, with coverage theater and even
+  test-only domain types adding maintenance weight.
+- **Readability cost:** instead of reading like straightforward code, the project carries
+  architectural ceremony that outweighs the actual domain logic.
+- **Review fatigue:** there are likely more issues left in the codebase — keeping up with and
+    critically reading the volume of code agents produce is exhausting, and things inevitably slip
+    through.
+
+The repository is left in this state deliberately as a snapshot of the experiment.
+
 What I keep from it: agents are fast at doing the task; deciding what the task should be, and
 when the result is too much, is still the human's job.
 
