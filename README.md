@@ -6,44 +6,54 @@ A Symfony REST API and CLI tool that crops an image to a thumbnail of exactly th
 
 I wrote the first version myself in two days in June 2024, as a recruitment task.
 
-In November 2026 the whole rebuild was done by AI agents from two vendors (Claude Code and
-Antigravity), running side by side. My part was to hand out tasks, refine them with the agents
-before work started, and accept the results. Everything in between was agents only: a
-coordinator handing out the work, a coding agent writing it, a QA reviewer and an architecture
-reviewer checking it, and the coding agent merging after approval. What began as one agent
-writing and one reviewing grew into this team within days. In five days they produced
-33 pull requests and about 130 commits.
+In November and December 2026 AI agents from two vendors (Claude Code and Antigravity) rebuilt it.
+I handed out tasks, refined them with the agents and accepted the results. The agents did the rest:
+a lead planned, a coder wrote, QA and architecture reviewers checked. A month later that was
+68 merged pull requests, about 2,700 lines of code and 3,600 lines of tests.
 
-Afterwards I skimmed all the reviews to see what actually paid off:
+This is my experience from that month, not a benchmark.
 
-- The real findings, including security ones (path traversal, secrets in logs, GPS data kept in
-  uploaded images), came from trying to break the running application, not from reading the code.
-- Reviews that checked the code against the contract found less and less, and some of them added
-  complexity instead of removing it.
-- None of the agents asked whether something was needed or could be simpler. That judgement
-  stayed with me.
+**What worked**
 
-Looking through the resulting codebase layer by layer, the trade-off is clear: it works and passes
-every check, but it is heavier and less coherent than it needs to be:
+- Starting fast: Docker, CI and a small working project were ready almost at once.
+- Security: trying to break the running application found path traversal, secrets in logs and GPS
+  data kept in uploaded images.
+- Documentation: an agent that sees only the README, not the code, quickly shows what it fails to
+  explain.
 
-- **DTO and validation sprawl:** simple input flows are split across too many thin classes
-  (`ResizeInput`, `ResizeRequest`, `SourceFile`, `CheckedImage`, separate error/field enums) with
-  repetitive field-by-field mapping.
-- **Inconsistency and weak DRY:** similar concerns are solved differently across layers — some
-  adapters stay self-contained, others fragment into single-use helpers and long `if` chains.
-- **Test bloat:** two earlier cleanup audits brought the suite down to ~180 tests (and ~200 before
-  the Symfony migration); after the rebuild it grew to ~330, with coverage theater and even
-  test-only domain types adding maintenance weight.
-- **Readability cost:** instead of reading like straightforward code, the project carries
-  architectural ceremony that outweighs the actual domain logic.
-- **Review fatigue:** there are likely more issues left in the codebase — keeping up with and
-    critically reading the volume of code agents produce is exhausting, and things inevitably slip
-    through.
+**What did not**
 
-The repository is left in this state deliberately as a snapshot of the experiment.
+- **DRY is their Achilles' heel.** Agents do not look for what is already there; they write it again,
+  a little differently, even with a written rule to search first. It happened everywhere: two ways
+  to open the same input file, the file name rule, error handling in the controllers, tests repeated
+  between suites, READMEs repeating the code. We cleaned that up, and it came back. Many validation
+  cases are still tested twice, and the check that a file really lies inside its directory, a
+  security check, exists in two versions that already differ.
+- **Agents add; they rarely remove.** It took two audits, which I did together with the agents, to
+  find what the everyday reviews had let through. Cleaning up took two weeks, 14 pull requests and
+  more of my time than anything else. The code got better, but not smaller.
+- **The code works, but it is not clean.** Long chains of `if`s, thin classes copied field by field,
+  similar problems solved in different ways. The agents called it style; I saw it in minutes.
+- **They do not follow written rules reliably.** Agents from both vendors had the same rules and
+  each read them differently. The layer boundaries held only because a tool checks them. The rest
+  drifted: some value objects sit in `ValueObjects/`, others next to the services or the validators.
+- **They approve each other's work.** Reviewers from two model families passed hard-coded test data,
+  skipped tests and code that I then sent back. My own review caught more than theirs.
+- **They never asked whether something was needed** or could be simpler.
+- **More roles did not mean better code.** A separate lead and coder were dead weight.
+- **The pace beat me.** With a large pull request every half an hour I stopped reading and just
+  approved. That switched off the one review that worked.
 
-What I keep from it: agents are fast at doing the task; deciding what the task should be, and
-when the result is too much, is still the human's job.
+The result passes every check, and it is still heavier and messier than a project this small should
+be. It got worse as it grew. I leave it that way on purpose, as a snapshot of the experiment.
+
+My conclusion: soft rules do not work on agents. What a tool checks, holds; what is only written down,
+they sooner or later ignore. So I do not hand the writing over to them. If you do not watch every
+line, this is the code you get.
+
+I started with pair programming and I am back to it: one agent, small pieces, and I read every line.
+Agents are fast at doing the task. Deciding what the task should be, and when the result is too
+much, is still my job.
 
 ## Requirements
 
